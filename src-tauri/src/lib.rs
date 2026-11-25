@@ -20,14 +20,18 @@ use backup::{export_data, import_data};
 use books::{create_book, delete_book, list_books, update_book};
 use cards::{get_review_session, review_card};
 use conjugation::{
-    conjugate_verb, list_conjugation_forms, list_verb_warnings, set_conjugation_form_known,
+    clear_conjugation_override, conjugate_verb, item_conjugation, list_conjugation_forms,
+    list_verb_warnings, set_conjugation_form_known, set_conjugation_override,
 };
 use items::{
     create_item, delete_item, delete_items, list_items, move_items, set_item_active,
     set_items_active, update_item,
 };
 use lessons::{create_lesson, delete_lesson, list_lessons, update_lesson};
-use particles::{list_particle_usages, set_particle_active, set_particle_usage_active};
+use particles::{
+    create_particle_usage, delete_particle_usage, list_particle_usages, set_particle_active,
+    set_particle_usage_active, update_particle_usage,
+};
 use settings::{get_settings, update_settings};
 use tauri::Manager;
 
@@ -86,6 +90,9 @@ pub fn run() {
             list_conjugation_forms,
             set_conjugation_form_known,
             list_verb_warnings,
+            item_conjugation,
+            set_conjugation_override,
+            clear_conjugation_override,
             get_settings,
             update_settings,
             check_ollama,
@@ -102,7 +109,10 @@ pub fn run() {
             import_data,
             list_particle_usages,
             set_particle_usage_active,
-            set_particle_active
+            set_particle_active,
+            create_particle_usage,
+            update_particle_usage,
+            delete_particle_usage
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -23,7 +23,9 @@ pub(super) async fn find_to_review(
         SELECT c.id AS card_id, c.direction, c.form, c.state, i.word_type,
                i.kana, i.romaji, i.kanji, i.example_jp, i.example_fr,
                (SELECT json_group_array(m.meaning ORDER BY m.position)
-                FROM item_meaning m WHERE m.item_id = i.id) AS meanings
+                FROM item_meaning m WHERE m.item_id = i.id) AS meanings,
+               (SELECT json_group_array(json_object('form', o.form, 'kana', o.kana, 'kanji', o.kanji))
+                FROM conjugation_override o WHERE o.item_id = i.id) AS overrides
         FROM card c
         JOIN item i ON i.id = c.item_id
         WHERE i.active = 1
@@ -52,7 +54,9 @@ pub(super) async fn find_new(
         SELECT c.id AS card_id, c.direction, c.form, c.state, i.word_type,
                i.kana, i.romaji, i.kanji, i.example_jp, i.example_fr,
                (SELECT json_group_array(m.meaning ORDER BY m.position)
-                FROM item_meaning m WHERE m.item_id = i.id) AS meanings
+                FROM item_meaning m WHERE m.item_id = i.id) AS meanings,
+               (SELECT json_group_array(json_object('form', o.form, 'kana', o.kana, 'kanji', o.kanji))
+                FROM conjugation_override o WHERE o.item_id = i.id) AS overrides
         FROM card c
         JOIN item i ON i.id = c.item_id
         WHERE i.active = 1

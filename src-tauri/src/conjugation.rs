@@ -7,9 +7,12 @@ mod repository;
 
 // Commandes pour `generate_handler!` dans lib.rs.
 pub(crate) use commands::{
-    conjugate_verb, list_conjugation_forms, list_verb_warnings, set_conjugation_form_known,
+    clear_conjugation_override, conjugate_verb, item_conjugation, list_conjugation_forms,
+    list_verb_warnings, set_conjugation_form_known, set_conjugation_override,
 };
 
 // Lus par `cards` (cartes de conjugaison) et `items` (connaissances pour l'IA).
-pub(crate) use model::{Conjugation, VerbForm, VerbType, conjugate};
-pub(crate) use repository::known_forms;
+pub(crate) use model::{
+    Conjugation, ConjugationOverride, VerbForm, VerbType, apply_overrides, conjugate,
+};
+pub(crate) use repository::{find_all_overrides, known_forms};

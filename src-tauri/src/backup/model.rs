@@ -96,12 +96,48 @@ pub(super) struct SettingRecord {
     pub(super) value: String,
 }
 
-// Le catalogue des particules vient de la migration : seul l'état coché est sauvegardé.
+// Emploi de particule. Le catalogue est corrigeable (D45) : il est sauvegardé en entier.
+// Les champs de texte sont facultatifs pour relire les fichiers du 2026-11-25, qui ne
+// contenaient que `id` et `active` (l'import ne remet alors que l'état coché).
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, sqlx::FromRow)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ParticleUsageRecord {
     pub(super) id: i64,
     pub(super) active: bool,
+    #[serde(default)]
+    pub(super) particle: Option<String>,
+    #[serde(default)]
+    pub(super) usage: Option<String>,
+    #[serde(default)]
+    pub(super) explanation: Option<String>,
+    #[serde(default)]
+    pub(super) example_jp: Option<String>,
+    #[serde(default)]
+    pub(super) example_fr: Option<String>,
+    #[serde(default)]
+    pub(super) position: Option<i64>,
+}
+
+impl ParticleUsageRecord {
+    // Vrai si la ligne contient tout l'emploi (format complet).
+    pub(super) fn is_complete(&self) -> bool {
+        self.particle.is_some()
+            && self.usage.is_some()
+            && self.explanation.is_some()
+            && self.example_jp.is_some()
+            && self.example_fr.is_some()
+            && self.position.is_some()
+    }
+}
+
+// Correction manuelle d'une forme de conjugaison (D46).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, sqlx::FromRow)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ConjugationOverrideRecord {
+    pub(super) item_id: i64,
+    pub(super) form: String,
+    pub(super) kana: String,
+    pub(super) kanji: Option<String>,
 }
 
 // Interrupteur "je connais / pas encore" d'une forme verbale.
@@ -127,6 +163,9 @@ pub(super) struct Backup {
     pub(super) settings: Vec<SettingRecord>,
     pub(super) particle_usages: Vec<ParticleUsageRecord>,
     pub(super) conjugation_forms: Vec<ConjugationFormRecord>,
+    // Absent des fichiers du 2026-11-25 : liste vide.
+    #[serde(default)]
+    pub(super) conjugation_overrides: Vec<ConjugationOverrideRecord>,
 }
 
 impl Backup {

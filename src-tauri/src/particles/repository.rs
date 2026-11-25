@@ -2,7 +2,7 @@
 
 use sqlx::SqlitePool;
 
-use super::model::{KnownParticleUsage, ParticleUsage};
+use super::model::{KnownParticleUsage, ParticleUsage, ParticleUsageInput};
 
 // Tous les emplois, dans l'ordre d'affichage.
 pub(super) async fn find_all(pool: &SqlitePool) -> Result<Vec<ParticleUsage>, sqlx::Error> {
@@ -42,6 +42,87 @@ pub(super) async fn set_active_for_particle(
         .execute(pool)
         .await?;
     Ok(result.rows_affected())
+}
+
+// --- Modification du catalogue (D45) ---
+
+// Ajoute un emploi, juste après les autres emplois de la même particule (l'écran regroupe les
+// emplois qui se suivent), ou à la fin pour une nouvelle particule. Décoché au départ.
+pub(super) async fn insert(
+    pool: &SqlitePool,
+    input: &ParticleUsageInput,
+) -> Result<ParticleUsage, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let last_of_particle: Option<i64> =
+        sqlx::query_scalar("SELECT MAX(position) FROM particle_usage WHERE particle = ?")
+            .bind(&input.particle)
+            .fetch_one(&mut *tx)
+            .await?;
+    let position = match last_of_particle {
+        Some(last) => {
+            // Décale d'un cran les emplois suivants. En deux temps (négatif puis positif) :
+            // SQLite vérifie l'unicité de `position` ligne par ligne pendant l'UPDATE.
+            sqlx::query("UPDATE particle_usage SET position = -(position + 1) WHERE position > ?")
+                .bind(last)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query("UPDATE particle_usage SET position = -position WHERE position < 0")
+                .execute(&mut *tx)
+                .await?;
+            last + 1
+        }
+        None => {
+            let max: Option<i64> = sqlx::query_scalar("SELECT MAX(position) FROM particle_usage")
+                .fetch_one(&mut *tx)
+                .await?;
+            max.unwrap_or(0) + 10
+        }
+    };
+    let usage = sqlx::query_as::<_, ParticleUsage>(
+        "INSERT INTO particle_usage (particle, usage, explanation, example_jp, example_fr, position)
+         VALUES (?, ?, ?, ?, ?, ?)
+         RETURNING id, particle, usage, explanation, example_jp, example_fr, active, position",
+    )
+    .bind(&input.particle)
+    .bind(&input.usage)
+    .bind(&input.explanation)
+    .bind(&input.example_jp)
+    .bind(&input.example_fr)
+    .bind(position)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(usage)
+}
+
+// Modifie le texte d'un emploi (la particule ne change pas) ; None si l'id n'existe pas.
+pub(super) async fn update(
+    pool: &SqlitePool,
+    id: i64,
+    input: &ParticleUsageInput,
+) -> Result<Option<ParticleUsage>, sqlx::Error> {
+    sqlx::query_as::<_, ParticleUsage>(
+        "UPDATE particle_usage
+         SET usage = ?, explanation = ?, example_jp = ?, example_fr = ?
+         WHERE id = ?
+         RETURNING id, particle, usage, explanation, example_jp, example_fr, active, position",
+    )
+    .bind(&input.usage)
+    .bind(&input.explanation)
+    .bind(&input.example_jp)
+    .bind(&input.example_fr)
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+}
+
+// Supprime un emploi ; false si l'id n'existe pas.
+pub(super) async fn delete(pool: &SqlitePool, id: i64) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("DELETE FROM particle_usage WHERE id = ?")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() > 0)
 }
 
 // Emplois cochés, dans l'ordre d'affichage (consignes de l'IA).
@@ -140,6 +221,55 @@ mod tests {
                     .unwrap(),
                 0
             );
+        });
+    }
+
+    fn input(particle: &str, usage: &str) -> super::ParticleUsageInput {
+        super::ParticleUsageInput {
+            particle: particle.into(),
+            usage: usage.into(),
+            explanation: "explication".into(),
+            example_jp: "れい".into(),
+            example_fr: "exemple".into(),
+        }
+    }
+
+    #[test]
+    fn ajouter_corriger_supprimer_un_emploi() {
+        tauri::async_runtime::block_on(async {
+            let pool = pool().await;
+            // Nouvel emploi de は : placé juste après les emplois de は, avant が.
+            let added = super::insert(&pool, &input("は", "Mon emploi"))
+                .await
+                .unwrap();
+            let all = super::find_all(&pool).await.unwrap();
+            let particles: Vec<&str> = all.iter().take(4).map(|u| u.particle.as_str()).collect();
+            assert_eq!(particles, ["は", "は", "は", "が"]);
+            assert!(!added.active);
+            assert_eq!(all.len(), 61);
+
+            // Nouvelle particule : à la fin.
+            super::insert(&pool, &input("ばかり", "Rien que"))
+                .await
+                .unwrap();
+            let all = super::find_all(&pool).await.unwrap();
+            assert_eq!(all.last().map(|u| u.particle.as_str()), Some("ばかり"));
+
+            // Correction : le texte change, pas la particule.
+            let fixed = super::update(&pool, 1, &input("が", "Thème corrigé"))
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(fixed.particle, "は");
+            assert!(
+                super::update(&pool, 9999, &input("は", "x"))
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+
+            assert!(super::delete(&pool, 1).await.unwrap());
+            assert!(!super::delete(&pool, 1).await.unwrap());
         });
     }
 }

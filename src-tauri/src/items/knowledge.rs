@@ -2,7 +2,10 @@
 
 use sqlx::SqlitePool;
 
-use crate::conjugation::{Conjugation, VerbForm, VerbType, conjugate, known_forms};
+use crate::conjugation::{
+    Conjugation, ConjugationOverride, VerbForm, VerbType, apply_overrides, conjugate,
+    find_all_overrides, known_forms,
+};
 use crate::particles::{self, KnownParticleUsage};
 
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
@@ -111,9 +114,9 @@ pub(crate) async fn find_knowledge(
 
     // Verbes actifs des mêmes leçons ; un verbe dont la terminaison ne correspond pas au type
     // est ignoré (signalé dans l'onglet Éléments).
-    let verbs: Vec<(String, Option<String>, String)> = sqlx::query_as(
+    let verbs: Vec<(i64, String, Option<String>, String)> = sqlx::query_as(
         r#"
-        SELECT kana, kanji, word_type FROM item
+        SELECT id, kana, kanji, word_type FROM item
         WHERE kind = 'vocab' AND active = 1
           AND word_type IN ('ru_verb', 'u_verb', 'irregular_verb')
           AND (?1 IS NULL OR lesson_id IN (SELECT value FROM json_each(?1)))
@@ -123,11 +126,20 @@ pub(crate) async fn find_knowledge(
     .bind(&lessons)
     .fetch_all(pool)
     .await?;
+    // Corrections manuelles (D46) appliquées au tableau calculé.
+    let overrides = find_all_overrides(pool).await?;
     let conjugations = verbs
         .iter()
-        .filter_map(|(kana, kanji, word_type)| {
+        .filter_map(|(id, kana, kanji, word_type)| {
             let verb_type = VerbType::from_db(word_type)?;
-            conjugate(kana, kanji.as_deref(), verb_type).ok()
+            let mut conjugation = conjugate(kana, kanji.as_deref(), verb_type).ok()?;
+            let mine: Vec<ConjugationOverride> = overrides
+                .iter()
+                .filter(|(item_id, _)| item_id == id)
+                .map(|(_, o)| o.clone())
+                .collect();
+            apply_overrides(&mut conjugation, &mine);
+            Some(conjugation)
         })
         .collect();
 

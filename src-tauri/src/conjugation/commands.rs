@@ -3,7 +3,9 @@
 use sqlx::SqlitePool;
 use tauri::State;
 
-use super::model::{Conjugation, VerbForm, VerbIssue, VerbType, conjugate, verb_issue};
+use super::model::{
+    Conjugation, VerbForm, VerbIssue, VerbType, apply_overrides, conjugate, verb_issue,
+};
 use super::repository;
 use crate::cards;
 use crate::error::AppError;
@@ -42,6 +44,66 @@ pub(crate) fn conjugate_verb(
     verb_type: VerbType,
 ) -> Result<Conjugation, AppError> {
     conjugate(&kana, kanji.as_deref(), verb_type).map_err(AppError::Validation)
+}
+
+// Tableau d'un verbe enregistré : calcul automatique + ses corrections manuelles (D46).
+async fn conjugation_of(pool: &SqlitePool, item_id: i64) -> Result<Conjugation, AppError> {
+    let (kana, kanji, word_type) = repository::find_verb(pool, item_id)
+        .await?
+        .ok_or(AppError::NotFound("Verbe"))?;
+    let verb_type = word_type
+        .as_deref()
+        .and_then(VerbType::from_db)
+        .ok_or(AppError::Validation("Précise d'abord le type de ce verbe"))?;
+    let mut conjugation =
+        conjugate(&kana, kanji.as_deref(), verb_type).map_err(AppError::Validation)?;
+    apply_overrides(
+        &mut conjugation,
+        &repository::find_overrides(pool, item_id).await?,
+    );
+    Ok(conjugation)
+}
+
+// JS : invoke("item_conjugation", { itemId: 12 }) : tableau affiché dans l'onglet Éléments.
+#[tauri::command]
+pub(crate) async fn item_conjugation(
+    pool: State<'_, SqlitePool>,
+    item_id: i64,
+) -> Result<Conjugation, AppError> {
+    conjugation_of(pool.inner(), item_id).await
+}
+
+// Corrige une forme d'un verbe (ex. いらっしゃる, verbe irrégulier hors du tableau du manuel).
+// Renvoie le tableau à jour.
+#[tauri::command]
+pub(crate) async fn set_conjugation_override(
+    pool: State<'_, SqlitePool>,
+    item_id: i64,
+    form: VerbForm,
+    kana: String,
+    kanji: Option<String>,
+) -> Result<Conjugation, AppError> {
+    let kana = kana.trim();
+    if kana.is_empty() {
+        return Err(AppError::Validation(
+            "La forme en kana ne peut pas être vide",
+        ));
+    }
+    let kanji = kanji.as_deref().map(str::trim).filter(|k| !k.is_empty());
+    conjugation_of(pool.inner(), item_id).await?; // le verbe doit exister et se conjuguer
+    repository::set_override(pool.inner(), item_id, form, kana, kanji).await?;
+    conjugation_of(pool.inner(), item_id).await
+}
+
+// Retire la correction d'une forme : retour au calcul automatique.
+#[tauri::command]
+pub(crate) async fn clear_conjugation_override(
+    pool: State<'_, SqlitePool>,
+    item_id: i64,
+    form: VerbForm,
+) -> Result<Conjugation, AppError> {
+    repository::delete_override(pool.inner(), item_id, form).await?;
+    conjugation_of(pool.inner(), item_id).await
 }
 
 #[tauri::command]

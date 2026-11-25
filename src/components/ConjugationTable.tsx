@@ -1,7 +1,7 @@
-// Tableau de conjugaison d'un verbe, calculé par Rust (commande conjugate_verb).
-// Utilisé par l'aperçu du formulaire (VerbFields) et par la liste de l'onglet Éléments.
+// Tableau de conjugaison d'un verbe, calculé par Rust : aperçu du formulaire (conjugate_verb,
+// VerbFields) et tableau corrigeable d'un verbe enregistré (item_conjugation, onglet Éléments).
 
-import { useEffect, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { ConjugatedForm, VerbForm, VerbType } from "../types";
 
@@ -77,17 +77,126 @@ export function ConjugationTable({ forms, known }: TableProps) {
   );
 }
 
-type VerbProps = {
-  kana: string;
-  kanji: string | null;
-  verbType: VerbType;
+type ItemProps = {
+  itemId: number;
   known?: VerbForm[];
 };
 
-// Tableau d'un verbe déjà enregistré (onglet Éléments).
-export function VerbConjugation({ kana, kanji, verbType, known }: VerbProps) {
-  const { forms, error } = useConjugation(kana, kanji, verbType);
-  if (error) return <p className="text-sm text-amber-700">{error}</p>;
-  if (forms === null) return null;
-  return <ConjugationTable forms={forms} known={known} />;
+// Tableau d'un verbe enregistré (onglet Éléments), corrigeable forme par forme (D46).
+// Une forme corrigée est marquée "corrigée" et peut revenir au calcul automatique.
+export function ItemConjugation({ itemId, known }: ItemProps) {
+  const [forms, setForms] = useState<ConjugatedForm[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Forme en cours de correction, et les deux champs du formulaire.
+  const [editing, setEditing] = useState<VerbForm | null>(null);
+  const [kana, setKana] = useState("");
+  const [kanji, setKanji] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api
+      .itemConjugation(itemId)
+      .then(setForms)
+      .catch((e) => setError(errorMessage(e)));
+  }, [itemId]);
+
+  function startEdit(f: ConjugatedForm) {
+    setEditing(f.form);
+    setKana(f.kana);
+    setKanji(f.kanji ?? "");
+    setError(null);
+  }
+
+  async function run(action: () => Promise<ConjugatedForm[]>) {
+    setBusy(true);
+    try {
+      setForms(await action());
+      setEditing(null);
+      setError(null);
+    } catch (e) {
+      setError(errorMessage(e)); // ex. kana vide
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function save(event: FormEvent, form: VerbForm) {
+    event.preventDefault();
+    const trimmed = kanji.trim();
+    run(() => api.setConjugationOverride(itemId, form, kana, trimmed === "" ? null : trimmed));
+  }
+
+  if (forms === null) return error ? <p className="text-sm text-amber-700">{error}</p> : null;
+
+  return (
+    <div className="space-y-1">
+      <table className="text-sm">
+        <tbody>
+          {forms.map((f) => {
+            const isKnown = known === undefined || known.includes(f.form);
+            if (editing === f.form) {
+              return (
+                <tr key={f.form}>
+                  <td className="pr-4">{VERB_FORM_LABELS[f.form]}</td>
+                  <td colSpan={3}>
+                    <form onSubmit={(e) => save(e, f.form)} className="flex flex-wrap gap-1 py-1">
+                      <input
+                        className="field w-36"
+                        placeholder="kana"
+                        value={kana}
+                        onChange={(e) => setKana(e.target.value)}
+                        autoFocus
+                      />
+                      <input
+                        className="field w-36"
+                        placeholder="kanji (facultatif)"
+                        value={kanji}
+                        onChange={(e) => setKanji(e.target.value)}
+                      />
+                      <button type="submit" className="btn-primary" disabled={busy}>
+                        Enregistrer
+                      </button>
+                      <button type="button" className="btn" onClick={() => setEditing(null)}>
+                        Annuler
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              );
+            }
+            return (
+              <tr key={f.form} className={isKnown ? "" : "text-stone-400"}>
+                <td className="pr-4">{VERB_FORM_LABELS[f.form]}</td>
+                <td className="pr-4 text-base">{f.kanji ?? f.kana}</td>
+                <td className="pr-4">{f.kanji !== null && f.kanji !== f.kana ? f.kana : ""}</td>
+                <td className="pr-4 text-xs">
+                  {f.corrected && <span className="text-amber-700">corrigée</span>}
+                  {!isKnown && <span className="ml-1">pas encore</span>}
+                </td>
+                <td className="whitespace-nowrap text-xs">
+                  <button
+                    className="text-stone-500 underline hover:text-stone-800"
+                    disabled={busy}
+                    onClick={() => startEdit(f)}
+                  >
+                    Corriger
+                  </button>
+                  {f.corrected && (
+                    <button
+                      className="ml-2 text-stone-500 underline hover:text-stone-800"
+                      disabled={busy}
+                      onClick={() => run(() => api.clearConjugationOverride(itemId, f.form))}
+                    >
+                      Revenir au calcul
+                    </button>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {error && <p className="text-sm text-amber-700">{error}</p>}
+    </div>
+  );
 }

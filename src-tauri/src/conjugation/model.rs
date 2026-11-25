@@ -109,10 +109,35 @@ pub(crate) struct ConjugatedForm {
     pub(crate) form: VerbForm,
     pub(crate) kana: String,
     pub(crate) kanji: Option<String>,
+    // Vrai si la forme vient d'une correction manuelle (D46), pas du calcul.
+    pub(crate) corrected: bool,
 }
 
 // Tableau complet d'un verbe : une case par forme, dans l'ordre de VerbForm::ALL.
 pub(crate) type Conjugation = Vec<ConjugatedForm>;
+
+// Correction manuelle d'une forme (table conjugation_override). `form` reste en texte : une
+// valeur inconnue (fichier importé) est ignorée par `apply_overrides`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, sqlx::FromRow)]
+pub(crate) struct ConjugationOverride {
+    pub(crate) form: String,
+    pub(crate) kana: String,
+    pub(crate) kanji: Option<String>,
+}
+
+// Remplace les formes calculées par les corrections du verbe.
+pub(crate) fn apply_overrides(conjugation: &mut Conjugation, overrides: &[ConjugationOverride]) {
+    for o in overrides {
+        let Some(form) = VerbForm::from_db(&o.form) else {
+            continue;
+        };
+        if let Some(cell) = conjugation.iter_mut().find(|c| c.form == form) {
+            cell.kana = o.kana.clone();
+            cell.kanji = o.kanji.clone();
+            cell.corrected = true;
+        }
+    }
+}
 
 // Une forme = retirer les `drop` derniers caractères de la forme du dictionnaire, puis ajouter
 // `suffix` (たべる : retirer る, ajouter ます).
@@ -280,6 +305,7 @@ pub(crate) fn conjugate(
                 form,
                 kana: format!("{}{}", without_last_chars(kana, ending.drop), ending.suffix),
                 kanji: kanji.and_then(|k| kanji_form(k, kana, &ending)),
+                corrected: false,
             }
         })
         .collect())

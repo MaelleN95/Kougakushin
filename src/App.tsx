@@ -4,7 +4,7 @@ import { useState } from "react";
 import ConversationPage from "./components/ConversationPage";
 import ItemsPage from "./components/ItemsPage";
 import LessonsPage from "./components/LessonsPage";
-import ParticlesPage from "./components/ParticlesPage";
+import GrammarPage from "./components/GrammarPage";
 import ReviewPage from "./components/ReviewPage";
 import SettingsPage from "./components/SettingsPage";
 import TranslationPage from "./components/TranslationPage";
@@ -15,7 +15,7 @@ type Page =
   | "translation"
   | "conversation"
   | "items"
-  | "particles"
+  | "grammar"
   | "lessons"
   | "settings";
 
@@ -24,7 +24,7 @@ const PAGES: { id: Page; label: string }[] = [
   { id: "translation", label: "Traduction" },
   { id: "conversation", label: "Conversation" },
   { id: "items", label: "Éléments" },
-  { id: "particles", label: "Particules" },
+  { id: "grammar", label: "Grammaire" },
   { id: "lessons", label: "Leçons" },
   { id: "settings", label: "Réglages" },
 ];
@@ -56,7 +56,7 @@ export default function App() {
         {page === "translation" && <TranslationPage />}
         {page === "conversation" && <ConversationPage />}
         {page === "items" && <ItemsPage />}
-        {page === "particles" && <ParticlesPage />}
+        {page === "grammar" && <GrammarPage />}
         {page === "lessons" && <LessonsPage />}
         {page === "settings" && <SettingsPage />}
       </main>

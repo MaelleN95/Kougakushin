@@ -19,6 +19,7 @@ import type {
   LessonInput,
   OllamaStatus,
   ParticleUsage,
+  ParticleUsageInput,
   ReviewRating,
   ReviewResult,
   ReviewScope,
@@ -67,6 +68,12 @@ export const api = {
   // Tableau de conjugaison calculé par Rust ; erreur si la terminaison ne va pas avec le type.
   conjugateVerb: (kana: string, kanji: string | null, verbType: VerbType) =>
     invoke<ConjugatedForm[]>("conjugate_verb", { kana, kanji, verbType }),
+  // Tableau d'un verbe enregistré, corrections manuelles comprises (D46).
+  itemConjugation: (itemId: number) => invoke<ConjugatedForm[]>("item_conjugation", { itemId }),
+  setConjugationOverride: (itemId: number, form: VerbForm, kana: string, kanji: string | null) =>
+    invoke<ConjugatedForm[]>("set_conjugation_override", { itemId, form, kana, kanji }),
+  clearConjugationOverride: (itemId: number, form: VerbForm) =>
+    invoke<ConjugatedForm[]>("clear_conjugation_override", { itemId, form }),
   listConjugationForms: () => invoke<ConjugationFormState[]>("list_conjugation_forms"),
   // Désactiver une forme supprime ses cartes (et leur progression).
   setConjugationFormKnown: (form: VerbForm, known: boolean) =>
@@ -113,6 +120,11 @@ export const api = {
   // Tous les emplois d'une particule ; renvoie le nombre d'emplois concernés.
   setParticleActive: (particle: string, active: boolean) =>
     invoke<number>("set_particle_active", { particle, active }),
+  createParticleUsage: (input: ParticleUsageInput) =>
+    invoke<ParticleUsage>("create_particle_usage", { input }),
+  updateParticleUsage: (id: number, input: ParticleUsageInput) =>
+    invoke<ParticleUsage>("update_particle_usage", { id, input }),
+  deleteParticleUsage: (id: number) => invoke<null>("delete_particle_usage", { id }),
 
   // null : fenêtre fermée sans choisir de fichier.
   exportData: () => invoke<string | null>("export_data"),

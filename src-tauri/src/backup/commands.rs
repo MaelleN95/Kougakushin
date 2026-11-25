@@ -143,7 +143,9 @@ mod tests {
              INSERT INTO review_log (card_id, rating, state, elapsed_days, scheduled_days, reviewed_at)
                  VALUES (1, 3, 0, 0, 1, '2026-11-20 10:00:00');
              INSERT INTO setting (key, value) VALUES ('new_cards_per_day', '15');
-             UPDATE particle_usage SET active = 1 WHERE id IN (1, 11);",
+             UPDATE particle_usage SET active = 1 WHERE id IN (1, 11);
+             UPDATE particle_usage SET explanation = 'Explication corrigée' WHERE id = 2;
+             INSERT INTO conjugation_override (item_id, form, kana) VALUES (1, 'te', 'たべて');",
         )
         .execute(&pool)
         .await
@@ -206,17 +208,24 @@ mod tests {
                 .map(|f| f.form.as_str())
                 .collect();
             assert_eq!(known, ["masu", "te"]);
+            // Catalogue corrigé et correction de conjugaison restitués (D45, D46).
+            assert_eq!(
+                after.particle_usages[1].explanation.as_deref(),
+                Some("Explication corrigée")
+            );
+            assert_eq!(after.conjugation_overrides.len(), 1);
         });
     }
 
     #[test]
-    fn emploi_de_particule_inconnu_refuse_sans_rien_modifier() {
+    fn catalogue_de_particules_incoherent_refuse_sans_rien_modifier() {
         tauri::async_runtime::block_on(async {
             let pool = seeded_pool().await;
             let before = repository::snapshot(&pool, "t".into()).await.unwrap();
 
             let mut broken: Backup = before.clone();
-            broken.particle_usages[0].id = 9999;
+            // Un emploi au format complet, un autre réduit à id + état : fichier retouché.
+            broken.particle_usages[0].usage = None;
             let path = temp_file("particule", &serde_json::to_string(&broken).unwrap());
             assert!(import_file(&pool, &path, "x".into()).await.is_err());
 
@@ -264,5 +273,29 @@ mod tests {
         );
         // Ancienne version : refusée.
         assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":2"#)).is_err());
+    }
+
+    // Fichier exporté le 2026-11-25 : emplois réduits à id + état, pas de corrections.
+    #[test]
+    fn ancien_fichier_v3_importe_les_etats_des_particules() {
+        tauri::async_runtime::block_on(async {
+            let pool = seeded_pool().await;
+            let old = r#"{"format":"kougakushin","version":3,"exported_at":"","books":[],"lessons":[],
+                "items":[],"item_meanings":[],"cards":[],"review_logs":[],"settings":[],
+                "particle_usages":[{"id":3,"active":true}],"conjugation_forms":[]}"#;
+            let path = temp_file("ancien-v3", old);
+            import_file(&pool, &path, "x".into()).await.unwrap();
+            let after = repository::snapshot(&pool, "t".into()).await.unwrap();
+            // Catalogue gardé (60 emplois, texte corrigé compris), seul l'emploi 3 coché.
+            assert_eq!(after.particle_usages.len(), 60);
+            let active: Vec<i64> = after
+                .particle_usages
+                .iter()
+                .filter(|p| p.active)
+                .map(|p| p.id)
+                .collect();
+            assert_eq!(active, [3]);
+            assert!(after.conjugation_overrides.is_empty());
+        });
     }
 }

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import { groupLessons } from "../lessonGroups";
 import type { Book, Item, ItemFilter, ItemKind, Lesson, VerbForm, VerbWarning } from "../types";
-import { VerbConjugation } from "./ConjugationTable";
+import { ItemConjugation } from "./ConjugationTable";
 import ItemForm, { WORD_TYPE_LABELS } from "./ItemForm";
 import LessonOptions from "./LessonOptions";
 import MeaningTags from "./MeaningTags";
@@ -268,10 +268,10 @@ export default function ItemsPage() {
                           {openConjugationId === item.id ? "Masquer la conjugaison" : "Conjugaison"}
                         </button>
                         {openConjugationId === item.id && (
-                          <VerbConjugation
-                            kana={item.content.kana}
-                            kanji={item.content.kanji}
-                            verbType={item.content.word_type}
+                          <ItemConjugation
+                            // Verbe modifié (kana, type...) : tableau rechargé.
+                            key={item.updated_at}
+                            itemId={item.id}
                             known={knownForms}
                           />
                         )}

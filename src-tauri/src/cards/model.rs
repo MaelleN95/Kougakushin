@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Local, NaiveDateTime, Utc};
 
-use crate::conjugation::{self, VerbForm, VerbType};
+use crate::conjugation::{self, ConjugationOverride, VerbForm, VerbType};
 use crate::error::AppError;
 use crate::items::ItemContent;
 
@@ -233,6 +233,9 @@ pub(super) struct SessionRow {
     // Sens de l'élément (table item_meaning), en tableau JSON décodé par sqlx.
     #[sqlx(json)]
     meanings: Vec<String>,
+    // Corrections manuelles de conjugaison du verbe (D46), en tableau JSON.
+    #[sqlx(json)]
+    overrides: Vec<ConjugationOverride>,
 }
 
 // Question d'une carte de conjugaison, calculée par le code : "たべる - forme en て ?" => たべて.
@@ -252,10 +255,12 @@ impl ConjugationQuiz {
         kana: &str,
         kanji: Option<&str>,
         word_type: Option<&str>,
+        overrides: &[ConjugationOverride],
         form: VerbForm,
     ) -> Option<ConjugationQuiz> {
         let verb_type = word_type.and_then(VerbType::from_db)?;
-        let forms = conjugation::conjugate(kana, kanji, verb_type).ok()?;
+        let mut forms = conjugation::conjugate(kana, kanji, verb_type).ok()?;
+        conjugation::apply_overrides(&mut forms, overrides);
         let find = |wanted: VerbForm| forms.iter().find(|f| f.form == wanted);
         let question_form = if form == VerbForm::Dictionary {
             VerbForm::Masu
@@ -307,6 +312,7 @@ impl SessionRow {
                     &kana,
                     self.kanji.as_deref(),
                     self.word_type.as_deref(),
+                    &self.overrides,
                     form,
                 );
                 if quiz.is_none() {
@@ -438,21 +444,33 @@ mod tests {
 
     #[test]
     fn question_de_conjugaison() {
-        let te = ConjugationQuiz::build("たべる", Some("食べる"), Some("ru_verb"), VerbForm::Te)
-            .unwrap();
+        let te =
+            ConjugationQuiz::build("たべる", Some("食べる"), Some("ru_verb"), &[], VerbForm::Te)
+                .unwrap();
         assert_eq!(
             (te.question_kana.as_str(), te.answer_kana.as_str()),
             ("たべる", "たべて")
         );
         assert_eq!(te.answer_kanji.as_deref(), Some("食べて"));
         // Forme du dictionnaire : la question part de la forme en ます.
-        let dico =
-            ConjugationQuiz::build("いく", None, Some("u_verb"), VerbForm::Dictionary).unwrap();
+        let dico = ConjugationQuiz::build("いく", None, Some("u_verb"), &[], VerbForm::Dictionary)
+            .unwrap();
         assert_eq!(
             (dico.question_kana.as_str(), dico.answer_kana.as_str()),
             ("いきます", "いく")
         );
-        assert!(ConjugationQuiz::build("たべる", None, Some("noun"), VerbForm::Te).is_none());
+        assert!(ConjugationQuiz::build("たべる", None, Some("noun"), &[], VerbForm::Te).is_none());
+
+        // Correction manuelle (D46) : いらっしゃる fait いらっしゃいます, pas いらっしゃります.
+        let fix = [crate::conjugation::ConjugationOverride {
+            form: "masu".into(),
+            kana: "いらっしゃいます".into(),
+            kanji: None,
+        }];
+        let masu =
+            ConjugationQuiz::build("いらっしゃる", None, Some("u_verb"), &fix, VerbForm::Masu)
+                .unwrap();
+        assert_eq!(masu.answer_kana, "いらっしゃいます");
     }
 
     #[test]

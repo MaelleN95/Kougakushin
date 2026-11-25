@@ -1,4 +1,4 @@
-// Section "Formes verbales connues" des Réglages (D40, D41) : un interrupteur par forme.
+// Section "Formes verbales connues" de l'onglet Grammaire (D40, D41, D47) : un interrupteur par forme.
 // Une forme connue est utilisée par l'IA et a ses flashcards de conjugaison.
 // Chaque clic est enregistré tout de suite (pas besoin du bouton "Enregistrer" des réglages).
 

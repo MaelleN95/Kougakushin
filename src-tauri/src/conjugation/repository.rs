@@ -2,7 +2,7 @@
 
 use sqlx::{Executor, Sqlite, SqliteConnection, SqlitePool};
 
-use super::model::VerbForm;
+use super::model::{ConjugationOverride, VerbForm};
 
 // Formes que je connais, dans l'ordre de VerbForm::ALL. Une valeur inconnue en base est ignorée.
 pub(crate) async fn known_forms<'c, E>(executor: E) -> Result<Vec<VerbForm>, sqlx::Error>
@@ -53,12 +53,89 @@ pub(super) async fn find_vocab(pool: &SqlitePool) -> Result<Vec<VocabRow>, sqlx:
     .await
 }
 
+// --- Corrections manuelles (D46) ---
+
+// Verbe à conjuguer : kana, kanji, type. None si l'élément n'existe pas.
+pub(super) async fn find_verb(
+    pool: &SqlitePool,
+    item_id: i64,
+) -> Result<Option<(String, Option<String>, Option<String>)>, sqlx::Error> {
+    sqlx::query_as("SELECT kana, kanji, word_type FROM item WHERE id = ? AND kind = 'vocab'")
+        .bind(item_id)
+        .fetch_optional(pool)
+        .await
+}
+
+// Corrections d'un verbe.
+pub(super) async fn find_overrides(
+    pool: &SqlitePool,
+    item_id: i64,
+) -> Result<Vec<ConjugationOverride>, sqlx::Error> {
+    sqlx::query_as::<_, ConjugationOverride>(
+        "SELECT form, kana, kanji FROM conjugation_override WHERE item_id = ?",
+    )
+    .bind(item_id)
+    .fetch_all(pool)
+    .await
+}
+
+// Toutes les corrections, avec l'id de leur verbe (connaissances de l'IA).
+pub(crate) async fn find_all_overrides(
+    pool: &SqlitePool,
+) -> Result<Vec<(i64, ConjugationOverride)>, sqlx::Error> {
+    let rows: Vec<(i64, String, String, Option<String>)> =
+        sqlx::query_as("SELECT item_id, form, kana, kanji FROM conjugation_override")
+            .fetch_all(pool)
+            .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, form, kana, kanji)| (id, ConjugationOverride { form, kana, kanji }))
+        .collect())
+}
+
+// Crée ou remplace la correction d'une forme.
+pub(super) async fn set_override(
+    pool: &SqlitePool,
+    item_id: i64,
+    form: VerbForm,
+    kana: &str,
+    kanji: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO conjugation_override (item_id, form, kana, kanji) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (item_id, form) DO UPDATE SET kana = ?3, kanji = ?4",
+    )
+    .bind(item_id)
+    .bind(form.as_str())
+    .bind(kana)
+    .bind(kanji)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+// Retire la correction : la forme revient au calcul automatique.
+pub(super) async fn delete_override(
+    pool: &SqlitePool,
+    item_id: i64,
+    form: VerbForm,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM conjugation_override WHERE item_id = ? AND form = ?")
+        .bind(item_id)
+        .bind(form.as_str())
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
 
     use super::super::model::VerbForm;
-    use super::{known_forms, set_known};
+    use super::{
+        delete_override, find_all_overrides, find_overrides, known_forms, set_known, set_override,
+    };
 
     #[test]
     fn formes_connues_par_defaut_puis_modifiees() {
@@ -85,6 +162,51 @@ mod tests {
                 known_forms(&pool).await.unwrap(),
                 [VerbForm::Te, VerbForm::Nai]
             );
+        });
+    }
+
+    #[test]
+    fn correction_creee_remplacee_puis_retiree_et_supprimee_avec_le_verbe() {
+        tauri::async_runtime::block_on(async {
+            let pool = SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect("sqlite::memory:")
+                .await
+                .unwrap();
+            sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+            sqlx::raw_sql(
+                "INSERT INTO lesson (title, date) VALUES ('L1', '2026-11-18');
+                 INSERT INTO item (lesson_id, kind, kana, meaning, word_type)
+                     VALUES (1, 'vocab', 'いらっしゃる', 'venir (honorifique)', 'u_verb');",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            set_override(&pool, 1, VerbForm::Masu, "いらっしゃります", None)
+                .await
+                .unwrap();
+            // Upsert : la seconde correction remplace la première.
+            set_override(&pool, 1, VerbForm::Masu, "いらっしゃいます", None)
+                .await
+                .unwrap();
+            let overrides = find_overrides(&pool, 1).await.unwrap();
+            assert_eq!(overrides.len(), 1);
+            assert_eq!(overrides[0].kana, "いらっしゃいます");
+            assert_eq!(find_all_overrides(&pool).await.unwrap()[0].0, 1);
+
+            delete_override(&pool, 1, VerbForm::Masu).await.unwrap();
+            assert!(find_overrides(&pool, 1).await.unwrap().is_empty());
+
+            // CASCADE : supprimer le verbe supprime ses corrections.
+            set_override(&pool, 1, VerbForm::Te, "いらっしゃって", None)
+                .await
+                .unwrap();
+            sqlx::query("DELETE FROM item WHERE id = 1")
+                .execute(&pool)
+                .await
+                .unwrap();
+            assert!(find_all_overrides(&pool).await.unwrap().is_empty());
         });
     }
 }

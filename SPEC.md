@@ -157,7 +157,8 @@ setting   (key, value)
 conjugation_form (form, known)                            -- formes verbales connues (D40)
 item_meaning (item_id, position, meaning)                 -- sens d'un mot, en liste (D43)
 particle_usage (id, particle, usage, explanation,         -- catalogue des emplois de
-                example_jp, example_fr, active, position) -- particules (D37)
+                example_jp, example_fr, active, position) -- particules (D37), corrigeable (D45)
+conjugation_override (item_id, form, kana, kanji)        -- conjugaison corrigée à la main (D46)
 ```
 
 `item.meaning` reste rempli ("je; moi") comme texte dérivé de `item_meaning`, pour respecter le CHECK de la table `item` ; il n'est plus relu.

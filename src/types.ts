@@ -103,7 +103,13 @@ export type VerbForm =
   | "nakatta";
 
 // Une case du tableau ; kanji null si le mot n'a pas de kanji (ou forme sans kanji).
-export type ConjugatedForm = { form: VerbForm; kana: string; kanji: string | null };
+// corrected : forme corrigée à la main (D46), pas calculée.
+export type ConjugatedForm = {
+  form: VerbForm;
+  kana: string;
+  kanji: string | null;
+  corrected: boolean;
+};
 
 // Interrupteur "je connais / pas encore" d'une forme.
 export type ConjugationFormState = { form: VerbForm; known: boolean };
@@ -236,6 +242,15 @@ export type ParticleUsage = {
   example_fr: string;
   active: boolean; // "je connais"
   position: number;
+};
+
+// Ajout ou correction d'un emploi (D45) ; `particle` est ignorée à la modification.
+export type ParticleUsageInput = {
+  particle: string;
+  usage: string;
+  explanation: string;
+  example_jp: string;
+  example_fr: string;
 };
 
 // --- Sauvegarde ---

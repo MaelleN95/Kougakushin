@@ -1,9 +1,9 @@
-// Commandes Tauri des particules : seul l'état "je connais" est modifiable, pas le catalogue.
+// Commandes Tauri des particules : état "je connais", et correction du catalogue (D45).
 
 use sqlx::SqlitePool;
 use tauri::State;
 
-use super::model::ParticleUsage;
+use super::model::{ParticleUsage, ParticleUsageInput};
 use super::repository;
 use crate::error::AppError;
 
@@ -37,4 +37,39 @@ pub(crate) async fn set_particle_active(
         return Err(AppError::NotFound("Particule"));
     }
     Ok(count)
+}
+
+// --- Correction du catalogue (D45) ---
+
+#[tauri::command]
+pub(crate) async fn create_particle_usage(
+    pool: State<'_, SqlitePool>,
+    input: ParticleUsageInput,
+) -> Result<ParticleUsage, AppError> {
+    let input = input.cleaned()?;
+    Ok(repository::insert(pool.inner(), &input).await?)
+}
+
+#[tauri::command]
+pub(crate) async fn update_particle_usage(
+    pool: State<'_, SqlitePool>,
+    id: i64,
+    input: ParticleUsageInput,
+) -> Result<ParticleUsage, AppError> {
+    let input = input.cleaned()?;
+    repository::update(pool.inner(), id, &input)
+        .await?
+        .ok_or(AppError::NotFound("Emploi de particule"))
+}
+
+// La confirmation est demandée par l'écran avant l'appel.
+#[tauri::command]
+pub(crate) async fn delete_particle_usage(
+    pool: State<'_, SqlitePool>,
+    id: i64,
+) -> Result<(), AppError> {
+    if !repository::delete(pool.inner(), id).await? {
+        return Err(AppError::NotFound("Emploi de particule"));
+    }
+    Ok(())
 }

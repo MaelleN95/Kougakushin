@@ -3,8 +3,9 @@
 use sqlx::SqlitePool;
 
 use super::model::{
-    Backup, BookRecord, CardRecord, ConjugationFormRecord, FORMAT, ItemMeaningRecord, ItemRecord,
-    LessonRecord, ParticleUsageRecord, ReviewLogRecord, SettingRecord, VERSION,
+    Backup, BookRecord, CardRecord, ConjugationFormRecord, ConjugationOverrideRecord, FORMAT,
+    ItemMeaningRecord, ItemRecord, LessonRecord, ParticleUsageRecord, ReviewLogRecord,
+    SettingRecord, VERSION,
 };
 
 // Toutes les données, dans l'ordre des id.
@@ -55,12 +56,18 @@ pub(super) async fn snapshot(
             .fetch_all(pool)
             .await?,
         particle_usages: sqlx::query_as::<_, ParticleUsageRecord>(
-            "SELECT id, active FROM particle_usage ORDER BY id",
+            "SELECT id, active, particle, usage, explanation, example_jp, example_fr, position
+             FROM particle_usage ORDER BY id",
         )
         .fetch_all(pool)
         .await?,
         conjugation_forms: sqlx::query_as::<_, ConjugationFormRecord>(
             "SELECT form, known FROM conjugation_form ORDER BY form",
+        )
+        .fetch_all(pool)
+        .await?,
+        conjugation_overrides: sqlx::query_as::<_, ConjugationOverrideRecord>(
+            "SELECT item_id, form, kana, kanji FROM conjugation_override ORDER BY item_id, form",
         )
         .fetch_all(pool)
         .await?,
@@ -78,6 +85,7 @@ pub(super) async fn replace_all(pool: &SqlitePool, backup: &Backup) -> Result<()
     for delete in [
         "DELETE FROM review_log",
         "DELETE FROM card",
+        "DELETE FROM conjugation_override",
         "DELETE FROM item_meaning",
         "DELETE FROM item",
         "DELETE FROM lesson",
@@ -189,20 +197,66 @@ pub(super) async fn replace_all(pool: &SqlitePool, backup: &Backup) -> Result<()
             .execute(&mut *tx)
             .await?;
     }
-    // Catalogue des particules : on ne remplace pas les lignes, on remet seulement l'état coché.
-    // Un emploi absent du fichier reste décoché ; un id inconnu du catalogue annule l'import.
-    sqlx::query("UPDATE particle_usage SET active = 0")
-        .execute(&mut *tx)
-        .await?;
-    for p in &backup.particle_usages {
-        let result = sqlx::query("UPDATE particle_usage SET active = ? WHERE id = ?")
-            .bind(p.active)
-            .bind(p.id)
+    // Catalogue des particules.
+    let complete = backup
+        .particle_usages
+        .iter()
+        .filter(|p| p.is_complete())
+        .count();
+    if complete > 0 && complete < backup.particle_usages.len() {
+        // Mélange des deux formats : fichier modifié à la main, on refuse tout.
+        return Err(sqlx::Error::RowNotFound);
+    }
+    if complete > 0 {
+        // Format complet : le catalogue du fichier remplace celui de la base (corrections D45).
+        sqlx::query("DELETE FROM particle_usage")
             .execute(&mut *tx)
             .await?;
-        if result.rows_affected() == 0 {
-            return Err(sqlx::Error::RowNotFound);
+        for p in &backup.particle_usages {
+            sqlx::query(
+                "INSERT INTO particle_usage
+                     (id, particle, usage, explanation, example_jp, example_fr, active, position)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            )
+            .bind(p.id)
+            .bind(&p.particle)
+            .bind(&p.usage)
+            .bind(&p.explanation)
+            .bind(&p.example_jp)
+            .bind(&p.example_fr)
+            .bind(p.active)
+            .bind(p.position)
+            .execute(&mut *tx)
+            .await?;
         }
+    } else {
+        // Ancien format (id + état) : on garde le catalogue et on remet l'état coché.
+        // Un emploi absent du fichier reste décoché ; un id inconnu annule l'import.
+        sqlx::query("UPDATE particle_usage SET active = 0")
+            .execute(&mut *tx)
+            .await?;
+        for p in &backup.particle_usages {
+            let result = sqlx::query("UPDATE particle_usage SET active = ? WHERE id = ?")
+                .bind(p.active)
+                .bind(p.id)
+                .execute(&mut *tx)
+                .await?;
+            if result.rows_affected() == 0 {
+                return Err(sqlx::Error::RowNotFound);
+            }
+        }
+    }
+    // Après les éléments : chaque correction pointe vers un verbe.
+    for o in &backup.conjugation_overrides {
+        sqlx::query(
+            "INSERT INTO conjugation_override (item_id, form, kana, kanji) VALUES (?, ?, ?, ?)",
+        )
+        .bind(o.item_id)
+        .bind(&o.form)
+        .bind(&o.kana)
+        .bind(&o.kanji)
+        .execute(&mut *tx)
+        .await?;
     }
     for f in &backup.conjugation_forms {
         sqlx::query("INSERT INTO conjugation_form (form, known) VALUES (?, ?)")

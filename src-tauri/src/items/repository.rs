@@ -393,6 +393,7 @@ mod tests {
             },
             example_jp: None,
             example_fr: None,
+            negative: None,
         }
     }
 
@@ -405,6 +406,7 @@ mod tests {
             },
             example_jp: None,
             example_fr: None,
+            negative: None,
         }
     }
 

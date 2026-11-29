@@ -20,8 +20,9 @@ use backup::{export_data, import_data};
 use books::{create_book, delete_book, list_books, update_book};
 use cards::{get_review_session, review_card};
 use conjugation::{
-    clear_conjugation_override, conjugate_verb, item_conjugation, list_conjugation_forms,
-    list_verb_warnings, set_conjugation_form_known, set_conjugation_override,
+    clear_conjugation_override, conjugate_adjective, conjugate_verb, item_conjugation,
+    list_conjugation_forms, list_verb_warnings, set_conjugation_form_known,
+    set_conjugation_override,
 };
 use items::{
     create_item, delete_item, delete_items, list_items, move_items, set_item_active,
@@ -87,6 +88,7 @@ pub fn run() {
             get_review_session,
             review_card,
             conjugate_verb,
+            conjugate_adjective,
             list_conjugation_forms,
             set_conjugation_form_known,
             list_verb_warnings,

@@ -11,6 +11,7 @@ use super::knowledge_prompt::{
     pick_index, unknown_words, writing_rule,
 };
 use super::to_french::to_french;
+use crate::conjugation::is_copula;
 use crate::error::AppError;
 use crate::items::{self, Knowledge};
 use crate::settings;
@@ -125,7 +126,7 @@ const SENTENCE_STYLES: [(&str, Needs); 7] = [
 // l'infinitif (manger, boire, lire...). Heuristique : le type du mot n'est pas transmis à l'IA.
 fn looks_like_verb(kana: &str, meaning: &str) -> bool {
     let kana = kana.trim();
-    if matches!(kana, "です" | "だ") {
+    if is_copula(kana) {
         return false;
     }
     let ends_in_u = kana
@@ -148,8 +149,12 @@ fn can_use(needs: Needs, knowledge: &Knowledge) -> bool {
     match needs {
         Needs::Nothing => true,
         // Verbe typé (conjugaison connue) ou, à défaut, mot qui ressemble à un verbe.
+        // La copule です (D55) a un tableau, mais ne suffit pas à faire une phrase verbale.
         Needs::Verb => {
-            !knowledge.conjugations.is_empty()
+            knowledge
+                .conjugations
+                .iter()
+                .any(|table| table.first().is_some_and(|dico| !is_copula(&dico.kana)))
                 || knowledge
                     .words
                     .iter()
@@ -846,6 +851,19 @@ mod tests {
         };
         assert!(!can_use(Needs::Verb, &nouns));
         assert!(!can_use(Needs::Negation, &nouns));
+        // です rangé en verbe irrégulier (D55) : son tableau ne fait pas une phrase verbale.
+        let copula = Knowledge {
+            conjugations: vec![
+                crate::conjugation::conjugate(
+                    "です",
+                    None,
+                    crate::conjugation::VerbType::Irregular,
+                )
+                .unwrap(),
+            ],
+            ..nouns
+        };
+        assert!(!can_use(Needs::Verb, &copula));
         assert!(can_use(Needs::Verb, &knowledge())); // たべる : manger
         assert!(looks_like_verb("のむ", "boire; avaler"));
         assert!(!looks_like_verb("とうきょう", "Tokyo"));

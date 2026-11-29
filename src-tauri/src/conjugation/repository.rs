@@ -94,13 +94,16 @@ pub(crate) async fn find_all_overrides(
 }
 
 // Crée ou remplace la correction d'une forme.
-pub(super) async fn set_override(
-    pool: &SqlitePool,
+pub(super) async fn set_override<'c, E>(
+    executor: E,
     item_id: i64,
     form: VerbForm,
     kana: &str,
     kanji: Option<&str>,
-) -> Result<(), sqlx::Error> {
+) -> Result<(), sqlx::Error>
+where
+    E: Executor<'c, Database = Sqlite>,
+{
     sqlx::query(
         "INSERT INTO conjugation_override (item_id, form, kana, kanji) VALUES (?1, ?2, ?3, ?4)
          ON CONFLICT (item_id, form) DO UPDATE SET kana = ?3, kanji = ?4",
@@ -109,21 +112,46 @@ pub(super) async fn set_override(
     .bind(form.as_str())
     .bind(kana)
     .bind(kanji)
-    .execute(pool)
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+// Correction en kana seuls, depuis le formulaire d'un mot (D58). Une correction déjà
+// enregistrée avec les mêmes kana garde son kanji (saisi dans l'onglet Éléments) ;
+// des kana différents effacent un kanji devenu faux.
+pub(super) async fn set_kana_override(
+    conn: &mut SqliteConnection,
+    item_id: i64,
+    form: VerbForm,
+    kana: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO conjugation_override (item_id, form, kana, kanji) VALUES (?1, ?2, ?3, NULL)
+         ON CONFLICT (item_id, form) DO UPDATE
+             SET kanji = CASE WHEN kana = ?3 THEN kanji ELSE NULL END, kana = ?3",
+    )
+    .bind(item_id)
+    .bind(form.as_str())
+    .bind(kana)
+    .execute(conn)
     .await?;
     Ok(())
 }
 
 // Retire la correction : la forme revient au calcul automatique.
-pub(super) async fn delete_override(
-    pool: &SqlitePool,
+pub(super) async fn delete_override<'c, E>(
+    executor: E,
     item_id: i64,
     form: VerbForm,
-) -> Result<(), sqlx::Error> {
+) -> Result<(), sqlx::Error>
+where
+    E: Executor<'c, Database = Sqlite>,
+{
     sqlx::query("DELETE FROM conjugation_override WHERE item_id = ? AND form = ?")
         .bind(item_id)
         .bind(form.as_str())
-        .execute(pool)
+        .execute(executor)
         .await?;
     Ok(())
 }

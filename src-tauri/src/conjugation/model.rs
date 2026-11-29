@@ -1,6 +1,7 @@
 // Conjugaison des verbes à partir de la forme du dictionnaire (D40), en Rust pur, sans base.
 // Règles du manuel Marugoto : verbes en -ru, en -u, irréguliers (する, くる), avec les
-// exceptions ある (ない, なかった) et いく (いって, いった).
+// exceptions ある (ない, なかった) et いく (いって, いった). La copule です (D55) est rangée
+// avec les irréguliers : ses formes ne suivent aucune règle, son tableau est écrit en dur.
 
 use crate::items::WordType;
 
@@ -12,7 +13,7 @@ pub(crate) enum VerbType {
     #[serde(rename = "u_verb")]
     U, // かう, よむ
     #[serde(rename = "irregular_verb")]
-    Irregular, // する, くる et leurs composés
+    Irregular, // する, くる et leurs composés, et la copule です (D55)
 }
 
 impl VerbType {
@@ -32,6 +33,33 @@ impl VerbType {
             "ru_verb" => Some(VerbType::Ru),
             "u_verb" => Some(VerbType::U),
             "irregular_verb" => Some(VerbType::Irregular),
+            _ => None,
+        }
+    }
+}
+
+// Type d'adjectif. Mêmes valeurs JSON que WordType ("i_adjective"...).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) enum AdjectiveType {
+    #[serde(rename = "i_adjective")]
+    I, // たかい
+    #[serde(rename = "na_adjective")]
+    Na, // しずか
+}
+
+impl AdjectiveType {
+    pub(crate) fn from_word_type(word_type: WordType) -> Option<AdjectiveType> {
+        match word_type {
+            WordType::IAdjective => Some(AdjectiveType::I),
+            WordType::NaAdjective => Some(AdjectiveType::Na),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn from_db(value: &str) -> Option<AdjectiveType> {
+        match value {
+            "i_adjective" => Some(AdjectiveType::I),
+            "na_adjective" => Some(AdjectiveType::Na),
             _ => None,
         }
     }
@@ -192,9 +220,9 @@ fn stems(kana: &str, verb_type: VerbType) -> Result<Stems, &'static str> {
         VerbType::Ru => Err("Un verbe en -ru se termine par る (ex. たべる)."),
         VerbType::Irregular if kana.ends_with("する") => Ok(stems(2, "し", "し", "して", "した")),
         VerbType::Irregular if kana.ends_with("くる") => Ok(stems(2, "き", "こ", "きて", "きた")),
-        VerbType::Irregular => {
-            Err("Un verbe irrégulier se termine par する ou くる (ex. べんきょうする).")
-        }
+        VerbType::Irregular => Err(
+            "Un verbe irrégulier se termine par する ou くる (ex. べんきょうする), ou c'est です.",
+        ),
         VerbType::U => {
             let last = kana.chars().last().and_then(u_verb_endings);
             let Some((i, a, te, ta)) = last else {
@@ -287,6 +315,37 @@ fn kanji_form(kanji: &str, kana: &str, ending: &Ending) -> Option<String> {
     None
 }
 
+// La copule (D55), saisie à sa forme polie です ou neutre だ.
+pub(crate) fn is_copula(kana: &str) -> bool {
+    matches!(kana.trim(), "です" | "だ")
+}
+
+// Tableau de la copule, dans l'ordre de VerbForm::ALL. Négation en じゃ, celle de Marugoto
+// (ではありません reste possible par une correction manuelle, D46). Pas de kanji.
+fn copula_table() -> Conjugation {
+    const FORMS: [&str; 9] = [
+        "だ",
+        "です",
+        "じゃありません",
+        "でした",
+        "じゃありませんでした",
+        "で",
+        "だった",
+        "じゃない",
+        "じゃなかった",
+    ];
+    VerbForm::ALL
+        .into_iter()
+        .zip(FORMS)
+        .map(|(form, kana)| ConjugatedForm {
+            form,
+            kana: kana.to_string(),
+            kanji: None,
+            corrected: false,
+        })
+        .collect()
+}
+
 // Tableau de conjugaison d'un verbe donné à sa forme du dictionnaire.
 // Erreur (message pour l'utilisatrice) si la terminaison ne correspond pas au type choisi.
 pub(crate) fn conjugate(
@@ -295,6 +354,9 @@ pub(crate) fn conjugate(
     verb_type: VerbType,
 ) -> Result<Conjugation, &'static str> {
     let kana = kana.trim();
+    if verb_type == VerbType::Irregular && is_copula(kana) {
+        return Ok(copula_table());
+    }
     let kanji = kanji.map(str::trim).filter(|k| !k.is_empty());
     let stems = stems(kana, verb_type)?;
     Ok(VerbForm::ALL
@@ -309,6 +371,69 @@ pub(crate) fn conjugate(
             }
         })
         .collect())
+}
+
+// --- Adjectifs : forme négative neutre (D56 à D58) ---
+
+// Adjectifs dont le いい final devient よ : いい => よくない, かっこいい => かっこよくない.
+// かわいい, lui, est régulier (かわいくない) : on ne peut pas se fier au seul いい final.
+const II_ADJECTIVES: [&str; 2] = ["いい", "かっこいい"];
+
+// Négation d'un mot (kana ou kanji) : en -i, retirer い et ajouter くない ; en -na, ajouter
+// じゃない (un な final saisi par habitude, しずかな, est retiré). None si la règle ne s'applique pas.
+fn negate(word: &str, adjective_type: AdjectiveType, ii_exception: bool) -> Option<String> {
+    match adjective_type {
+        AdjectiveType::I if ii_exception => word
+            .strip_suffix("いい")
+            .map(|stem| format!("{stem}よくない")),
+        AdjectiveType::I => word
+            .strip_suffix('い')
+            .filter(|stem| !stem.is_empty())
+            .map(|stem| format!("{stem}くない")),
+        AdjectiveType::Na => {
+            let stem = word
+                .strip_suffix('な')
+                .filter(|stem| !stem.is_empty())
+                .unwrap_or(word);
+            Some(format!("{stem}じゃない"))
+        }
+    }
+}
+
+// Tableau d'un adjectif : pour l'instant sa seule forme négative neutre (D57 B), rangée sous
+// VerbForm::Nai pour réutiliser les corrections manuelles (table conjugation_override, D58 A).
+pub(crate) fn adjective_negative(
+    kana: &str,
+    kanji: Option<&str>,
+    adjective_type: AdjectiveType,
+) -> Result<Conjugation, &'static str> {
+    let kana = kana.trim();
+    let kanji = kanji.map(str::trim).filter(|k| !k.is_empty());
+    let ii_exception = II_ADJECTIVES.contains(&kana);
+    let negative = negate(kana, adjective_type, ii_exception).ok_or(
+        "Un adjectif en -i se termine par い (ex. たかい) : sinon, saisis sa forme négative à la main.",
+    )?;
+    Ok(vec![ConjugatedForm {
+        form: VerbForm::Nai,
+        kana: negative,
+        // Exception de いい seulement si le kanji garde いい (格好いい => 格好よくない) ;
+        // 良い suit la règle (良くない). Un kanji qui ne finit pas par い n'a pas de forme kanji.
+        kanji: kanji.and_then(|k| negate(k, adjective_type, ii_exception && k.ends_with("いい"))),
+        corrected: false,
+    }])
+}
+
+// Tableau calculé d'un mot selon son type en base : verbe ou adjectif. None : pas de tableau
+// pour ce type (nom, autre...).
+pub(crate) fn conjugate_word(
+    kana: &str,
+    kanji: Option<&str>,
+    word_type: &str,
+) -> Option<Result<Conjugation, &'static str>> {
+    if let Some(verb_type) = VerbType::from_db(word_type) {
+        return Some(conjugate(kana, kanji, verb_type));
+    }
+    AdjectiveType::from_db(word_type).map(|t| adjective_negative(kana, kanji, t))
 }
 
 // --- Verbes à signaler dans l'onglet Éléments (D42) ---
@@ -362,7 +487,10 @@ pub(super) fn verb_issue(kana: &str, meaning: &str, word_type: Option<&str>) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::{VerbForm, VerbIssue, VerbType, conjugate, verb_issue};
+    use super::{
+        AdjectiveType, VerbForm, VerbIssue, VerbType, adjective_negative, conjugate,
+        conjugate_word, verb_issue,
+    };
 
     // Formes en kana dans l'ordre de VerbForm::ALL.
     fn kana_forms(kana: &str, verb_type: VerbType) -> Vec<String> {
@@ -582,6 +710,84 @@ mod tests {
                 "もっていかなかった",
             ],
         );
+    }
+
+    #[test]
+    fn copule_desu_tableau_ecrit_en_dur() {
+        let expected = [
+            "だ",
+            "です",
+            "じゃありません",
+            "でした",
+            "じゃありませんでした",
+            "で",
+            "だった",
+            "じゃない",
+            "じゃなかった",
+        ];
+        // Saisie en forme polie ou neutre, même tableau ; un kanji éventuel est ignoré.
+        assert_eq!(kana_forms("です", VerbType::Irregular), expected);
+        assert_eq!(kana_forms(" だ ", VerbType::Irregular), expected);
+        let forms = conjugate("です", Some("出す"), VerbType::Irregular).unwrap();
+        assert!(forms.iter().all(|f| f.kanji.is_none()));
+        // Plus d'alerte "terminaison incompatible" pour です en verbe irrégulier.
+        assert_eq!(verb_issue("です", "être", Some("irregular_verb")), None);
+        // En verbe en -u, です reste calculé comme だす : c'est bien le type irrégulier qu'il faut.
+        assert_eq!(kana_forms("です", VerbType::U)[1], "でします");
+    }
+
+    // Forme négative calculée d'un adjectif : (kana, kanji).
+    fn negative(kana: &str, kanji: Option<&str>, t: AdjectiveType) -> (String, Option<String>) {
+        let mut table = adjective_negative(kana, kanji, t).unwrap();
+        assert_eq!(table.len(), 1);
+        let cell = table.remove(0);
+        assert_eq!(cell.form, VerbForm::Nai);
+        (cell.kana, cell.kanji)
+    }
+
+    #[test]
+    fn adjectifs_forme_negative_neutre() {
+        use AdjectiveType::{I, Na};
+        assert_eq!(
+            negative("たかい", Some("高い"), I),
+            ("たかくない".into(), Some("高くない".into()))
+        );
+        assert_eq!(negative("おいしい", None, I).0, "おいしくない");
+        // Régulier malgré le いい final.
+        assert_eq!(negative("かわいい", None, I).0, "かわいくない");
+        // Exceptions de いい.
+        assert_eq!(negative("いい", None, I).0, "よくない");
+        assert_eq!(negative("いい", Some("良い"), I).1, Some("良くない".into()));
+        assert_eq!(negative("かっこいい", None, I).0, "かっこよくない");
+        // En -na, avec ou sans な saisi ; きれい finit par い mais reste un adjectif en -na.
+        assert_eq!(
+            negative("しずか", Some("静か"), Na),
+            ("しずかじゃない".into(), Some("静かじゃない".into()))
+        );
+        assert_eq!(negative("しずかな", None, Na).0, "しずかじゃない");
+        assert_eq!(negative("きれい", None, Na).0, "きれいじゃない");
+        // Adjectif en -i qui ne finit pas par い : pas de calcul, saisie à la main.
+        assert!(adjective_negative("しずか", None, I).is_err());
+        assert!(adjective_negative("い", None, I).is_err());
+    }
+
+    #[test]
+    fn tableau_selon_le_type_en_base() {
+        assert_eq!(
+            conjugate_word("たべる", None, "ru_verb")
+                .unwrap()
+                .unwrap()
+                .len(),
+            9
+        );
+        assert_eq!(
+            conjugate_word("たかい", None, "i_adjective")
+                .unwrap()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(conjugate_word("ねこ", None, "noun").is_none());
     }
 
     // Formes en kanji dans l'ordre de VerbForm::ALL (None => "-").

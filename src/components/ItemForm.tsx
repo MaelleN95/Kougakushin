@@ -1,6 +1,6 @@
 // Formulaire d'ajout rapide (Entrée = ajouter et rester) et de modification d'un élément.
 
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { toKana, toRomaji } from "wanakana";
 import { api, errorMessage } from "../api";
 import type { LessonGroup } from "../lessonGroups";
@@ -8,6 +8,7 @@ import type { Item, ItemContent, ItemInput, ItemKind, WordType } from "../types"
 import { emptyToNull } from "../utils";
 import LessonOptions from "./LessonOptions";
 import MeaningsField from "./MeaningsField";
+import AdjectiveNegativeField, { isAdjectiveType } from "./AdjectiveNegativeField";
 import VerbFields, { isVerbType } from "./VerbFields";
 
 // Record<K, V> : un objet qui a exactement une valeur V pour chaque clé K.
@@ -56,7 +57,31 @@ export default function ItemForm({
   const [explanation, setExplanation] = useState(grammar?.explanation ?? "");
   const [exampleJp, setExampleJp] = useState(editing?.example_jp ?? "");
   const [exampleFr, setExampleFr] = useState(editing?.example_fr ?? "");
+  // Forme négative d'un adjectif saisie à la main (D58) ; null = forme calculée par Rust.
+  const [negative, setNegative] = useState<string | null>(null);
+  // En modification, la correction déjà enregistrée doit être lue avant d'être renvoyée :
+  // sinon l'envoi de "" (forme calculée) l'effacerait.
+  const [negativeLoaded, setNegativeLoaded] = useState(editing === null);
   const [error, setError] = useState<string | null>(null);
+
+  // Adjectif modifié : on relit sa forme négative, pour afficher une correction existante.
+  const editingId = editing?.id ?? null;
+  const editingAdjective = isAdjectiveType(vocab?.word_type);
+  useEffect(() => {
+    if (editingId === null || !editingAdjective) {
+      setNegativeLoaded(true);
+      return;
+    }
+    api
+      .itemConjugation(editingId)
+      .then((forms) => {
+        const nai = forms.find((f) => f.form === "nai");
+        if (nai?.corrected) setNegative(nai.kana);
+        setNegativeLoaded(true);
+      })
+      // Lecture impossible : negativeLoaded reste faux, la correction éventuelle est conservée.
+      .catch(() => {});
+  }, [editingId, editingAdjective]);
 
   // Pour remettre le curseur dans le premier champ après un ajout.
   const firstField = useRef<HTMLInputElement>(null);
@@ -92,11 +117,14 @@ export default function ItemForm({
             word_type: wordType === "" ? null : wordType,
           }
         : { kind: "grammar", title: title.trim(), explanation: explanation.trim() };
+    // Adjectif : la saisie manuelle, sinon "" (forme calculée), sinon null (ne rien changer).
+    const isAdjective = kind === "vocab" && isAdjectiveType(wordType);
     return {
       lesson_id: lessonId,
       content,
       example_jp: emptyToNull(exampleJp),
       example_fr: emptyToNull(exampleFr),
+      negative: !isAdjective ? null : (negative ?? (negativeLoaded ? "" : null)),
     };
   }
 
@@ -107,6 +135,7 @@ export default function ItemForm({
     setKanji("");
     setMeanings([""]);
     setWordType("");
+    setNegative(null);
     setTitle("");
     setExplanation("");
     setExampleJp("");
@@ -202,6 +231,15 @@ export default function ItemForm({
               </select>
             )}
           </div>
+          {kind === "vocab" && isAdjectiveType(wordType) && (
+            <AdjectiveNegativeField
+              kana={kana}
+              kanji={kanji}
+              adjectiveType={wordType}
+              value={negative}
+              onChange={setNegative}
+            />
+          )}
           {kind === "verb" && (
             <VerbFields
               kana={kana}

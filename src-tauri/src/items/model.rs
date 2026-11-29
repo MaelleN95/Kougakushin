@@ -1,5 +1,6 @@
 // Structures de données des éléments : un enum porte les champs propres à chaque type.
 
+use crate::conjugation;
 use crate::error::AppError;
 
 // Nature grammaticale d'un mot de vocabulaire.
@@ -206,9 +207,39 @@ pub(crate) struct CreateItemInput {
     pub(super) content: ItemContent,
     pub(super) example_jp: Option<String>,
     pub(super) example_fr: Option<String>,
+    // Forme négative d'un adjectif, telle qu'affichée dans le formulaire (D58). Rust ne stocke
+    // qu'une correction (valeur différente du calcul). Absente : rien ne change.
+    #[serde(default)]
+    pub(super) negative: Option<String>,
 }
 
 impl CreateItemInput {
+    // Enregistre la forme négative d'un adjectif avec le mot, dans la même transaction.
+    pub(super) async fn save_negative(
+        &self,
+        conn: &mut sqlx::SqliteConnection,
+        item_id: i64,
+    ) -> Result<(), AppError> {
+        let ItemContent::Vocab {
+            kana,
+            kanji,
+            word_type,
+            ..
+        } = &self.content
+        else {
+            return Ok(());
+        };
+        conjugation::save_adjective_negative(
+            conn,
+            item_id,
+            kana,
+            kanji.as_deref(),
+            *word_type,
+            self.negative.as_deref(),
+        )
+        .await
+    }
+
     // Refuse les champs obligatoires vides (espaces seuls compris).
     pub(super) fn validate(&self) -> Result<(), AppError> {
         match &self.content {

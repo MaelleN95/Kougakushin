@@ -57,6 +57,7 @@ pub(crate) async fn create_item(
         .await
         .map_err(lesson_not_found_or)?;
     cards::sync_for_item(&mut tx, row.id(), &input.content).await?;
+    input.save_negative(&mut tx, row.id()).await?;
     tx.commit().await?;
 
     row.into_item()
@@ -78,6 +79,7 @@ pub(crate) async fn update_item(
         .map_err(lesson_not_found_or)?
         .ok_or(AppError::NotFound("Élément"))?;
     cards::sync_for_item(&mut tx, row.id(), &input.content).await?;
+    input.save_negative(&mut tx, row.id()).await?;
     tx.commit().await?;
 
     row.into_item()

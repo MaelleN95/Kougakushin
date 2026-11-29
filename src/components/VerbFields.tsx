@@ -7,7 +7,7 @@ import { ConjugationTable, useConjugation } from "./ConjugationTable";
 export const VERB_TYPE_LABELS: Record<VerbType, string> = {
   ru_verb: "Verbe en -ru (たべる, みる)",
   u_verb: "Verbe en -u (かう, よむ, いく)",
-  irregular_verb: "Verbe irrégulier (する, くる, べんきょうする)",
+  irregular_verb: "Verbe irrégulier (する, くる, べんきょうする, です)",
 };
 
 // Garde de type : `value is VerbType` dit à TS que, si la fonction renvoie true, la valeur est

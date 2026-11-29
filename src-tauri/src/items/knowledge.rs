@@ -3,8 +3,8 @@
 use sqlx::SqlitePool;
 
 use crate::conjugation::{
-    Conjugation, ConjugationOverride, VerbForm, VerbType, apply_overrides, conjugate,
-    find_all_overrides, known_forms,
+    AdjectiveType, ConjugatedForm, Conjugation, ConjugationOverride, VerbForm, VerbType,
+    adjective_negative, apply_overrides, conjugate, find_all_overrides, known_forms,
 };
 use crate::particles::{self, KnownParticleUsage};
 
@@ -45,6 +45,9 @@ pub(crate) struct Knowledge {
     pub(crate) verb_forms: Vec<VerbForm>,
     // Tableaux de conjugaison de mes verbes actifs, pour le garde-fou (formes conjuguées reconnues).
     pub(crate) conjugations: Vec<Conjugation>,
+    // Formes négatives de mes adjectifs actifs (D58), pour le garde-fou seulement. À part des
+    // verbes : un adjectif ne permet pas de faire une phrase verbale.
+    pub(crate) adjective_forms: Vec<ConjugatedForm>,
 }
 
 // Filtre de leçons pour SQL : tableau JSON lu par json_each, ou NULL (= toutes les leçons).
@@ -112,13 +115,13 @@ pub(crate) async fn find_knowledge(
     .fetch_all(pool)
     .await?;
 
-    // Verbes actifs des mêmes leçons ; un verbe dont la terminaison ne correspond pas au type
-    // est ignoré (signalé dans l'onglet Éléments).
-    let verbs: Vec<(i64, String, Option<String>, String)> = sqlx::query_as(
+    // Verbes et adjectifs actifs des mêmes leçons ; un verbe dont la terminaison ne correspond
+    // pas au type est ignoré (signalé dans l'onglet Éléments).
+    let conjugables: Vec<(i64, String, Option<String>, String)> = sqlx::query_as(
         r#"
         SELECT id, kana, kanji, word_type FROM item
         WHERE kind = 'vocab' AND active = 1
-          AND word_type IN ('ru_verb', 'u_verb', 'irregular_verb')
+          AND word_type IN ('ru_verb', 'u_verb', 'irregular_verb', 'i_adjective', 'na_adjective')
           AND (?1 IS NULL OR lesson_id IN (SELECT value FROM json_each(?1)))
         ORDER BY id
         "#,
@@ -128,20 +131,40 @@ pub(crate) async fn find_knowledge(
     .await?;
     // Corrections manuelles (D46) appliquées au tableau calculé.
     let overrides = find_all_overrides(pool).await?;
-    let conjugations = verbs
-        .iter()
-        .filter_map(|(id, kana, kanji, word_type)| {
-            let verb_type = VerbType::from_db(word_type)?;
-            let mut conjugation = conjugate(kana, kanji.as_deref(), verb_type).ok()?;
-            let mine: Vec<ConjugationOverride> = overrides
-                .iter()
-                .filter(|(item_id, _)| item_id == id)
-                .map(|(_, o)| o.clone())
-                .collect();
-            apply_overrides(&mut conjugation, &mine);
-            Some(conjugation)
-        })
-        .collect();
+    let mut conjugations = Vec::new();
+    let mut adjective_forms = Vec::new();
+    for (id, kana, kanji, word_type) in &conjugables {
+        let mine: Vec<ConjugationOverride> = overrides
+            .iter()
+            .filter(|(item_id, _)| item_id == id)
+            .map(|(_, o)| o.clone())
+            .collect();
+        if let Some(verb_type) = VerbType::from_db(word_type) {
+            if let Ok(mut conjugation) = conjugate(kana, kanji.as_deref(), verb_type) {
+                apply_overrides(&mut conjugation, &mine);
+                conjugations.push(conjugation);
+            }
+        } else if let Some(adjective_type) = AdjectiveType::from_db(word_type) {
+            let table = match adjective_negative(kana, kanji.as_deref(), adjective_type) {
+                Ok(mut table) => {
+                    apply_overrides(&mut table, &mine);
+                    table
+                }
+                // Adjectif en -i sans い final : seule une correction donne sa forme négative.
+                Err(_) => mine
+                    .iter()
+                    .filter(|o| o.form == VerbForm::Nai.as_str())
+                    .map(|o| ConjugatedForm {
+                        form: VerbForm::Nai,
+                        kana: o.kana.clone(),
+                        kanji: o.kanji.clone(),
+                        corrected: true,
+                    })
+                    .collect(),
+            };
+            adjective_forms.extend(table);
+        }
+    }
 
     Ok(Knowledge {
         words,
@@ -151,6 +174,7 @@ pub(crate) async fn find_knowledge(
         unknown_particles: particles::find_unknown_particles(pool).await?,
         verb_forms: known_forms(pool).await?,
         conjugations,
+        adjective_forms,
     })
 }
 
@@ -217,6 +241,45 @@ mod tests {
                     .unwrap()
                     .conjugations
                     .is_empty()
+            );
+            assert!(all.adjective_forms.is_empty());
+        });
+    }
+
+    #[test]
+    fn formes_negatives_des_adjectifs_corrections_comprises() {
+        tauri::async_runtime::block_on(async {
+            let pool = SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect("sqlite::memory:")
+                .await
+                .unwrap();
+            sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+            sqlx::raw_sql(
+                "INSERT INTO lesson (title, date) VALUES ('L1', '2026-11-26');
+                 INSERT INTO item (lesson_id, kind, kana, kanji, meaning, word_type) VALUES
+                     (1, 'vocab', 'たかい', '高い', 'cher', 'i_adjective'),
+                     (1, 'vocab', 'しずか', NULL, 'calme', 'na_adjective');
+                 INSERT INTO item_meaning (item_id, position, meaning)
+                     VALUES (1, 0, 'cher'), (2, 0, 'calme');
+                 INSERT INTO conjugation_override (item_id, form, kana)
+                     VALUES (2, 'nai', 'しずかではない');",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            let knowledge = find_knowledge(&pool, &[]).await.unwrap();
+            // Les adjectifs ne comptent pas comme des verbes.
+            assert!(knowledge.conjugations.is_empty());
+            let forms: Vec<_> = knowledge
+                .adjective_forms
+                .iter()
+                .map(|f| (f.kana.as_str(), f.kanji.as_deref()))
+                .collect();
+            assert_eq!(
+                forms,
+                [("たかくない", Some("高くない")), ("しずかではない", None)]
             );
         });
     }

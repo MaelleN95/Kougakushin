@@ -76,6 +76,8 @@ export type ItemInput = {
   content: ItemContent;
   example_jp: string | null;
   example_fr: string | null;
+  // Forme négative d'un adjectif (D58) : "" = forme calculée ; absent ou null = inchangée.
+  negative?: string | null;
 };
 
 // `?` : champ facultatif ; absent = pas de filtre sur ce critère.
@@ -90,6 +92,9 @@ export type ItemFilter = {
 
 // Sous-ensemble de WordType : les trois groupes de verbes.
 export type VerbType = "ru_verb" | "u_verb" | "irregular_verb";
+
+// Sous-ensemble de WordType : les deux types d'adjectifs (D56 à D58).
+export type AdjectiveType = "i_adjective" | "na_adjective";
 
 export type VerbForm =
   | "dictionary"

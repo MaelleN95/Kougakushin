@@ -9,6 +9,7 @@ import ItemForm, { WORD_TYPE_LABELS } from "./ItemForm";
 import LessonOptions from "./LessonOptions";
 import MeaningTags from "./MeaningTags";
 import SelectionBar from "./SelectionBar";
+import { isAdjectiveType } from "./AdjectiveNegativeField";
 import { isVerbType } from "./VerbFields";
 
 // Message affiché sous un mot signalé par Rust (list_verb_warnings).
@@ -257,7 +258,8 @@ export default function ItemsPage() {
                           {VERB_WARNING_LABELS[w.issue]}
                         </p>
                       ))}
-                    {isVerbType(item.content.word_type) && (
+                    {(isVerbType(item.content.word_type) ||
+                      isAdjectiveType(item.content.word_type)) && (
                       <div className="mt-1">
                         <button
                           className="text-sm text-red-800 underline"
@@ -265,14 +267,21 @@ export default function ItemsPage() {
                             setOpenConjugationId(openConjugationId === item.id ? null : item.id)
                           }
                         >
-                          {openConjugationId === item.id ? "Masquer la conjugaison" : "Conjugaison"}
+                          {isAdjectiveType(item.content.word_type)
+                            ? openConjugationId === item.id
+                              ? "Masquer la forme négative"
+                              : "Forme négative"
+                            : openConjugationId === item.id
+                              ? "Masquer la conjugaison"
+                              : "Conjugaison"}
                         </button>
                         {openConjugationId === item.id && (
                           <ItemConjugation
                             // Verbe modifié (kana, type...) : tableau rechargé.
                             key={item.updated_at}
                             itemId={item.id}
-                            known={knownForms}
+                            // Adjectif : sa forme négative n'a pas d'interrupteur "connue".
+                            known={isVerbType(item.content.word_type) ? knownForms : undefined}
                           />
                         )}
                       </div>

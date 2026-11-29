@@ -1,14 +1,16 @@
 // Commandes Tauri de la conjugaison : tableau d'un verbe, formes connues, verbes à vérifier.
 
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 use tauri::State;
 
 use super::model::{
-    Conjugation, VerbForm, VerbIssue, VerbType, apply_overrides, conjugate, verb_issue,
+    AdjectiveType, Conjugation, VerbForm, VerbIssue, VerbType,
+    adjective_negative as adjective_table, apply_overrides, conjugate, conjugate_word, verb_issue,
 };
 use super::repository;
 use crate::cards;
 use crate::error::AppError;
+use crate::items::WordType;
 
 // Une forme et son interrupteur "je connais / pas encore".
 #[derive(Debug, serde::Serialize)]
@@ -46,17 +48,30 @@ pub(crate) fn conjugate_verb(
     conjugate(&kana, kanji.as_deref(), verb_type).map_err(AppError::Validation)
 }
 
-// Tableau d'un verbe enregistré : calcul automatique + ses corrections manuelles (D46).
+// JS : invoke("conjugate_adjective", { kana: "たかい", kanji: "高い", adjectiveType: "i_adjective" }).
+// Aperçu de la forme négative dans le formulaire (D56 à D58).
+#[tauri::command]
+pub(crate) fn conjugate_adjective(
+    kana: String,
+    kanji: Option<String>,
+    adjective_type: AdjectiveType,
+) -> Result<Conjugation, AppError> {
+    adjective_table(&kana, kanji.as_deref(), adjective_type).map_err(AppError::Validation)
+}
+
+// Tableau d'un verbe ou d'un adjectif enregistré : calcul automatique + ses corrections
+// manuelles (D46).
 async fn conjugation_of(pool: &SqlitePool, item_id: i64) -> Result<Conjugation, AppError> {
     let (kana, kanji, word_type) = repository::find_verb(pool, item_id)
         .await?
-        .ok_or(AppError::NotFound("Verbe"))?;
-    let verb_type = word_type
+        .ok_or(AppError::NotFound("Mot"))?;
+    let mut conjugation = word_type
         .as_deref()
-        .and_then(VerbType::from_db)
-        .ok_or(AppError::Validation("Précise d'abord le type de ce verbe"))?;
-    let mut conjugation =
-        conjugate(&kana, kanji.as_deref(), verb_type).map_err(AppError::Validation)?;
+        .and_then(|t| conjugate_word(&kana, kanji.as_deref(), t))
+        .ok_or(AppError::Validation(
+            "Précise d'abord le type de ce mot : verbe ou adjectif",
+        ))?
+        .map_err(AppError::Validation)?;
     apply_overrides(
         &mut conjugation,
         &repository::find_overrides(pool, item_id).await?,
@@ -90,7 +105,11 @@ pub(crate) async fn set_conjugation_override(
         ));
     }
     let kanji = kanji.as_deref().map(str::trim).filter(|k| !k.is_empty());
-    conjugation_of(pool.inner(), item_id).await?; // le verbe doit exister et se conjuguer
+    // Le mot doit exister, se conjuguer, et avoir cette forme (un adjectif n'a que ない).
+    let table = conjugation_of(pool.inner(), item_id).await?;
+    if !table.iter().any(|cell| cell.form == form) {
+        return Err(AppError::Validation("Ce mot n'a pas cette forme"));
+    }
     repository::set_override(pool.inner(), item_id, form, kana, kanji).await?;
     conjugation_of(pool.inner(), item_id).await
 }
@@ -143,4 +162,130 @@ pub(crate) async fn list_verb_warnings(
             })
         })
         .collect())
+}
+
+// Forme négative d'un adjectif saisie dans le formulaire (D58 A), enregistrée avec le mot (même
+// transaction). Seule une correction est stockée : une valeur vide ou égale au calcul ramène au
+// calcul automatique. Sans effet pour un mot qui n'est pas un adjectif, ou sans valeur envoyée.
+pub(crate) async fn save_adjective_negative(
+    conn: &mut SqliteConnection,
+    item_id: i64,
+    kana: &str,
+    kanji: Option<&str>,
+    word_type: Option<WordType>,
+    negative: Option<&str>,
+) -> Result<(), AppError> {
+    let (Some(adjective_type), Some(negative)) =
+        (word_type.and_then(AdjectiveType::from_word_type), negative)
+    else {
+        return Ok(());
+    };
+    let negative = negative.trim();
+    // Calcul impossible (adjectif en -i sans い final) : la saisie est la seule forme.
+    let computed = adjective_table(kana, kanji, adjective_type)
+        .ok()
+        .and_then(|table| table.into_iter().next())
+        .map(|cell| cell.kana);
+    if negative.is_empty() || computed.as_deref() == Some(negative) {
+        repository::delete_override(&mut *conn, item_id, VerbForm::Nai).await?;
+    } else {
+        repository::set_kana_override(conn, item_id, VerbForm::Nai, negative).await?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    use super::{conjugation_of, save_adjective_negative};
+    use crate::items::WordType;
+
+    #[test]
+    fn forme_negative_saisie_stockee_seulement_si_corrigee() {
+        tauri::async_runtime::block_on(async {
+            let pool = SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect("sqlite::memory:")
+                .await
+                .unwrap();
+            sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+            sqlx::raw_sql(
+                "INSERT INTO lesson (title, date) VALUES ('L1', '2026-11-26');
+                 INSERT INTO item (lesson_id, kind, kana, kanji, meaning, word_type)
+                     VALUES (1, 'vocab', 'たかい', '高い', 'cher', 'i_adjective');",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            // Une seule connexion en mémoire : le compte passe par la connexion ouverte.
+            async fn count(conn: &mut sqlx::SqliteConnection) -> i64 {
+                sqlx::query_scalar("SELECT count(*) FROM conjugation_override")
+                    .fetch_one(conn)
+                    .await
+                    .unwrap()
+            }
+            let adj = Some(WordType::IAdjective);
+            let mut conn = pool.acquire().await.unwrap();
+
+            // Valeur du calcul : rien n'est stocké.
+            save_adjective_negative(
+                &mut conn,
+                1,
+                "たかい",
+                Some("高い"),
+                adj,
+                Some("たかくない"),
+            )
+            .await
+            .unwrap();
+            assert_eq!(count(&mut conn).await, 0);
+
+            // Correction : stockée, et visible dans le tableau du mot.
+            save_adjective_negative(
+                &mut conn,
+                1,
+                "たかい",
+                None,
+                adj,
+                Some(" たかくありません "),
+            )
+            .await
+            .unwrap();
+            drop(conn);
+            let table = conjugation_of(&pool, 1).await.unwrap();
+            assert_eq!(table.len(), 1);
+            assert_eq!(table[0].kana, "たかくありません");
+            assert!(table[0].corrected);
+
+            // Mêmes kana : le kanji ajouté dans l'onglet Éléments est gardé.
+            sqlx::query("UPDATE conjugation_override SET kanji = '高くありません'")
+                .execute(&pool)
+                .await
+                .unwrap();
+            let mut conn = pool.acquire().await.unwrap();
+            save_adjective_negative(&mut conn, 1, "たかい", None, adj, Some("たかくありません"))
+                .await
+                .unwrap();
+            drop(conn);
+            let table = conjugation_of(&pool, 1).await.unwrap();
+            assert_eq!(table[0].kanji.as_deref(), Some("高くありません"));
+
+            // Pas un adjectif, ou rien d'envoyé : aucun changement.
+            let mut conn = pool.acquire().await.unwrap();
+            save_adjective_negative(&mut conn, 1, "たかい", None, Some(WordType::Noun), Some(""))
+                .await
+                .unwrap();
+            save_adjective_negative(&mut conn, 1, "たかい", None, adj, None)
+                .await
+                .unwrap();
+            assert_eq!(count(&mut conn).await, 1);
+
+            // Champ vidé : retour au calcul.
+            save_adjective_negative(&mut conn, 1, "たかい", None, adj, Some(""))
+                .await
+                .unwrap();
+            assert_eq!(count(&mut conn).await, 0);
+        });
+    }
 }

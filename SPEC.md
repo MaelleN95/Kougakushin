@@ -45,6 +45,7 @@ Deux types seulement en V1 :
 | Kanji | non | ajoutable plus tard sur la même fiche (`食べる`) |
 | Traduction française | oui | un ou plusieurs sens, un champ par sens (liste en base, D43) |
 | Type | non | nom / verbe-ru / verbe-u / verbe irrégulier / adj-i / adj-na / autre |
+| Forme négative | non | adjectifs seulement : calculée (たかい => たかくない, しずか => しずかじゃない), modifiable (D56 à D58) |
 | Exemple + traduction | non | |
 
 **Point de grammaire** (inclut particules, formes verbales, expressions)
@@ -108,8 +109,13 @@ La conversation n'est pas sauvegardée en base ; elle est écrite dans le journa
 Démarrage après quelques jours d'usage réel de la V1 (D25). Ordre de réalisation (D26) :
 
 1. Thème "Nuit japonaise" soigné (palette et typos de `docs/archive/`), furigana.
-2. Conjugaisons : génération algorithmique des formes verbales (en Rust) + flashcards de grammaire. **Fait le 2026-11-25** (D40 à D42), avec le catalogue des particules (D37, D38 ; leurs flashcards plus tard, D39) et les sens en liste (D43).
-3. Statistiques et suivi de régularité.
+2. Conjugaisons : génération algorithmique des formes verbales (en Rust) + flashcards de grammaire. **Fait le 2026-11-25** (D40 à D42), avec le catalogue des particules (D37, D38 ; leurs flashcards plus tard, D39) et les sens en liste (D43). La copule です est rangée avec les verbes irréguliers, tableau écrit en dur (D55).
+3. Statistiques et suivi de régularité, avec les **grades par mot** (D49 à D53, codés avec ce chantier) :
+   - Calculés à l'affichage depuis la stabilité FSRS, jamais stockés (pas de migration ni de sauvegarde).
+   - 5 grades sur le thème de la plante : 種 graine (jamais révisé), 芽 pousse (en apprentissage ou moins de 7 jours), 葉 feuille (7 à 21 jours), 花 fleur (21 à 90 jours), 桜 sakura (90 jours et plus).
+   - Grade d'un mot = sa carte la plus faible entre fr_jp et jp_fr. La carte kanji ne compte que pour 桜. Un vrai rappel réussi est exigé pour 花 et plus. La conjugaison est à part.
+   - Un grade redescend honnêtement après un oubli ; la fin de session n'annonce que les montées.
+   - Usage : filtre et tri "les plus fragiles d'abord" dans Éléments, annonce en fin de session, barres par leçon et par manuel.
 4. Fiches kanji dédiées (lectures on/kun, vocabulaire lié).
 5. Sauvegarde automatique vers un dossier choisi, par exemple synchronisé (D27).
 6. Peut-être : audio, lecture TTS locale, puis réponse orale (Whisper). À décider plus tard.
@@ -158,7 +164,8 @@ conjugation_form (form, known)                            -- formes verbales con
 item_meaning (item_id, position, meaning)                 -- sens d'un mot, en liste (D43)
 particle_usage (id, particle, usage, explanation,         -- catalogue des emplois de
                 example_jp, example_fr, active, position) -- particules (D37), corrigeable (D45)
-conjugation_override (item_id, form, kana, kanji)        -- conjugaison corrigée à la main (D46)
+conjugation_override (item_id, form, kana, kanji)        -- conjugaison corrigée à la main (D46),
+                                                          -- et négation d'un adjectif (form = 'nai', D58)
 ```
 
 `item.meaning` reste rempli ("je; moi") comme texte dérivé de `item_meaning`, pour respecter le CHECK de la table `item` ; il n'est plus relu.

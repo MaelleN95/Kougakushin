@@ -85,6 +85,20 @@ pub(super) fn unknown_words(
             known.insert(kanji.as_str());
         }
     }
+    // Formes négatives de mes adjectifs (D58), seules ou suivies de です (たかくないです).
+    let polite: Vec<String> = knowledge
+        .adjective_forms
+        .iter()
+        .flat_map(|form| std::iter::once(&form.kana).chain(&form.kanji))
+        .map(|word| format!("{word}です"))
+        .collect();
+    for form in &knowledge.adjective_forms {
+        known.insert(form.kana.as_str());
+        if let Some(kanji) = &form.kanji {
+            known.insert(kanji.as_str());
+        }
+    }
+    known.extend(polite.iter().map(String::as_str));
 
     let mut unknown: Vec<String> = Vec::new();
     for word in declared {
@@ -491,6 +505,36 @@ mod tests {
             unknown_words("", &declared, &knowledge),
             ["のみます"] // のむ n'est pas dans ma base
         );
+    }
+
+    #[test]
+    fn garde_fou_reconnait_les_formes_de_la_copule() {
+        // です rangé en verbe irrégulier (D55) : でした, じゃありません ne sont plus des intrus.
+        let knowledge = Knowledge {
+            words: vec![word("です", None)],
+            conjugations: vec![conjugate("です", None, VerbType::Irregular).unwrap()],
+            ..Knowledge::default()
+        };
+        let declared: Vec<String> = ["でした", "じゃありません"].map(String::from).to_vec();
+        assert!(unknown_words("", &declared, &knowledge).is_empty());
+    }
+
+    #[test]
+    fn garde_fou_reconnait_la_forme_negative_de_mes_adjectifs() {
+        let knowledge = Knowledge {
+            words: vec![word("たかい", Some("高い"))],
+            adjective_forms: crate::conjugation::adjective_negative(
+                "たかい",
+                Some("高い"),
+                crate::conjugation::AdjectiveType::I,
+            )
+            .unwrap(),
+            ..Knowledge::default()
+        };
+        let declared: Vec<String> = ["たかくない", "高くないです", "やすくない"]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(unknown_words("", &declared, &knowledge), ["やすくない"]);
     }
 
     #[test]

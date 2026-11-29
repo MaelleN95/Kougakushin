@@ -2,6 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  AdjectiveType,
   AssistantMessage,
   Book,
   BookInput,
@@ -68,7 +69,10 @@ export const api = {
   // Tableau de conjugaison calculé par Rust ; erreur si la terminaison ne va pas avec le type.
   conjugateVerb: (kana: string, kanji: string | null, verbType: VerbType) =>
     invoke<ConjugatedForm[]>("conjugate_verb", { kana, kanji, verbType }),
-  // Tableau d'un verbe enregistré, corrections manuelles comprises (D46).
+  // Forme négative calculée d'un adjectif (tableau d'une seule case, forme "nai").
+  conjugateAdjective: (kana: string, kanji: string | null, adjectiveType: AdjectiveType) =>
+    invoke<ConjugatedForm[]>("conjugate_adjective", { kana, kanji, adjectiveType }),
+  // Tableau d'un verbe ou d'un adjectif enregistré, corrections manuelles comprises (D46).
   itemConjugation: (itemId: number) => invoke<ConjugatedForm[]>("item_conjugation", { itemId }),
   setConjugationOverride: (itemId: number, form: VerbForm, kana: string, kanji: string | null) =>
     invoke<ConjugatedForm[]>("set_conjugation_override", { itemId, form, kana, kanji }),

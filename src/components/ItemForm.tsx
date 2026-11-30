@@ -23,10 +23,17 @@ export const WORD_TYPE_LABELS: Record<WordType, string> = {
   other: "Autre",
 };
 
+// Mode du formulaire : "verb" est un mode d'affichage, enregistré comme du vocabulaire (D42).
+export type FormKind = ItemKind | "verb";
+
 type Props = {
   lessonGroups: LessonGroup[];
   defaultLessonId: number;
+  defaultKind?: FormKind; // mode proposé à la création (vocabulaire par défaut)
   editing: Item | null; // null = création
+  // Création : leçon et mode choisis, gardés par le parent pour les retrouver après une
+  // modification (le formulaire est alors recréé).
+  onCreateContextChange?: (lessonId: number, kind: FormKind) => void;
   onSaved: () => void;
   onCancel: () => void;
 };
@@ -34,7 +41,9 @@ type Props = {
 export default function ItemForm({
   lessonGroups,
   defaultLessonId,
+  defaultKind = "vocab",
   editing,
+  onCreateContextChange,
   onSaved,
   onCancel,
 }: Props) {
@@ -45,8 +54,12 @@ export default function ItemForm({
 
   const [lessonId, setLessonId] = useState(editing?.lesson_id ?? defaultLessonId);
   // "verb" : mode Verbe du formulaire (D42) ; enregistré comme du vocabulaire avec son type.
-  const [kind, setKind] = useState<ItemKind | "verb">(
-    isVerbType(vocab?.word_type) ? "verb" : (editing?.content.kind ?? "vocab"),
+  const [kind, setKind] = useState<FormKind>(
+    editing === null
+      ? defaultKind
+      : isVerbType(vocab?.word_type)
+        ? "verb"
+        : editing.content.kind,
   );
   const [kana, setKana] = useState(vocab?.kana ?? "");
   const [romaji, setRomaji] = useState(vocab?.romaji ?? "");
@@ -82,6 +95,11 @@ export default function ItemForm({
       // Lecture impossible : negativeLoaded reste faux, la correction éventuelle est conservée.
       .catch(() => {});
   }, [editingId, editingAdjective]);
+
+  // Création : le parent garde la leçon et le mode choisis.
+  useEffect(() => {
+    if (editing === null) onCreateContextChange?.(lessonId, kind);
+  }, [lessonId, kind]);
 
   // Pour remettre le curseur dans le premier champ après un ajout.
   const firstField = useRef<HTMLInputElement>(null);

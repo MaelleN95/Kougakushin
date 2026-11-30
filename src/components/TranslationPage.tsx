@@ -5,6 +5,7 @@
 
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../api";
+import { useJapaneseDisplay } from "../japaneseDisplay";
 import { groupLessons } from "../lessonGroups";
 import LessonPicker from "./LessonPicker";
 import type {
@@ -47,6 +48,8 @@ function Key({ children }: { children: string }) {
 }
 
 export default function TranslationPage() {
+  // Phrases de l'IA avec ou sans espaces, selon le réglage (D59).
+  const jp = useJapaneseDisplay();
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [books, setBooks] = useState<Book[]>([]);
   const [selectedLessons, setSelectedLessons] = useState<number[]>([]); // vide = toutes
@@ -216,7 +219,7 @@ export default function TranslationPage() {
           {done.map((d, i) => (
             <li key={i} className="card space-y-1 text-sm">
               <p className="text-stone-500">
-                {d.exercise.direction === "fr_jp" ? d.exercise.french : d.exercise.japanese}
+                {d.exercise.direction === "fr_jp" ? d.exercise.french : jp(d.exercise.japanese)}
               </p>
               <p>
                 <span
@@ -227,7 +230,7 @@ export default function TranslationPage() {
                 {d.answer}
               </p>
               {d.correction.verdict !== "correct" && (
-                <p className="text-stone-600">Correction : {d.correction.correction}</p>
+                <p className="text-stone-600">Correction : {jp(d.correction.correction)}</p>
               )}
             </li>
           ))}
@@ -290,7 +293,7 @@ export default function TranslationPage() {
               {current.direction === "fr_jp" ? "Traduis en japonais" : "Traduis en français"}
             </p>
             <p className="text-3xl">
-              {current.direction === "fr_jp" ? current.french : current.japanese}
+              {current.direction === "fr_jp" ? current.french : jp(current.japanese)}
             </p>
             {current.unknown_words.length > 0 && (
               <p className="text-sm text-amber-700">
@@ -330,11 +333,11 @@ export default function TranslationPage() {
               >
                 {VERDICTS[correction.verdict].label}
               </p>
-              <p className="text-lg">{correction.correction}</p>
+              <p className="text-lg">{jp(correction.correction)}</p>
               <p className="text-sm">{correction.explanation}</p>
               <p className="text-xs text-stone-400">
                 Phrase de référence :{" "}
-                {current.direction === "fr_jp" ? current.japanese : current.french}
+                {current.direction === "fr_jp" ? jp(current.japanese) : current.french}
               </p>
             </div>
           )}

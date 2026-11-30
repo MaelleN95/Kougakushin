@@ -3,6 +3,7 @@
 
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../api";
+import { useJapaneseDisplay } from "../japaneseDisplay";
 import { groupLessons } from "../lessonGroups";
 import LessonPicker from "./LessonPicker";
 import type {
@@ -38,6 +39,8 @@ function toHistory(entries: Entry[]): ChatTurn[] {
 }
 
 export default function ConversationPage() {
+  // Phrases de l'IA avec ou sans espaces, selon le réglage (D59).
+  const jp = useJapaneseDisplay();
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [books, setBooks] = useState<Book[]>([]);
   const [themes, setThemes] = useState<ThemeInfo[]>([]);
@@ -234,7 +237,7 @@ export default function ConversationPage() {
               {summary.errors.map((err, i) => (
                 <li key={i}>
                   <p className="text-red-700 line-through">{err.student}</p>
-                  <p className="text-lg">{err.correction}</p>
+                  <p className="text-lg">{jp(err.correction)}</p>
                   <p className="text-stone-600">{err.explanation}</p>
                 </li>
               ))}
@@ -285,7 +288,7 @@ export default function ConversationPage() {
         {entries.map((entry, i) =>
           entry.role === "assistant" ? (
             <div key={i} className="card mr-12 space-y-2">
-              <p className="text-xl">{entry.message.japanese}</p>
+              <p className="text-xl">{jp(entry.message.japanese)}</p>
               {entry.message.unknown_words.length > 0 && (
                 <p className="text-xs text-amber-700">
                   Hors de ta base : {entry.message.unknown_words.join(", ")}
@@ -295,7 +298,7 @@ export default function ConversationPage() {
                 <p className="text-sm text-stone-600">{entry.french}</p>
               )}
               {entry.showHint && (
-                <p className="text-sm text-stone-600">Indice : {entry.message.hint}</p>
+                <p className="text-sm text-stone-600">Indice : {jp(entry.message.hint)}</p>
               )}
               <div className="flex gap-2">
                 <button

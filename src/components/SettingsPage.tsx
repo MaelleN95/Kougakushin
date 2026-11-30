@@ -91,6 +91,22 @@ export default function SettingsPage() {
           <span className="text-sm">Afficher le romaji (réponses et liste des éléments)</span>
         </label>
 
+        <label className="flex items-start gap-2">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={settings.compact_japanese}
+            onChange={(e) => setSettings({ ...settings, compact_japanese: e.target.checked })}
+          />
+          <span className="text-sm">
+            Afficher les phrases de l'IA sans espaces (わたしはがくせいです)
+            <span className="block text-stone-500">
+              Le japonais s'écrit sans espaces. L'IA en met entre les mots pour faciliter la
+              lecture tout en kana et pour vérifier ses phrases : seul l'affichage change.
+            </span>
+          </span>
+        </label>
+
         <h3 className="border-t border-stone-200 pt-4 font-medium">Intelligence artificielle</h3>
         <label className="block space-y-1">
           <span className="text-sm font-medium">Modèle Ollama</span>

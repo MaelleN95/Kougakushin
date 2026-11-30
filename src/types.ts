@@ -170,6 +170,7 @@ export type ReviewSession = {
 export type Settings = {
   new_cards_per_day: number;
   show_romaji: boolean;
+  compact_japanese: boolean; // phrases de l'IA affichées sans espaces (D59)
   ollama_model: string;
   translation_model: string; // traducteur dédié japonais => français
 };

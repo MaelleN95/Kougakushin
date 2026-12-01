@@ -209,12 +209,13 @@ impl ReviewRating {
 
 // --- Session de révision ---
 
-// Cartes concernées par une session : une leçon, un manuel entier (D30), ou tout.
-// Copy : deux Option<i64>, copiés sans coût à chaque requête.
+// Cartes concernées par une session : une leçon, un topic (D62), un manuel entier (D30), ou
+// tout. Copy : trois Option<i64>, copiés sans coût à chaque requête.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct SessionScope {
     pub(super) lesson_id: Option<i64>,
     pub(super) book_id: Option<i64>,
+    pub(super) topic_id: Option<i64>,
 }
 
 // Ligne brute : carte + champs utiles de son élément (toujours du vocabulaire).

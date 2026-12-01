@@ -7,8 +7,10 @@ use crate::error::AppError;
 // Identifie nos fichiers, et leur format (à augmenter si la forme change).
 pub(super) const FORMAT: &str = "kougakushin";
 // 2 : manuels (book) ajoutés ; 3 : sens des mots en liste (item_meaning, D43), état "je
-// connais" des emplois de particules et formes de conjugaison (card.form, conjugation_form).
-pub(super) const VERSION: u32 = 3;
+// connais" des emplois de particules et formes de conjugaison (card.form, conjugation_form) ;
+// 4 : topics (D62). Les fichiers v3 restent importables (sans topic).
+pub(super) const VERSION: u32 = 4;
+const OLDEST_SUPPORTED_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, sqlx::FromRow)]
 #[serde(deny_unknown_fields)]
@@ -20,9 +22,22 @@ pub(super) struct BookRecord {
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, sqlx::FromRow)]
 #[serde(deny_unknown_fields)]
+pub(super) struct TopicRecord {
+    pub(super) id: i64,
+    pub(super) book_id: i64,
+    pub(super) number: i64,
+    pub(super) title: String,
+    pub(super) created_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, sqlx::FromRow)]
+#[serde(deny_unknown_fields)]
 pub(super) struct LessonRecord {
     pub(super) id: i64,
     pub(super) book_id: Option<i64>,
+    // Absent des fichiers v3 : leçon hors topic.
+    #[serde(default)]
+    pub(super) topic_id: Option<i64>,
     pub(super) title: String,
     pub(super) date: String,
     pub(super) notes: Option<String>,
@@ -155,6 +170,9 @@ pub(super) struct Backup {
     pub(super) version: u32,
     pub(super) exported_at: String, // UTC
     pub(super) books: Vec<BookRecord>,
+    // Absent des fichiers v3 : aucun topic.
+    #[serde(default)]
+    pub(super) topics: Vec<TopicRecord>,
     pub(super) lessons: Vec<LessonRecord>,
     pub(super) items: Vec<ItemRecord>,
     pub(super) item_meanings: Vec<ItemMeaningRecord>,
@@ -178,9 +196,9 @@ impl Backup {
                 "ce n'est pas un fichier de sauvegarde Kōgakushin".into(),
             ));
         }
-        if backup.version != VERSION {
+        if !(OLDEST_SUPPORTED_VERSION..=VERSION).contains(&backup.version) {
             return Err(AppError::InvalidBackup(format!(
-                "version {} non prise en charge (attendue : {VERSION})",
+                "version {} non prise en charge (attendue : {OLDEST_SUPPORTED_VERSION} à {VERSION})",
                 backup.version
             )));
         }
@@ -192,6 +210,7 @@ impl Backup {
 #[derive(Debug, serde::Serialize)]
 pub(crate) struct ImportReport {
     pub(super) books: usize,
+    pub(super) topics: usize,
     pub(super) lessons: usize,
     pub(super) items: usize,
     pub(super) cards: usize,

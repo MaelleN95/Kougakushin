@@ -32,6 +32,8 @@ Une leçon = ce que j'ai vu à un cours.
 
 Une leçon regroupe des **éléments** (voir 3.2). Un élément appartient à une leçon (celle où je l'ai appris).
 
+Hiérarchie (D29, D62) : **manuel > topic > leçon**, comme le Marugoto (le topic 2 "わたし" contient les leçons 3 et 4). Le manuel et le topic sont facultatifs ; un topic appartient à un seul manuel, et une leçon rangée dans un topic est dans le même manuel. Les révisions, la traduction et la conversation se lancent sur une leçon, un topic ou un manuel entier.
+
 ### 3.2 Éléments à apprendre
 
 Deux types seulement en V1 :
@@ -149,7 +151,8 @@ Démarrage après quelques jours d'usage réel de la V1 (D25). Ordre de réalisa
 
 ```sql
 book      (id, title UNIQUE, created_at)              -- manuel, ex. "Marugoto A1"
-lesson    (id, book_id NULL, title, date, notes, created_at)
+topic     (id, book_id, number, title, created_at)    -- topic d'un manuel, ex. "2 わたし" (D62)
+lesson    (id, book_id NULL, topic_id NULL, title, date, notes, created_at)
 item      (id, lesson_id, kind ['vocab'|'grammar'], active,
            kana, romaji, kanji, meaning, word_type,       -- vocab
            title, explanation,                            -- grammar

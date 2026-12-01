@@ -42,7 +42,8 @@ export default function BackupSection({ onImported }: Props) {
       const report = await api.importData();
       if (report !== null) {
         setMessage(
-          `Import terminé : ${report.books} manuel(s), ${report.lessons} leçon(s), ` +
+          `Import terminé : ${report.books} manuel(s), ${report.topics} topic(s), ` +
+            `${report.lessons} leçon(s), ` +
             `${report.items} élément(s), ` +
             `${report.cards} carte(s), ${report.review_logs} révision(s). ` +
             `Copie de tes anciennes données : ${report.safety_backup}`,

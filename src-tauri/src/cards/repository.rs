@@ -31,6 +31,7 @@ pub(super) async fn find_to_review(
         WHERE i.active = 1
           AND (?1 IS NULL OR i.lesson_id = ?1)
           AND (?3 IS NULL OR i.lesson_id IN (SELECT id FROM lesson WHERE book_id = ?3))
+          AND (?4 IS NULL OR i.lesson_id IN (SELECT id FROM lesson WHERE topic_id = ?4))
           AND c.state <> 0
           AND c.next_review_at <= ?2
         ORDER BY c.next_review_at, c.id
@@ -39,6 +40,7 @@ pub(super) async fn find_to_review(
     .bind(scope.lesson_id)
     .bind(now)
     .bind(scope.book_id)
+    .bind(scope.topic_id)
     .fetch_all(pool)
     .await
 }
@@ -62,6 +64,7 @@ pub(super) async fn find_new(
         WHERE i.active = 1
           AND (?1 IS NULL OR i.lesson_id = ?1)
           AND (?3 IS NULL OR i.lesson_id IN (SELECT id FROM lesson WHERE book_id = ?3))
+          AND (?4 IS NULL OR i.lesson_id IN (SELECT id FROM lesson WHERE topic_id = ?4))
           AND c.state = 0
         ORDER BY i.id, c.id
         LIMIT ?2
@@ -70,6 +73,7 @@ pub(super) async fn find_new(
     .bind(scope.lesson_id)
     .bind(limit)
     .bind(scope.book_id)
+    .bind(scope.topic_id)
     .fetch_all(pool)
     .await
 }
@@ -84,10 +88,12 @@ pub(super) async fn count_new(pool: &SqlitePool, scope: SessionScope) -> Result<
         WHERE i.active = 1 AND c.state = 0
           AND (?1 IS NULL OR i.lesson_id = ?1)
           AND (?2 IS NULL OR i.lesson_id IN (SELECT id FROM lesson WHERE book_id = ?2))
+          AND (?3 IS NULL OR i.lesson_id IN (SELECT id FROM lesson WHERE topic_id = ?3))
         "#,
     )
     .bind(scope.lesson_id)
     .bind(scope.book_id)
+    .bind(scope.topic_id)
     .fetch_one(pool)
     .await
 }

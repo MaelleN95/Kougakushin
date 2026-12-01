@@ -50,6 +50,7 @@ async fn import_file(
     })?;
     Ok(ImportReport {
         books: backup.books.len(),
+        topics: backup.topics.len(),
         lessons: backup.lessons.len(),
         items: backup.items.len(),
         cards: backup.cards.len(),
@@ -133,7 +134,8 @@ mod tests {
         let pool = empty_pool().await;
         sqlx::raw_sql(
             "INSERT INTO book (title) VALUES ('Marugoto A1');
-             INSERT INTO lesson (title, date, book_id) VALUES ('L1', '2026-11-18', 1);
+             INSERT INTO topic (book_id, number, title) VALUES (1, 1, 'にほんご');
+             INSERT INTO lesson (title, date, book_id, topic_id) VALUES ('L1', '2026-11-18', 1, 1);
              INSERT INTO item (lesson_id, kind, kana, kanji, meaning, word_type) VALUES (1, 'vocab', 'たべる', '食べる', 'manger; dévorer', 'ru_verb');
              INSERT INTO item_meaning (item_id, position, meaning) VALUES (1, 0, 'manger'), (1, 1, 'dévorer');
              INSERT INTO card (item_id, direction) VALUES (1, 'fr_jp'), (1, 'jp_fr');
@@ -179,17 +181,19 @@ mod tests {
             assert_eq!(
                 (
                     report.books,
+                    report.topics,
                     report.lessons,
                     report.items,
                     report.cards,
                     report.review_logs
                 ),
-                (1, 1, 1, 3, 1)
+                (1, 1, 1, 1, 3, 1)
             );
 
             let before = repository::snapshot(&source, "t".into()).await.unwrap();
             let after = repository::snapshot(&target, "t".into()).await.unwrap();
             assert_eq!(before, after); // progression FSRS et historique compris (D24)
+            assert_eq!(after.lessons[0].topic_id, Some(1)); // leçon rangée dans son topic (D62)
             assert_eq!(after.item_meanings.len(), 2); // les deux sens, dans l'ordre
             // Emplois de particules : 1 et 11 cochés, 20 (coché avant l'import) décoché.
             let active: Vec<i64> = after
@@ -271,8 +275,10 @@ mod tests {
             Backup::from_json(&valid.replace(r#""settings":[]"#, r#""settings":[],"pirate":true"#))
                 .is_err()
         );
-        // Ancienne version : refusée.
+        // Version 4 (topics) acceptée ; version trop ancienne ou future : refusée.
+        assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":4"#)).is_ok());
         assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":2"#)).is_err());
+        assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":5"#)).is_err());
     }
 
     // Fichier exporté le 2026-11-25 : emplois réduits à id + état, pas de corrections.

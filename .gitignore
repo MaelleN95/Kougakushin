@@ -25,3 +25,6 @@ dist-ssr
 
 # Copies de travail temporaires (worktrees)
 .claude/worktrees/
+
+# Scans de manuels : protégés par le droit d'auteur, jamais dans le dépôt
+*.pdf

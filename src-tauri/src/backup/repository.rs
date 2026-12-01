@@ -5,7 +5,7 @@ use sqlx::SqlitePool;
 use super::model::{
     Backup, BookRecord, CardRecord, ConjugationFormRecord, ConjugationOverrideRecord, FORMAT,
     ItemMeaningRecord, ItemRecord, LessonRecord, ParticleUsageRecord, ReviewLogRecord,
-    SettingRecord, VERSION,
+    SettingRecord, TopicRecord, VERSION,
 };
 
 // Toutes les données, dans l'ordre des id.
@@ -22,8 +22,13 @@ pub(super) async fn snapshot(
         )
         .fetch_all(pool)
         .await?,
+        topics: sqlx::query_as::<_, TopicRecord>(
+            "SELECT id, book_id, number, title, created_at FROM topic ORDER BY id",
+        )
+        .fetch_all(pool)
+        .await?,
         lessons: sqlx::query_as::<_, LessonRecord>(
-            "SELECT id, book_id, title, date, notes, created_at FROM lesson ORDER BY id",
+            "SELECT id, book_id, topic_id, title, date, notes, created_at FROM lesson ORDER BY id",
         )
         .fetch_all(pool)
         .await?,
@@ -89,6 +94,7 @@ pub(super) async fn replace_all(pool: &SqlitePool, backup: &Backup) -> Result<()
         "DELETE FROM item_meaning",
         "DELETE FROM item",
         "DELETE FROM lesson",
+        "DELETE FROM topic",
         "DELETE FROM book",
         "DELETE FROM setting",
         "DELETE FROM conjugation_form",
@@ -104,13 +110,26 @@ pub(super) async fn replace_all(pool: &SqlitePool, backup: &Backup) -> Result<()
             .execute(&mut *tx)
             .await?;
     }
+    for t in &backup.topics {
+        sqlx::query(
+            "INSERT INTO topic (id, book_id, number, title, created_at) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(t.id)
+        .bind(t.book_id)
+        .bind(t.number)
+        .bind(&t.title)
+        .bind(&t.created_at)
+        .execute(&mut *tx)
+        .await?;
+    }
     for l in &backup.lessons {
         sqlx::query(
-            "INSERT INTO lesson (id, book_id, title, date, notes, created_at)
-             VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO lesson (id, book_id, topic_id, title, date, notes, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(l.id)
         .bind(l.book_id)
+        .bind(l.topic_id)
         .bind(&l.title)
         .bind(&l.date)
         .bind(&l.notes)

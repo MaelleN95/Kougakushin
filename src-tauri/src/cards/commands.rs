@@ -75,21 +75,30 @@ pub(super) async fn apply_review(
     })
 }
 
-// JS : invoke("get_review_session", { lessonId: 3, bookId: null, extraNew: 10 }) ; tous facultatifs.
-// lessonId et bookId ensemble : refusé, la session porte sur l'un ou l'autre.
+// JS : invoke("get_review_session", { lessonId: 3, bookId: null, topicId: null, extraNew: 10 }) ;
+// tous facultatifs. Plusieurs portées à la fois : refusé, la session porte sur une seule.
 #[tauri::command]
 pub(crate) async fn get_review_session(
     pool: State<'_, SqlitePool>,
     lesson_id: Option<i64>,
     book_id: Option<i64>,
+    topic_id: Option<i64>,
     extra_new: Option<i64>,
 ) -> Result<ReviewSession, AppError> {
-    if lesson_id.is_some() && book_id.is_some() {
+    let chosen = [lesson_id, book_id, topic_id]
+        .iter()
+        .filter(|id| id.is_some())
+        .count();
+    if chosen > 1 {
         return Err(AppError::Validation(
-            "Choisis une leçon ou un manuel, pas les deux",
+            "Choisis une seule portée : une leçon, un topic ou un manuel",
         ));
     }
-    let scope = SessionScope { lesson_id, book_id };
+    let scope = SessionScope {
+        lesson_id,
+        book_id,
+        topic_id,
+    };
     build_session(pool.inner(), scope, extra_new.unwrap_or(0), Utc::now()).await
 }
 
@@ -277,16 +286,31 @@ mod tests {
                 }
             };
             let book = SessionScope {
-                lesson_id: None,
                 book_id: Some(1),
+                ..SessionScope::default()
             };
             let lesson = SessionScope {
                 lesson_id: Some(1),
-                book_id: None,
+                ..SessionScope::default()
             };
             assert_eq!(count(book).await, 2);
             assert_eq!(count(lesson).await, 4);
             assert_eq!(count(SessionScope::default()).await, 6);
+
+            // Topic 1 du manuel 1 : contient la leçon 2 ; topic 2 vide.
+            sqlx::raw_sql(
+                "INSERT INTO topic (book_id, number, title) VALUES (1, 1, 'にほんご'), (1, 2, 'わたし');
+                 UPDATE lesson SET topic_id = 1 WHERE id = 2;",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            let topic = |id| SessionScope {
+                topic_id: Some(id),
+                ..SessionScope::default()
+            };
+            assert_eq!(count(topic(1)).await, 2);
+            assert_eq!(count(topic(2)).await, 0);
         });
     }
 

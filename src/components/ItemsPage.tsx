@@ -3,7 +3,16 @@
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import { groupLessons } from "../lessonGroups";
-import type { Book, Item, ItemFilter, ItemKind, Lesson, VerbForm, VerbWarning } from "../types";
+import type {
+  Book,
+  Item,
+  ItemFilter,
+  ItemKind,
+  Lesson,
+  Topic,
+  VerbForm,
+  VerbWarning,
+} from "../types";
 import { ItemConjugation } from "./ConjugationTable";
 import ItemForm, { type FormKind, WORD_TYPE_LABELS } from "./ItemForm";
 import LessonOptions from "./LessonOptions";
@@ -21,6 +30,7 @@ const VERB_WARNING_LABELS = {
 export default function ItemsPage() {
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [books, setBooks] = useState<Book[]>([]);
+  const [topics, setTopics] = useState<Topic[]>([]); // D62
   const [items, setItems] = useState<Item[]>([]);
   const [filter, setFilter] = useState<ItemFilter>({ active: true });
   const [editing, setEditing] = useState<Item | null>(null);
@@ -58,6 +68,7 @@ export default function ItemsPage() {
       .catch((e) => setError(errorMessage(e)));
     api.listLessons().then(setLessons).catch((e) => setError(errorMessage(e)));
     api.listBooks().then(setBooks).catch((e) => setError(errorMessage(e)));
+    api.listTopics().then(setTopics).catch((e) => setError(errorMessage(e)));
     api
       .getSettings()
       .then((s) => setShowRomaji(s.show_romaji))
@@ -131,14 +142,18 @@ export default function ItemsPage() {
     ? createContext?.lessonId
     : undefined;
   const defaultLessonId = rememberedLessonId ?? filter.lesson_id ?? lessons[0].id;
-  const lessonGroups = groupLessons(lessons, books);
-  // Leçon affichée sous un élément, précédée de son manuel s'il en a un.
+  const lessonGroups = groupLessons(lessons, books, topics);
+  // Leçon affichée sous un élément, précédée de son manuel et de son topic (D62).
   const lessonTitle = (id: number) => {
     const lesson = lessons.find((l) => l.id === id);
     if (!lesson) return "?";
     const book = books.find((b) => b.id === lesson.book_id);
-    return book ? `${book.title} - ${lesson.title}` : lesson.title;
+    const topic = topics.find((t) => t.id === lesson.topic_id);
+    return [book?.title, topic && `Topic ${topic.number}`, lesson.title]
+      .filter((part) => part)
+      .join(" - ");
   };
+
 
   return (
     <section className="space-y-6">

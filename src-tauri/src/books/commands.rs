@@ -49,7 +49,9 @@ pub(crate) async fn update_book(
 pub(crate) async fn delete_book(pool: State<'_, SqlitePool>, id: i64) -> Result<(), AppError> {
     let deleted = repository::delete(pool.inner(), id).await.map_err(|e| {
         if is_foreign_key_violation(&e) {
-            AppError::Conflict("Impossible de supprimer un manuel qui contient des leçons")
+            AppError::Conflict(
+                "Impossible de supprimer un manuel qui contient des leçons ou des topics",
+            )
         } else {
             AppError::from(e)
         }

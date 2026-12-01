@@ -11,11 +11,26 @@ export type Book = {
 
 export type BookInput = { title: string };
 
+// --- Topics (D62) : niveau entre le manuel et la leçon ---
+
+export type Topic = {
+  id: number;
+  book_id: number;
+  number: number; // numéro dans le manuel (Topic 2), ordre d'affichage
+  title: string;
+  created_at: string;
+};
+
+export type CreateTopicInput = { book_id: number; number: number; title: string };
+// Le manuel d'un topic ne change pas : seuls son numéro et son titre se modifient.
+export type UpdateTopicInput = { number: number; title: string };
+
 // --- Leçons ---
 
 export type Lesson = {
   id: number;
   book_id: number | null; // null = leçon sans manuel
+  topic_id: number | null; // null = leçon hors topic
   title: string;
   date: string; // AAAA-MM-JJ
   notes: string | null;
@@ -24,6 +39,7 @@ export type Lesson = {
 
 export type LessonInput = {
   book_id: number | null;
+  topic_id: number | null; // topic du même manuel
   title: string;
   date: string;
   notes: string | null;
@@ -157,7 +173,7 @@ export type ReviewResult = {
 };
 
 // Cartes d'une session : une leçon, un manuel entier, ou tout ({}).
-export type ReviewScope = { lessonId?: number; bookId?: number };
+export type ReviewScope = { lessonId?: number; bookId?: number; topicId?: number };
 
 // Session renvoyée par get_review_session.
 export type ReviewSession = {
@@ -264,6 +280,7 @@ export type ParticleUsageInput = {
 // Résultat d'un import (miroir de ImportReport dans src-tauri/src/backup/model.rs).
 export type ImportReport = {
   books: number;
+  topics: number;
   lessons: number;
   items: number;
   cards: number;

@@ -10,6 +10,7 @@ mod items;
 mod lessons;
 mod particles;
 mod settings;
+mod topics;
 
 use ai::{
     check_my_message, check_ollama, correct_translation, end_conversation, generate_translation,
@@ -35,6 +36,7 @@ use particles::{
 };
 use settings::{get_settings, update_settings};
 use tauri::Manager;
+use topics::{create_topic, delete_topic, list_topics, update_topic};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -71,6 +73,10 @@ pub fn run() {
             analyser_mot,
             list_books,
             create_book,
+            list_topics,
+            create_topic,
+            update_topic,
+            delete_topic,
             update_book,
             delete_book,
             list_lessons,

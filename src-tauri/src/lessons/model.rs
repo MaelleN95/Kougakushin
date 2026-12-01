@@ -9,7 +9,8 @@ use crate::error::AppError;
 #[derive(serde::Serialize, sqlx::FromRow)]
 pub(crate) struct Lesson {
     id: i64,
-    book_id: Option<i64>, // None = leçon sans manuel
+    book_id: Option<i64>,  // None = leçon sans manuel
+    topic_id: Option<i64>, // None = leçon hors topic (D62)
     title: String,
     date: String,
     notes: Option<String>, // NULL en base => None
@@ -21,6 +22,9 @@ pub(crate) struct Lesson {
 pub(crate) struct CreateLessonInput {
     // pub(super) : lus par commands.rs, invisibles hors de `lessons`.
     pub(super) book_id: Option<i64>,
+    // Topic du même manuel (D62) ; absent = hors topic.
+    #[serde(default)]
+    pub(super) topic_id: Option<i64>,
     pub(super) title: String,
     pub(super) date: String,
     pub(super) notes: Option<String>,

@@ -1,13 +1,15 @@
-// Écran des leçons : manuels (création, renommage, suppression), puis leçons groupées par manuel.
+// Écran des leçons : manuels et leurs topics (création, modification, suppression), puis
+// leçons groupées par manuel et par topic (D62).
 
 import { FormEvent, useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
-import { groupLabel, groupLessons } from "../lessonGroups";
-import type { Book, Lesson } from "../types";
+import { groupLabel, groupLessons, sectionLabel, topicLabel } from "../lessonGroups";
+import type { Book, Lesson, Topic } from "../types";
 import { emptyToNull, todayLocal } from "../utils";
 
 export default function LessonsPage() {
   const [books, setBooks] = useState<Book[]>([]);
+  const [topics, setTopics] = useState<Topic[]>([]);
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -16,9 +18,17 @@ export default function LessonsPage() {
   const [bookTitle, setBookTitle] = useState("");
   const [pendingBookDeleteId, setPendingBookDeleteId] = useState<number | null>(null);
 
+  // Formulaire des topics : editingTopicId null = création dans le manuel topicBookId.
+  const [editingTopicId, setEditingTopicId] = useState<number | null>(null);
+  const [topicBookId, setTopicBookId] = useState<number | null>(null);
+  const [topicNumber, setTopicNumber] = useState("");
+  const [topicTitle, setTopicTitle] = useState("");
+  const [pendingTopicDeleteId, setPendingTopicDeleteId] = useState<number | null>(null);
+
   // Formulaire des leçons : editingId null = création, sinon modification de cette leçon.
   const [editingId, setEditingId] = useState<number | null>(null);
   const [bookId, setBookId] = useState<number | null>(null); // null = sans manuel
+  const [topicId, setTopicId] = useState<number | null>(null); // null = hors topic
   const [title, setTitle] = useState("");
   const [date, setDate] = useState(todayLocal());
   const [notes, setNotes] = useState("");
@@ -28,9 +38,14 @@ export default function LessonsPage() {
 
   async function reload() {
     try {
-      // Promise.all : les deux appels partent en même temps.
-      const [b, l] = await Promise.all([api.listBooks(), api.listLessons()]);
+      // Promise.all : les trois appels partent en même temps.
+      const [b, t, l] = await Promise.all([
+        api.listBooks(),
+        api.listTopics(),
+        api.listLessons(),
+      ]);
       setBooks(b);
+      setTopics(t);
       setLessons(l);
     } catch (e) {
       setError(errorMessage(e));
@@ -55,7 +70,9 @@ export default function LessonsPage() {
     try {
       if (editingBookId === null) {
         const created = await api.createBook(input);
-        setBookId(created.id); // la prochaine leçon ira dans ce manuel
+        // La prochaine leçon et le prochain topic iront dans ce manuel.
+        chooseLessonBook(created.id);
+        setTopicBookId(created.id);
       } else {
         await api.updateBook(editingBookId, input);
       }
@@ -76,17 +93,84 @@ export default function LessonsPage() {
     try {
       await api.deleteBook(id);
       if (editingBookId === id) resetBookForm();
-      if (bookId === id) setBookId(null);
+      if (bookId === id) chooseLessonBook(null);
+      if (topicBookId === id) setTopicBookId(null);
       setError(null);
       await reload();
     } catch (e) {
-      setError(errorMessage(e)); // ex. manuel qui contient des leçons
+      setError(errorMessage(e)); // ex. manuel qui contient des leçons ou des topics
+    }
+  }
+
+  // --- Topics ---
+
+  // Le manuel est gardé : on enchaîne les topics d'un même livre.
+  function resetTopicForm() {
+    setEditingTopicId(null);
+    setTopicNumber("");
+    setTopicTitle("");
+  }
+
+  function startTopicEdit(topic: Topic) {
+    setEditingTopicId(topic.id);
+    setTopicBookId(topic.book_id);
+    setTopicNumber(String(topic.number));
+    setTopicTitle(topic.title);
+    setError(null);
+  }
+
+  async function handleTopicSubmit(event: FormEvent) {
+    event.preventDefault();
+    // Number("") = 0 et Number("abc") = NaN : refusés par Rust (numéro positif).
+    const number = Number(topicNumber);
+    const input = { number: Number.isInteger(number) ? number : 0, title: topicTitle.trim() };
+    try {
+      if (editingTopicId === null) {
+        if (topicBookId === null) {
+          setError("Choisis le manuel du topic.");
+          return;
+        }
+        const created = await api.createTopic({ book_id: topicBookId, ...input });
+        // La prochaine leçon ira dans ce topic.
+        setBookId(created.book_id);
+        setTopicId(created.id);
+      } else {
+        await api.updateTopic(editingTopicId, input);
+      }
+      resetTopicForm();
+      setError(null);
+      await reload();
+    } catch (e) {
+      setError(errorMessage(e)); // ex. numéro déjà pris dans ce manuel
+    }
+  }
+
+  async function handleTopicDelete(id: number) {
+    if (pendingTopicDeleteId !== id) {
+      setPendingTopicDeleteId(id);
+      return;
+    }
+    setPendingTopicDeleteId(null);
+    try {
+      await api.deleteTopic(id);
+      if (editingTopicId === id) resetTopicForm();
+      if (topicId === id) setTopicId(null);
+      setError(null);
+      await reload();
+    } catch (e) {
+      setError(errorMessage(e)); // ex. topic qui contient des leçons
     }
   }
 
   // --- Leçons ---
 
-  // Le manuel choisi est gardé : on enchaîne les leçons d'un même livre sans le resélectionner.
+  // Changer de manuel retire le topic : un topic appartient à un seul manuel.
+  function chooseLessonBook(id: number | null) {
+    setBookId(id);
+    setTopicId(null);
+  }
+
+  // Le manuel et le topic choisis sont gardés : on enchaîne les leçons d'un même topic.
   function resetForm() {
     setEditingId(null);
     setTitle("");
@@ -97,6 +181,7 @@ export default function LessonsPage() {
   function startEdit(lesson: Lesson) {
     setEditingId(lesson.id);
     setBookId(lesson.book_id);
+    setTopicId(lesson.topic_id);
     setTitle(lesson.title);
     setDate(lesson.date);
     setNotes(lesson.notes ?? ""); // ?? : null => ""
@@ -105,7 +190,13 @@ export default function LessonsPage() {
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    const input = { book_id: bookId, title: title.trim(), date, notes: emptyToNull(notes) };
+    const input = {
+      book_id: bookId,
+      topic_id: topicId,
+      title: title.trim(),
+      date,
+      notes: emptyToNull(notes),
+    };
     try {
       if (editingId === null) {
         await api.createLesson(input);
@@ -136,33 +227,51 @@ export default function LessonsPage() {
     }
   }
 
-  const groups = groupLessons(lessons, books);
+  // Écran de gestion : les topics vides restent visibles (on vient peut-être de les créer).
+  const groups = groupLessons(lessons, books, topics, { keepEmptyTopics: true });
+  const bookTopics = (id: number | null) =>
+    topics.filter((t) => t.book_id === id).sort((a, b) => a.number - b.number);
 
   return (
     <section className="space-y-6">
       <h2 className="text-xl font-semibold">Leçons</h2>
 
       <div className="card space-y-3">
-        <h3 className="font-medium">Manuels</h3>
+        <h3 className="font-medium">Manuels et topics</h3>
         {books.length > 0 && (
-          <ul className="space-y-1">
+          <ul className="space-y-3">
             {books.map((book) => (
-              <li key={book.id} className="flex items-center justify-between gap-4">
-                <span>{book.title}</span>
-                <div className="flex shrink-0 gap-2">
-                  <button
-                    className="btn"
-                    onClick={() => {
-                      setEditingBookId(book.id);
-                      setBookTitle(book.title);
-                    }}
-                  >
-                    Renommer
-                  </button>
-                  <button className="btn-danger" onClick={() => handleBookDelete(book.id)}>
-                    {pendingBookDeleteId === book.id ? "Confirmer ?" : "Supprimer"}
-                  </button>
+              <li key={book.id} className="space-y-1">
+                <div className="flex items-center justify-between gap-4">
+                  <span className="font-medium">{book.title}</span>
+                  <div className="flex shrink-0 gap-2">
+                    <button
+                      className="btn"
+                      onClick={() => {
+                        setEditingBookId(book.id);
+                        setBookTitle(book.title);
+                      }}
+                    >
+                      Renommer
+                    </button>
+                    <button className="btn-danger" onClick={() => handleBookDelete(book.id)}>
+                      {pendingBookDeleteId === book.id ? "Confirmer ?" : "Supprimer"}
+                    </button>
+                  </div>
                 </div>
+                {bookTopics(book.id).map((topic) => (
+                  <div key={topic.id} className="ml-6 flex items-center justify-between gap-4">
+                    <span className="text-sm">{topicLabel(topic)}</span>
+                    <div className="flex shrink-0 gap-2">
+                      <button className="btn" onClick={() => startTopicEdit(topic)}>
+                        Modifier
+                      </button>
+                      <button className="btn-danger" onClick={() => handleTopicDelete(topic.id)}>
+                        {pendingTopicDeleteId === topic.id ? "Confirmer ?" : "Supprimer"}
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </li>
             ))}
           </ul>
@@ -183,19 +292,73 @@ export default function LessonsPage() {
             </button>
           )}
         </form>
+        {books.length > 0 && (
+          <form onSubmit={handleTopicSubmit} className="flex flex-wrap gap-2">
+            <select
+              className="field w-auto"
+              value={topicBookId ?? ""}
+              // Le manuel d'un topic existant ne change pas.
+              disabled={editingTopicId !== null}
+              onChange={(e) => setTopicBookId(e.target.value ? Number(e.target.value) : null)}
+            >
+              <option value="">Manuel du topic</option>
+              {books.map((book) => (
+                <option key={book.id} value={book.id}>
+                  {book.title}
+                </option>
+              ))}
+            </select>
+            <input
+              className="field w-24"
+              type="number"
+              min={1}
+              placeholder="N°"
+              value={topicNumber}
+              onChange={(e) => setTopicNumber(e.target.value)}
+            />
+            <input
+              className="field flex-1"
+              placeholder="Titre du topic (ex. わたし)"
+              value={topicTitle}
+              onChange={(e) => setTopicTitle(e.target.value)}
+            />
+            <button type="submit" className="btn-primary">
+              {editingTopicId === null ? "Ajouter le topic" : "Enregistrer"}
+            </button>
+            {editingTopicId !== null && (
+              <button type="button" className="btn" onClick={resetTopicForm}>
+                Annuler
+              </button>
+            )}
+          </form>
+        )}
       </div>
 
       <form onSubmit={handleSubmit} className="card space-y-3">
-        <div className="grid gap-3 sm:grid-cols-[auto_1fr_auto]">
+        <div className="grid gap-3 sm:grid-cols-[auto_auto_1fr_auto]">
           <select
             className="field"
             value={bookId ?? ""}
-            onChange={(e) => setBookId(e.target.value ? Number(e.target.value) : null)}
+            onChange={(e) => chooseLessonBook(e.target.value ? Number(e.target.value) : null)}
           >
             <option value="">Sans manuel</option>
             {books.map((book) => (
               <option key={book.id} value={book.id}>
                 {book.title}
+              </option>
+            ))}
+          </select>
+          <select
+            className="field"
+            value={topicId ?? ""}
+            // Sans manuel, ou manuel sans topic : pas de choix possible.
+            disabled={bookTopics(bookId).length === 0}
+            onChange={(e) => setTopicId(e.target.value ? Number(e.target.value) : null)}
+          >
+            <option value="">Hors topic</option>
+            {bookTopics(bookId).map((topic) => (
+              <option key={topic.id} value={topic.id}>
+                {topicLabel(topic)}
               </option>
             ))}
           </select>
@@ -237,27 +400,41 @@ export default function LessonsPage() {
         <p className="text-stone-500">Aucune leçon pour l'instant.</p>
       ) : (
         groups.map((group) => (
-          <div key={group.book?.id ?? "none"} className="space-y-2">
+          <div key={group.book?.id ?? "none"} className="space-y-3">
             <h3 className="font-medium text-stone-600">{groupLabel(group)}</h3>
-            <ul className="space-y-2">
-              {group.lessons.map((lesson) => (
-                <li key={lesson.id} className="card flex items-start justify-between gap-4">
-                  <div>
-                    <p className="font-medium">{lesson.title}</p>
-                    <p className="text-sm text-stone-500">{lesson.date}</p>
-                    {lesson.notes && <p className="mt-1 text-sm">{lesson.notes}</p>}
-                  </div>
-                  <div className="flex shrink-0 gap-2">
-                    <button className="btn" onClick={() => startEdit(lesson)}>
-                      Modifier
-                    </button>
-                    <button className="btn-danger" onClick={() => handleDelete(lesson.id)}>
-                      {pendingDeleteId === lesson.id ? "Confirmer ?" : "Supprimer"}
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            {group.sections.map((section) => (
+              <div key={section.topic?.id ?? "none"} className="space-y-2">
+                {/* Titre de section seulement si le manuel a des topics. */}
+                {group.sections.some((s) => s.topic !== null) && (
+                  <h4 className="ml-2 text-sm font-medium text-stone-500">
+                    {sectionLabel(section)}
+                  </h4>
+                )}
+                {section.lessons.length === 0 ? (
+                  <p className="ml-2 text-sm text-stone-400">Aucune leçon dans ce topic.</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {section.lessons.map((lesson) => (
+                      <li key={lesson.id} className="card flex items-start justify-between gap-4">
+                        <div>
+                          <p className="font-medium">{lesson.title}</p>
+                          <p className="text-sm text-stone-500">{lesson.date}</p>
+                          {lesson.notes && <p className="mt-1 text-sm">{lesson.notes}</p>}
+                        </div>
+                        <div className="flex shrink-0 gap-2">
+                          <button className="btn" onClick={() => startEdit(lesson)}>
+                            Modifier
+                          </button>
+                          <button className="btn-danger" onClick={() => handleDelete(lesson.id)}>
+                            {pendingDeleteId === lesson.id ? "Confirmer ?" : "Supprimer"}
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
           </div>
         ))
       )}

@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import { groupLessons } from "../lessonGroups";
-import type { Book, Lesson, ReviewCard, ReviewRating, ReviewScope } from "../types";
+import type { Book, Lesson, ReviewCard, ReviewRating, ReviewScope, Topic } from "../types";
 import { VERB_FORM_LABELS } from "./ConjugationTable";
 import LessonOptions from "./LessonOptions";
 import MeaningTags from "./MeaningTags";
@@ -93,13 +93,16 @@ const DIRECTION_LABELS = {
 function toScope(choice: string): ReviewScope {
   if (choice === "") return {};
   if (choice.startsWith("book:")) return { bookId: Number(choice.slice(5)) };
+  if (choice.startsWith("topic:")) return { topicId: Number(choice.slice(6)) };
   return { lessonId: Number(choice) };
 }
 
 export default function ReviewPage() {
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [books, setBooks] = useState<Book[]>([]);
-  // Valeur du menu : "" = tout, "12" = une leçon, "book:3" = un manuel entier.
+  const [topics, setTopics] = useState<Topic[]>([]); // D62
+  // Valeur du menu : "" = tout, "12" = une leçon, "book:3" = un manuel entier,
+  // "topic:5" = un topic entier (D62).
   const [choice, setChoice] = useState("");
   const [showRomaji, setShowRomaji] = useState(true);
   const [extraStep, setExtraStep] = useState(DEFAULT_EXTRA_STEP);
@@ -117,6 +120,7 @@ export default function ReviewPage() {
   useEffect(() => {
     api.listLessons().then(setLessons).catch((e) => setError(errorMessage(e)));
     api.listBooks().then(setBooks).catch((e) => setError(errorMessage(e)));
+    api.listTopics().then(setTopics).catch((e) => setError(errorMessage(e)));
     api
       .getSettings()
       .then((s) => {
@@ -188,7 +192,7 @@ export default function ReviewPage() {
             onChange={(e) => setChoice(e.target.value)}
           >
             <option value="">Toutes les leçons</option>
-            <LessonOptions groups={groupLessons(lessons, books)} withBooks />
+            <LessonOptions groups={groupLessons(lessons, books, topics)} withScopes />
           </select>
           <button className="btn-primary" onClick={() => startSession(extraNew)}>
             Commencer

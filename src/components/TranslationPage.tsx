@@ -12,6 +12,7 @@ import type {
   Book,
   Correction,
   Lesson,
+  Topic,
   TranslationDirection,
   TranslationExercise,
   Verdict,
@@ -52,6 +53,7 @@ export default function TranslationPage() {
   const jp = useJapaneseDisplay();
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [books, setBooks] = useState<Book[]>([]);
+  const [topics, setTopics] = useState<Topic[]>([]); // D62
   const [selectedLessons, setSelectedLessons] = useState<number[]>([]); // vide = toutes
   const [direction, setDirection] = useState<TranslationDirection>("fr_jp");
 
@@ -72,6 +74,7 @@ export default function TranslationPage() {
   useEffect(() => {
     api.listLessons().then(setLessons).catch((e) => setError(errorMessage(e)));
     api.listBooks().then(setBooks).catch((e) => setError(errorMessage(e)));
+    api.listTopics().then(setTopics).catch((e) => setError(errorMessage(e)));
     // En quittant l'écran, toute préparation en cours est abandonnée.
     return () => {
       seriesId.current += 1;
@@ -189,7 +192,7 @@ export default function TranslationPage() {
             ))}
           </div>
           <LessonPicker
-            groups={groupLessons(lessons, books)}
+            groups={groupLessons(lessons, books, topics)}
             selected={selectedLessons}
             onChange={setSelectedLessons}
           />

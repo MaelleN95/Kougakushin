@@ -12,6 +12,7 @@ import type {
   ConversationStart,
   ConversationSummary,
   Correction,
+  CreateTopicInput,
   ImportReport,
   Item,
   ItemFilter,
@@ -28,8 +29,10 @@ import type {
   Settings,
   SummaryError,
   ThemeInfo,
+  Topic,
   TranslationDirection,
   TranslationExercise,
+  UpdateTopicInput,
   VerbForm,
   VerbType,
   VerbWarning,
@@ -40,6 +43,12 @@ export const api = {
   createBook: (input: BookInput) => invoke<Book>("create_book", { input }),
   updateBook: (id: number, input: BookInput) => invoke<Book>("update_book", { id, input }),
   deleteBook: (id: number) => invoke<null>("delete_book", { id }),
+
+  listTopics: () => invoke<Topic[]>("list_topics"),
+  createTopic: (input: CreateTopicInput) => invoke<Topic>("create_topic", { input }),
+  updateTopic: (id: number, input: UpdateTopicInput) =>
+    invoke<Topic>("update_topic", { id, input }),
+  deleteTopic: (id: number) => invoke<null>("delete_topic", { id }),
 
   listLessons: () => invoke<Lesson[]>("list_lessons"),
   createLesson: (input: LessonInput) => invoke<Lesson>("create_lesson", { input }),

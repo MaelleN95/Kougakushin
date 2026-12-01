@@ -15,6 +15,7 @@ import type {
   Lesson,
   SummaryError,
   ThemeInfo,
+  Topic,
 } from "../types";
 
 // Message affiché : celui de l'IA garde ses aides (traduction, indice) et leur état d'affichage.
@@ -43,6 +44,7 @@ export default function ConversationPage() {
   const jp = useJapaneseDisplay();
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [books, setBooks] = useState<Book[]>([]);
+  const [topics, setTopics] = useState<Topic[]>([]); // D62
   const [themes, setThemes] = useState<ThemeInfo[]>([]);
   const [selectedLessons, setSelectedLessons] = useState<number[]>([]); // vide = toutes
   const [themeId, setThemeId] = useState("surprise");
@@ -62,6 +64,7 @@ export default function ConversationPage() {
   useEffect(() => {
     api.listLessons().then(setLessons).catch((e) => setError(errorMessage(e)));
     api.listBooks().then(setBooks).catch((e) => setError(errorMessage(e)));
+    api.listTopics().then(setTopics).catch((e) => setError(errorMessage(e)));
     api.listConversationThemes().then(setThemes).catch((e) => setError(errorMessage(e)));
   }, []);
 
@@ -210,7 +213,7 @@ export default function ConversationPage() {
             </div>
           </div>
           <LessonPicker
-            groups={groupLessons(lessons, books)}
+            groups={groupLessons(lessons, books, topics)}
             selected={selectedLessons}
             onChange={setSelectedLessons}
           />

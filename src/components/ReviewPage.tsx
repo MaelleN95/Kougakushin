@@ -158,9 +158,14 @@ function toScope(choice: string): ReviewScope {
 type Props = {
   // Onglet Kanji (D70 B) : seulement les cartes des fiches kanji, et la grille des kanji.
   kanjiOnly?: boolean;
+  // D95 : la page reste montée, cachée, quand on change d'écran pendant une session.
+  // active = false : écran caché, les raccourcis clavier sont coupés.
+  active?: boolean;
+  // Prévient la coque qu'une session est en cours (pour l'afficher "en pause").
+  onRunningChange?: (running: boolean) => void;
 };
 
-export default function ReviewPage({ kanjiOnly = false }: Props) {
+export default function ReviewPage({ kanjiOnly = false, active = true, onRunningChange }: Props) {
   const title = kanjiOnly ? "Kanji" : "Réviser";
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [books, setBooks] = useState<Book[]>([]);
@@ -254,7 +259,10 @@ export default function ReviewPage({ kanjiOnly = false }: Props) {
   }
 
   // Raccourcis clavier, réinstallés à chaque carte pour lire l'état à jour.
+  // Écran caché (session en pause) : aucune écoute, sinon Espace ou 1 à 4 noteraient
+  // une carte pendant qu'on tape ailleurs.
   useEffect(() => {
+    if (!active) return;
     function onKey(event: KeyboardEvent) {
       if (current === null) return;
       if (!revealed && (event.key === " " || event.key === "Enter")) {
@@ -267,10 +275,16 @@ export default function ReviewPage({ kanjiOnly = false }: Props) {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey); // nettoyage avant la prochaine pose
-  }, [current, revealed, busy, againCounts]);
+  }, [current, revealed, busy, againCounts, active]);
 
   // Fin de session : grades qui ont monté depuis l'instantané (calcul en Rust, D52).
   const finished = queue !== null && current === null;
+
+  // Session en cours = lancée et pas encore au bilan (D95).
+  const running = queue !== null && current !== null;
+  useEffect(() => {
+    onRunningChange?.(running);
+  }, [running]); // pas onRunningChange : la coque recrée la fonction à chaque rendu
   useEffect(() => {
     if (!finished || gradesBefore === null) return;
     api

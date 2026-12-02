@@ -50,7 +50,13 @@ function Key({ children }: { children: string }) {
   );
 }
 
-export default function TranslationPage() {
+type Props = {
+  // D95 : comme Réviser, la page reste montée et cachée pendant une série en cours.
+  active?: boolean;
+  onRunningChange?: (running: boolean) => void;
+};
+
+export default function TranslationPage({ active = true, onRunningChange }: Props) {
   // Phrases de l'IA avec ou sans espaces, selon le réglage (D59).
   const jp = useJapaneseDisplay();
   const [lessons, setLessons] = useState<Lesson[]>([]);
@@ -85,10 +91,16 @@ export default function TranslationPage() {
 
   const current: TranslationExercise | undefined = queue[index];
 
-  // Curseur dans le champ de réponse à chaque nouvelle phrase.
+  // Série en cours (D95) : la coque garde l'écran monté et l'affiche "en pause".
+  const running = phase === "running";
   useEffect(() => {
-    if (phase === "running" && current && correction === null) input.current?.focus();
-  }, [phase, current, correction]);
+    onRunningChange?.(running);
+  }, [running]); // pas onRunningChange : la coque recrée la fonction à chaque rendu
+
+  // Curseur dans le champ de réponse à chaque nouvelle phrase, et au retour sur l'écran (D95).
+  useEffect(() => {
+    if (active && phase === "running" && current && correction === null) input.current?.focus();
+  }, [active, phase, current, correction]);
 
   // Prépare les phrases une par une ; chacune s'ajoute à la file dès qu'elle est prête.
   // `already` : phrases déjà prêtes (bouton Réessayer après une erreur), conservées.
@@ -156,7 +168,9 @@ export default function TranslationPage() {
   }
 
   // Entrée hors du champ de réponse : passer à la suite (correction lue) ou relancer (bilan).
+  // Écran caché (série en pause, D95) : aucune écoute.
   useEffect(() => {
+    if (!active) return;
     function onKey(event: globalThis.KeyboardEvent) {
       if (event.key !== "Enter" || event.repeat || event.isComposing) return;
       if (phase === "running" && correction !== null) {

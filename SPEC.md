@@ -116,7 +116,12 @@ La conversation n'est pas sauvegardée en base ; elle est écrite dans le journa
 
 Démarrage après quelques jours d'usage réel de la V1 (D25). Ordre de réalisation (D26) :
 
-1. Thème "Nuit japonaise" soigné (palette et typos de `docs/archive/`), furigana.
+1. Thème "Nuit japonaise" soigné (palette et typos de `docs/archive/`), furigana. **Maquette en cours** (décidé le 2026-12-02) :
+   - Colonne "À revoir" (D89 A) : retirée de la liste des Éléments ; le détail du mot affiche "Oublié N fois depuis le début".
+   - Régularité (D90 A) : calendrier depuis la première révision, sans limite de jours, avec le record de jours d'affilée (aujourd'hui limité à 84 jours côté Rust).
+   - Carnet de sceaux (D91 A) : 8 paliers définitifs, calculés depuis `review_log` sans rien stocker : 初 première révision, 三 3 jours d'affilée, 七 7 jours d'affilée, 月 30 jours de révision, 百 100 révisions, 千 1 000 révisions, 葉 premier mot en feuille, 花 premier mot en fleur.
+   - Série de jours (D92 A) : un jour sans révision par semaine ne casse pas la série.
+   - Saisie d'un mot (D93 B) : on garde les deux champs kana et romaji, l'un remplit l'autre (D32). Si les kana existent déjà dans la base, une alerte indique la leçon du mot existant, sans bloquer l'ajout.
 2. Conjugaisons : génération algorithmique des formes verbales (en Rust) + flashcards de grammaire. **Fait le 2026-11-25** (D40 à D42), avec le catalogue des particules (D37, D38 ; leurs flashcards plus tard, D39) et les sens en liste (D43). La copule です est rangée avec les verbes irréguliers, tableau écrit en dur (D55).
 3. Statistiques et suivi de régularité, avec les **grades par mot** (D49 à D53). **Fait le 2026-12-02** (D76 à D79) :
    - Calculés à l'affichage depuis la stabilité FSRS, jamais stockés (pas de migration ni de sauvegarde).

@@ -1,28 +1,138 @@
-/* Styles globaux : Tailwind + quelques classes réutilisées par tous les écrans. */
+/* Styles globaux : thème "Nuit japonaise" (V2 point 1), Tailwind + classes communes à tous les écrans. */
 @import "tailwindcss";
 
+/*
+ * Jetons de couleur : chaque couleur est nommée par son rôle, pas par sa teinte.
+ * Les valeurs vivent dans des variables CSS (--k-*) qui changent avec le thème ;
+ * "@theme inline" crée les classes Tailwind (bg-night, text-muted, border-line...)
+ * qui lisent ces variables au moment de l'affichage. Changer de thème = changer
+ * l'attribut data-theme sur <html>, sans toucher aux composants.
+ */
+@theme inline {
+  --color-night: var(--k-night); /* fond de l'application */
+  --color-deep: var(--k-deep); /* barre latérale */
+  --color-sheet: var(--k-sheet); /* feuille : cartes, panneaux, champs */
+  --color-raised: var(--k-raised); /* survol, zones légèrement en relief */
+  --color-ink: var(--k-ink); /* texte principal */
+  --color-muted: var(--k-muted); /* texte secondaire */
+  --color-line: var(--k-line); /* bordures */
+  --color-line-soft: var(--k-line-soft); /* séparateurs discrets */
+  --color-copper: var(--k-copper); /* accent : liens, focus, kanji de titre */
+  --color-primary: var(--k-primary); /* fond du bouton principal */
+  --color-on-primary: var(--k-on-primary); /* texte posé sur le bouton principal */
+  --color-seal: var(--k-seal); /* vermillon des sceaux (D87) */
+  --color-on-seal: var(--k-on-seal);
+  --color-ok: var(--k-ok);
+  --color-warn: var(--k-warn);
+  --color-danger: var(--k-danger);
+  --color-ok-soft: var(--k-ok-soft);
+  --color-warn-soft: var(--k-warn-soft);
+  --color-danger-soft: var(--k-danger-soft);
+  /* Grades (D81) : couleurs de l'application d'avant, ajustées à chaque thème. */
+  --color-grade-seed: var(--k-grade-seed);
+  --color-grade-sprout: var(--k-grade-sprout);
+  --color-grade-leaf: var(--k-grade-leaf);
+  --color-grade-flower: var(--k-grade-flower);
+  --color-grade-sakura: var(--k-grade-sakura);
+
+  /* Polices (D86, D96) : Segoe UI pour le latin ; les caractères japonais, absents de
+     Segoe UI, tombent sur Zen Kaku Gothic New. Zen Old Mincho : kanji de décor seulement. */
+  --font-sans: "Segoe UI", "Zen Kaku Gothic New", "Yu Gothic UI", sans-serif;
+  --font-jp: "Zen Kaku Gothic New", "Yu Gothic UI", sans-serif;
+  --font-mincho: "Zen Old Mincho", "Yu Mincho", serif;
+}
+
+/* Thème sombre : par défaut (D82). Contrastes calculés : texte 13,0 sur la nuit, 11,3 sur la feuille ;
+   texte secondaire 7,2 sur la feuille ; cuivre 5,5 sur la feuille. */
+:root {
+  color-scheme: dark; /* barres de défilement et contrôles natifs sombres */
+  --k-night: #19172e;
+  --k-deep: #14122a;
+  --k-sheet: #2a2233;
+  --k-raised: #231d30;
+  --k-ink: #e8dcd2;
+  --k-muted: #b9adc4;
+  --k-line: #3e3448;
+  --k-line-soft: #2b2645;
+  --k-copper: #d18b65;
+  --k-primary: #d18b65;
+  --k-on-primary: #19172e;
+  --k-seal: #a63a28;
+  --k-on-seal: #f0e5dc;
+  --k-ok: #4ade80;
+  --k-warn: #e0a24a;
+  --k-danger: #f87171;
+  --k-ok-soft: rgb(74 222 128 / 0.12);
+  --k-warn-soft: rgb(224 162 74 / 0.12);
+  --k-danger-soft: rgb(248 113 113 / 0.12);
+  --k-grade-seed: #d6d3d1;
+  --k-grade-sprout: #a3e635;
+  --k-grade-leaf: #10b981;
+  --k-grade-flower: #f472b6;
+  --k-grade-sakura: #e11d48;
+}
+
+/* Thème clair : feuilles crème (D85), "cuivre texte" #8A4F33 (D80). Tous les textes à 4,8 ou plus. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --k-night: #f0e5dc;
+  --k-deep: #e5d8d5;
+  --k-sheet: #fbf6f1;
+  --k-raised: #e9ddd6;
+  --k-ink: #19172e;
+  --k-muted: #5a4e6b;
+  --k-line: #c9b7ae;
+  --k-line-soft: #d2c2c8;
+  --k-copper: #8a4f33;
+  --k-primary: #8a4f33;
+  --k-on-primary: #fbf6f1;
+  --k-seal: #a63a28;
+  --k-on-seal: #fbf6f1;
+  --k-ok: #166534;
+  --k-warn: #8a4b06;
+  --k-danger: #a23b3b;
+  --k-ok-soft: rgb(22 101 52 / 0.1);
+  --k-warn-soft: rgb(138 75 6 / 0.1);
+  --k-danger-soft: rgb(162 59 59 / 0.1);
+  --k-grade-seed: #a8a29e;
+  --k-grade-sprout: #65a30d;
+  --k-grade-leaf: #059669;
+  --k-grade-flower: #db2777;
+  --k-grade-sakura: #be123c;
+}
+
 body {
-  @apply bg-stone-50 text-stone-900;
-  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif;
+  @apply bg-night font-sans text-ink;
+}
+
+/* Focus clavier visible partout, en cuivre. */
+:focus-visible {
+  outline: 2px solid var(--k-copper);
+  outline-offset: 2px;
 }
 
 @layer components {
+  /* Feuille de nuit (D85) : un peu plus claire que le fond, cadre intérieur cuivre. */
   .card {
-    @apply rounded-lg border border-stone-200 bg-white p-4;
+    @apply rounded-[3px] border border-line bg-sheet p-4;
   }
   .field {
-    @apply w-full rounded-md border border-stone-300 bg-white px-3 py-2 outline-none focus:border-red-700;
+    @apply w-full rounded-[2px] border border-line bg-sheet px-3 py-2 text-ink outline-none placeholder:text-muted focus:border-copper;
   }
   .btn {
-    @apply rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm hover:bg-stone-100;
+    @apply rounded-[2px] border border-line px-3 py-1.5 text-sm text-ink hover:bg-raised disabled:opacity-50;
   }
   .btn-primary {
-    @apply rounded-md bg-red-800 px-3 py-1.5 text-sm text-white hover:bg-red-900;
+    @apply rounded-[2px] bg-primary px-3 py-1.5 text-sm font-semibold text-on-primary hover:brightness-110 disabled:opacity-50;
   }
   .btn-danger {
-    @apply rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm text-red-700 hover:bg-red-50;
+    @apply rounded-[2px] border border-danger px-3 py-1.5 text-sm text-danger hover:bg-danger-soft disabled:opacity-50;
   }
   .error {
-    @apply rounded-md bg-red-50 px-3 py-2 text-sm text-red-800;
+    @apply rounded-[2px] border border-danger bg-danger-soft px-3 py-2 text-sm text-ink;
+  }
+  /* Japonais à étudier : toujours en Zen Kaku Gothic New. */
+  .jp {
+    @apply font-jp;
   }
 }

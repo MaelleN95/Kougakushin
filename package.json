@@ -11,6 +11,8 @@
     "prepare": "git config core.hooksPath .githooks"
   },
   "dependencies": {
+    "@fontsource/zen-kaku-gothic-new": "^5.3.1",
+    "@fontsource/zen-old-mincho": "^5.3.1",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-opener": "^2",
     "react": "^19.1.0",

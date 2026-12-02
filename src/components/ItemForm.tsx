@@ -261,7 +261,7 @@ export default function ItemForm({
               onChange={(e) => setKunReadings(e.target.value)}
             />
           </div>
-          <p className="text-sm text-stone-500">
+          <p className="text-sm text-muted">
             Le point sépare la partie lue du kanji des kana qui suivent (た.べる : 食べる). Les
             mots de ta base qui utilisent ce kanji s'affichent dans la liste, sous la fiche.
           </p>
@@ -324,7 +324,7 @@ export default function ItemForm({
             />
           )}
           {unconverted && (
-            <p className="text-sm text-amber-700">
+            <p className="text-sm text-warn">
               Les kana contiennent encore des lettres latines : vérifie le romaji
               (règles ci-dessous).
             </p>
@@ -432,7 +432,7 @@ function RomajiRules() {
     ],
   ];
   return (
-    <details className="text-sm text-stone-600">
+    <details className="text-sm text-muted">
       <summary className="cursor-pointer">Règles pour taper en romaji</summary>
       <ul className="mt-2 space-y-1">
         {rules.map(([rule, example]) => (

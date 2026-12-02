@@ -42,10 +42,10 @@ export default function VerbFields({ kana, kanji, wordType, onWordTypeChange }: 
           </option>
         ))}
       </select>
-      {error && <p className="text-sm text-amber-700">{error}</p>}
+      {error && <p className="text-sm text-warn">{error}</p>}
       {forms && (
-        <div className="rounded-md bg-stone-50 p-3">
-          <p className="mb-1 text-xs uppercase tracking-wide text-stone-400">Aperçu de la conjugaison</p>
+        <div className="rounded-xs bg-raised p-3">
+          <p className="mb-1 text-xs uppercase tracking-wide text-muted">Aperçu de la conjugaison</p>
           <ConjugationTable forms={forms} />
         </div>
       )}

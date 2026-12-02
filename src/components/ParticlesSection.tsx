@@ -92,14 +92,14 @@ export default function ParticlesSection() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-baseline gap-3">
         <h3 className="text-lg font-semibold">Particules</h3>
-        <span className="text-sm text-stone-500">
+        <span className="text-sm text-muted">
           {knownCount} / {usages.length} emplois connus
         </span>
         <button className="btn ml-auto" onClick={() => setEditing({ kind: "new-particle" })}>
           + Nouvelle particule
         </button>
       </div>
-      <p className="text-sm text-stone-500">
+      <p className="text-sm text-muted">
         Coche les emplois que tu connais : l'IA n'utilisera que ceux-là. Une particule dont aucun
         emploi n'est coché est signalée si elle apparaît dans une phrase. Si une explication ne
         correspond pas à ton cours, corrige-la.
@@ -118,7 +118,7 @@ export default function ParticlesSection() {
           <div key={group.particle} className="card space-y-3">
             <div className="flex flex-wrap items-center gap-3">
               <h4 className="text-2xl font-bold">{group.particle}</h4>
-              <span className="text-sm text-stone-500">
+              <span className="text-sm text-muted">
                 {activeCount} / {group.usages.length} emploi(s) connu(s)
               </span>
               <div className="ml-auto flex gap-2">
@@ -136,7 +136,7 @@ export default function ParticlesSection() {
             <ul className="space-y-2">
               {group.usages.map((usage) =>
                 editing?.kind === "usage" && editing.usage.id === usage.id ? (
-                  <li key={usage.id} className="border-t border-stone-100 pt-2">
+                  <li key={usage.id} className="border-t border-line-soft pt-2">
                     <ParticleUsageForm
                       editing={usage}
                       onSaved={saved}
@@ -146,7 +146,7 @@ export default function ParticlesSection() {
                 ) : (
                   <li
                     key={usage.id}
-                    className={`flex items-start gap-3 border-t border-stone-100 pt-2 ${
+                    className={`flex items-start gap-3 border-t border-line-soft pt-2 ${
                       usage.active ? "" : "opacity-60"
                     }`}
                   >
@@ -162,7 +162,7 @@ export default function ParticlesSection() {
                       <p className="text-sm">{usage.explanation}</p>
                       <p className="mt-1 text-sm">
                         {usage.example_jp}
-                        <span className="text-stone-500"> - {usage.example_fr}</span>
+                        <span className="text-muted"> - {usage.example_fr}</span>
                       </p>
                     </label>
                     <div className="flex shrink-0 gap-1">

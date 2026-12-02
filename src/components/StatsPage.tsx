@@ -72,7 +72,7 @@ export default function StatsPage() {
               <span className={`inline-block h-3 w-3 shrink-0 rounded-sm ${GRADES[g].bar}`} />
               <span>
                 <span className="font-medium">{gradeText(g)}</span>
-                <span className="text-stone-500"> : {GRADE_HELP[g]}</span>
+                <span className="text-muted"> : {GRADE_HELP[g]}</span>
               </span>
             </li>
           ))}
@@ -80,7 +80,7 @@ export default function StatsPage() {
         <GradeLine label="Mots" counts={overview.word_grades} />
         <GradeLine label="Kanji" counts={overview.kanji_grades} />
 
-        <div className="space-y-3 border-t border-stone-200 pt-3">
+        <div className="space-y-3 border-t border-line pt-3">
           <h4 className="text-sm font-medium">Par leçon (mots actifs)</h4>
           {groups.map((group) => (
             <div key={group.book?.id ?? "none"} className="space-y-2">
@@ -91,7 +91,7 @@ export default function StatsPage() {
                 return (
                   <div key={section.topic?.id ?? "none"} className="space-y-1">
                     {hasTopics(group) && (
-                      <p className="text-xs text-stone-500">{sectionLabel(section)}</p>
+                      <p className="text-xs text-muted">{sectionLabel(section)}</p>
                     )}
                     {shown.map((lesson) => {
                       const counts = lessonGrades.get(lesson.id);
@@ -119,7 +119,7 @@ function KeyFigure({ value, label }: { value: number | string; label: string }) 
   return (
     <div className="card py-3 text-center">
       <p className="text-2xl font-semibold">{value}</p>
-      <p className="text-xs text-stone-500">{label}</p>
+      <p className="text-xs text-muted">{label}</p>
     </div>
   );
 }
@@ -139,7 +139,7 @@ function GradeLine({ label, counts, thin = false }: GradeLineProps) {
       </span>
       <div className="space-y-0.5">
         <GradeBar counts={counts} thin={thin} />
-        <p className="text-xs text-stone-500">
+        <p className="text-xs text-muted">
           {GRADE_ORDER.filter((g) => counts[g] > 0)
             .map((g) => `${GRADES[g].kanji} ${counts[g]}`)
             .join(" · ")}

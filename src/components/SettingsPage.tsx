@@ -75,7 +75,7 @@ export default function SettingsPage() {
             value={settings.new_cards_per_day}
             onChange={(e) => setSettings({ ...settings, new_cards_per_day: Number(e.target.value) })}
           />
-          <span className="block text-xs text-stone-500">
+          <span className="block text-xs text-muted">
             Chaque nouvelle carte revient les jours suivants : trop de nouvelles cartes par jour
             fait vite grossir les révisions. Le bouton "de plus" en fin de session permet de
             dépasser cette limite ponctuellement.
@@ -100,14 +100,14 @@ export default function SettingsPage() {
           />
           <span className="text-sm">
             Afficher les phrases de l'IA sans espaces (わたしはがくせいです)
-            <span className="block text-stone-500">
+            <span className="block text-muted">
               Le japonais s'écrit sans espaces. L'IA en met entre les mots pour faciliter la
               lecture tout en kana et pour vérifier ses phrases : seul l'affichage change.
             </span>
           </span>
         </label>
 
-        <h3 className="border-t border-stone-200 pt-4 font-medium">Intelligence artificielle</h3>
+        <h3 className="border-t border-line pt-4 font-medium">Intelligence artificielle</h3>
         <label className="block space-y-1">
           <span className="text-sm font-medium">Modèle Ollama</span>
           <select
@@ -138,7 +138,7 @@ export default function SettingsPage() {
               </option>
             ))}
           </select>
-          <span className="block text-xs text-stone-500">
+          <span className="block text-xs text-muted">
             Traduit les phrases des exercices et les messages de la conversation. Il tourne sur le
             processeur, pour laisser la carte graphique au modèle principal.
           </span>
@@ -149,7 +149,7 @@ export default function SettingsPage() {
             {testing ? "Test en cours..." : "Tester la connexion"}
           </button>
           {ollama && (
-            <p className="text-sm text-stone-600">
+            <p className="text-sm text-muted">
               Ollama {ollama.version} répond, {ollama.models.length} modèle(s) installé(s).
               {!ollama.configured_model_installed &&
                 " Le modèle enregistré n'est pas installé : choisis-en un autre ou télécharge-le."}
@@ -165,7 +165,7 @@ export default function SettingsPage() {
         </button>
       </form>
 
-      {message && <p className="text-sm text-stone-600">{message}</p>}
+      {message && <p className="text-sm text-muted">{message}</p>}
       {error && <p className="error">{error}</p>}
 
       <BackupSection

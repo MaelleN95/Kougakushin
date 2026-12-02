@@ -19,9 +19,9 @@ import type {
 } from "../types";
 
 const VERDICTS: Record<Verdict, { label: string; className: string }> = {
-  correct: { label: "Correct", className: "bg-green-50 text-green-800" },
-  almost: { label: "Presque", className: "bg-amber-50 text-amber-800" },
-  wrong: { label: "Faux", className: "bg-red-50 text-red-800" },
+  correct: { label: "Correct", className: "bg-ok-soft text-ok" },
+  almost: { label: "Presque", className: "bg-warn-soft text-warn" },
+  wrong: { label: "Faux", className: "bg-danger-soft text-danger" },
 };
 
 // Une série compte ce nombre de phrases, puis affiche un bilan.
@@ -221,7 +221,7 @@ export default function TranslationPage() {
         <ul className="space-y-2">
           {done.map((d, i) => (
             <li key={i} className="card space-y-1 text-sm">
-              <p className="text-stone-500">
+              <p className="text-muted">
                 {d.exercise.direction === "fr_jp" ? d.exercise.french : jp(d.exercise.japanese)}
               </p>
               <p>
@@ -233,7 +233,7 @@ export default function TranslationPage() {
                 {d.answer}
               </p>
               {d.correction.verdict !== "correct" && (
-                <p className="text-stone-600">Correction : {jp(d.correction.correction)}</p>
+                <p className="text-muted">Correction : {jp(d.correction.correction)}</p>
               )}
             </li>
           ))}
@@ -271,35 +271,35 @@ export default function TranslationPage() {
               key={i}
               className={`flex-1 rounded-full ${
                 i < index || (i === index && correction !== null)
-                  ? "bg-red-800"
+                  ? "bg-primary"
                   : i < queue.length
-                    ? "bg-stone-300"
-                    : "bg-stone-100"
+                    ? "bg-line"
+                    : "bg-raised"
               }`}
             />
           ))}
         </div>
-        <p className="text-xs text-stone-500">
+        <p className="text-xs text-muted">
           Phrase {index + 1} / {SERIES_LENGTH}
           {preparing && ` - préparation des suivantes (${queue.length} / ${SERIES_LENGTH} prêtes)`}
         </p>
       </div>
 
       {current === undefined ? (
-        <div className="card py-10 text-center text-stone-500">
+        <div className="card py-10 text-center text-muted">
           {preparing ? "L'IA prépare la phrase..." : "Aucune phrase disponible."}
         </div>
       ) : (
         <>
           <div className="card space-y-2 py-8 text-center">
-            <p className="text-xs uppercase tracking-wide text-stone-400">
+            <p className="text-xs uppercase tracking-wide text-muted">
               {current.direction === "fr_jp" ? "Traduis en japonais" : "Traduis en français"}
             </p>
             <p className="text-3xl">
               {current.direction === "fr_jp" ? current.french : jp(current.japanese)}
             </p>
             {current.unknown_words.length > 0 && (
-              <p className="text-sm text-amber-700">
+              <p className="text-sm text-warn">
                 Hors de ta base : {current.unknown_words.join(", ")}
               </p>
             )}
@@ -332,13 +332,13 @@ export default function TranslationPage() {
           {correction && (
             <div className="card space-y-2">
               <p
-                className={`inline-block rounded-md px-2 py-0.5 text-sm font-medium ${VERDICTS[correction.verdict].className}`}
+                className={`inline-block rounded-xs px-2 py-0.5 text-sm font-medium ${VERDICTS[correction.verdict].className}`}
               >
                 {VERDICTS[correction.verdict].label}
               </p>
               <p className="text-lg">{jp(correction.correction)}</p>
               <p className="text-sm">{correction.explanation}</p>
-              <p className="text-xs text-stone-400">
+              <p className="text-xs text-muted">
                 Phrase de référence :{" "}
                 {current.direction === "fr_jp" ? jp(current.japanese) : current.french}
               </p>

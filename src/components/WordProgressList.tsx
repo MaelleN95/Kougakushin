@@ -110,11 +110,11 @@ export default function WordProgressList({ words, lessons, groups }: Props) {
           Afficher les désactivés
         </label>
       </div>
-      <p className="text-sm text-stone-500">{shown.length} élément(s)</p>
+      <p className="text-sm text-muted">{shown.length} élément(s)</p>
 
-      <ul className="divide-y divide-stone-100">
+      <ul className="divide-y divide-line-soft">
         {shown.map((w) => (
-          <li key={w.item_id} className={w.active ? "" : "text-stone-400"}>
+          <li key={w.item_id} className={w.active ? "" : "text-muted"}>
             <button
               type="button"
               className="grid w-full grid-cols-[6rem_1fr_auto] items-baseline gap-x-3 gap-y-0.5 py-1.5 text-left sm:grid-cols-[7rem_10rem_1fr_7rem_6rem]"
@@ -122,11 +122,11 @@ export default function WordProgressList({ words, lessons, groups }: Props) {
             >
               <GradeBadge grade={w.grade} />
               <span className="font-medium">{wordLabel(w)}</span>
-              <span className="truncate text-sm text-stone-600">{w.meanings.join(", ")}</span>
-              <span className="hidden truncate text-xs text-stone-500 sm:block">
+              <span className="truncate text-sm text-muted">{w.meanings.join(", ")}</span>
+              <span className="hidden truncate text-xs text-muted sm:block">
                 {lessonTitle.get(w.lesson_id) ?? ""}
               </span>
-              <span className="hidden text-right text-xs text-stone-500 sm:block">
+              <span className="hidden text-right text-xs text-muted sm:block">
                 {w.next_review_at ? nextLabel(w.next_review_at) : "jamais vu"}
                 {w.again_count > 0 && ` · ${w.again_count}× À revoir`}
               </span>
@@ -146,9 +146,9 @@ function nextLabel(value: string): string {
 
 function CardDetails({ word }: { word: WordProgress }) {
   return (
-    <div className="mb-2 overflow-x-auto rounded-md bg-stone-50 p-2 text-sm">
+    <div className="mb-2 overflow-x-auto rounded-xs bg-raised p-2 text-sm">
       <table className="w-full">
-        <thead className="text-left text-xs text-stone-500">
+        <thead className="text-left text-xs text-muted">
           <tr>
             <th className="pr-3 font-normal">Carte</th>
             <th className="pr-3 font-normal">État</th>
@@ -174,7 +174,7 @@ function CardDetails({ word }: { word: WordProgress }) {
           ))}
         </tbody>
       </table>
-      <p className="mt-1 text-xs text-stone-500">
+      <p className="mt-1 text-xs text-muted">
         Le grade suit la carte la plus faible
         {word.kind === "kanji" ? " (sens et lectures)" : " (français ↔ japonais)"}. La
         conjugaison ne compte pas.

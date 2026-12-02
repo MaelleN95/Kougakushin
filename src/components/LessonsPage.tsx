@@ -397,28 +397,28 @@ export default function LessonsPage() {
       {error && <p className="error">{error}</p>}
 
       {lessons.length === 0 ? (
-        <p className="text-stone-500">Aucune leçon pour l'instant.</p>
+        <p className="text-muted">Aucune leçon pour l'instant.</p>
       ) : (
         groups.map((group) => (
           <div key={group.book?.id ?? "none"} className="space-y-3">
-            <h3 className="font-medium text-stone-600">{groupLabel(group)}</h3>
+            <h3 className="font-medium text-muted">{groupLabel(group)}</h3>
             {group.sections.map((section) => (
               <div key={section.topic?.id ?? "none"} className="space-y-2">
                 {/* Titre de section seulement si le manuel a des topics. */}
                 {group.sections.some((s) => s.topic !== null) && (
-                  <h4 className="ml-2 text-sm font-medium text-stone-500">
+                  <h4 className="ml-2 text-sm font-medium text-muted">
                     {sectionLabel(section)}
                   </h4>
                 )}
                 {section.lessons.length === 0 ? (
-                  <p className="ml-2 text-sm text-stone-400">Aucune leçon dans ce topic.</p>
+                  <p className="ml-2 text-sm text-muted">Aucune leçon dans ce topic.</p>
                 ) : (
                   <ul className="space-y-2">
                     {section.lessons.map((lesson) => (
                       <li key={lesson.id} className="card flex items-start justify-between gap-4">
                         <div>
                           <p className="font-medium">{lesson.title}</p>
-                          <p className="text-sm text-stone-500">{lesson.date}</p>
+                          <p className="text-sm text-muted">{lesson.date}</p>
                           {lesson.notes && <p className="mt-1 text-sm">{lesson.notes}</p>}
                         </div>
                         <div className="flex shrink-0 gap-2">

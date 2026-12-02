@@ -8,9 +8,9 @@ import KanjiWords from "./KanjiWords";
 
 // Couleur et libellé de chaque état (Record : tsc exige un état pour chaque valeur).
 const STATUS: Record<KanjiStatus, { label: string; className: string }> = {
-  new: { label: "Jamais révisé", className: "border-stone-300 bg-white" },
-  due: { label: "À revoir aujourd'hui", className: "border-amber-500 bg-amber-50" },
-  learning: { label: "Révisé, pas encore dû", className: "border-emerald-600 bg-emerald-50" },
+  new: { label: "Jamais révisé", className: "border-line bg-sheet" },
+  due: { label: "À revoir aujourd'hui", className: "border-warn bg-warn-soft" },
+  learning: { label: "Révisé, pas encore dû", className: "border-ok bg-ok-soft" },
 };
 
 export default function KanjiGrid() {
@@ -29,7 +29,7 @@ export default function KanjiGrid() {
   if (kanji === null) return null;
   if (kanji.length === 0) {
     return (
-      <p className="text-stone-500">
+      <p className="text-muted">
         Aucune fiche kanji : ajoute-en dans l'onglet Éléments (mode "Kanji").
       </p>
     );
@@ -42,11 +42,11 @@ export default function KanjiGrid() {
     <div className="card space-y-4">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <h3 className="font-medium">Mes kanji</h3>
-        <span className="text-sm text-stone-500">
+        <span className="text-sm text-muted">
           {activeCount} actif(s) sur {kanji.length}
         </span>
       </div>
-      <div className="flex flex-wrap gap-3 text-xs text-stone-600">
+      <div className="flex flex-wrap gap-3 text-xs text-muted">
         {Object.entries(STATUS).map(([status, s]) => (
           <span key={status} className="flex items-center gap-1">
             <span className={`inline-block h-3 w-3 rounded border ${s.className}`} />
@@ -54,7 +54,7 @@ export default function KanjiGrid() {
           </span>
         ))}
         <span className="flex items-center gap-1">
-          <span className="inline-block h-3 w-3 rounded border border-stone-200 bg-stone-100" />
+          <span className="inline-block h-3 w-3 rounded border border-line bg-raised" />
           Désactivé (leçon pas encore vue)
         </span>
       </div>
@@ -65,22 +65,22 @@ export default function KanjiGrid() {
             type="button"
             title={`${k.meanings.join(", ")} - ${STATUS[k.status].label}`}
             onClick={() => setOpenId(openId === k.id ? null : k.id)}
-            className={`aspect-square rounded-md border-2 text-3xl ${
+            className={`aspect-square rounded-xs border-2 text-3xl ${
               k.active
                 ? STATUS[k.status].className
-                : "border-stone-200 bg-stone-100 text-stone-400"
-            } ${openId === k.id ? "ring-2 ring-red-800" : ""}`}
+                : "border-line bg-raised text-muted"
+            } ${openId === k.id ? "ring-2 ring-copper" : ""}`}
           >
             {k.character}
           </button>
         ))}
       </div>
       {open && (
-        <div className="space-y-1 border-t border-stone-200 pt-3">
+        <div className="space-y-1 border-t border-line pt-3">
           <p>
             <span className="mr-3 text-3xl">{open.character}</span>
             {open.meanings.join(", ")}
-            <span className="ml-3 text-sm text-stone-500">
+            <span className="ml-3 text-sm text-muted">
               {open.active ? STATUS[open.status].label : "Désactivé"}
             </span>
           </p>

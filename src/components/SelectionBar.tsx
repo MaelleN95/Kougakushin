@@ -44,7 +44,7 @@ export default function SelectionBar(props: Props) {
           <button className="btn" onClick={props.onClear}>
             Désélectionner
           </button>
-          <span className="mx-1 h-6 border-l border-stone-300" />
+          <span className="mx-1 h-6 border-l border-line" />
           <button className="btn" disabled={busy} onClick={() => props.onSetActive(true)}>
             Activer
           </button>

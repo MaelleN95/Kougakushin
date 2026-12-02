@@ -60,7 +60,7 @@ export default function BackupSection({ onImported }: Props) {
   return (
     <div className="card space-y-3">
       <h3 className="font-medium">Sauvegarde</h3>
-      <p className="text-sm text-stone-600">
+      <p className="text-sm text-muted">
         L'export crée un fichier avec toutes tes données (manuels, leçons, éléments, progression des
         cartes, historique, réglages). Garde-le ailleurs que sur ce PC.
       </p>
@@ -77,11 +77,11 @@ export default function BackupSection({ onImported }: Props) {
           {confirmImport ? "Confirmer : remplacer toutes mes données ?" : "Importer une sauvegarde"}
         </button>
       </div>
-      <p className="text-xs text-stone-500">
+      <p className="text-xs text-muted">
         L'import remplace toutes les données actuelles. Une copie de l'état actuel est enregistrée
         automatiquement juste avant.
       </p>
-      {message && <p className="text-sm text-stone-600 break-all">{message}</p>}
+      {message && <p className="text-sm text-muted break-all">{message}</p>}
       {error && <p className="error">{error}</p>}
     </div>
   );

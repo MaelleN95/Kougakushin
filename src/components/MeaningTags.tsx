@@ -20,7 +20,7 @@ export default function MeaningTags({ meanings, size = "sm", centered = false }:
         // Rust garantit des sens distincts : le texte suffit comme clé.
         <li
           key={meaning}
-          className={`rounded-full border border-stone-200 bg-stone-100 text-stone-800 ${SIZE_CLASSES[size]}`}
+          className={`rounded-full border border-line bg-raised text-ink ${SIZE_CLASSES[size]}`}
         >
           {meaning}
         </li>

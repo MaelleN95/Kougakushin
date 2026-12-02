@@ -9,7 +9,7 @@ type Props = {
 };
 
 export default function GradeBadge({ grade, short = false }: Props) {
-  if (grade === null) return <span className="text-xs text-stone-400">-</span>;
+  if (grade === null) return <span className="text-xs text-muted">-</span>;
   return (
     <span
       className={`inline-block whitespace-nowrap rounded border px-1.5 text-xs ${GRADES[grade].badge}`}

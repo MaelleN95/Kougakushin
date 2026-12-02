@@ -39,7 +39,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen">
-      <header className="border-b border-stone-200 bg-white">
+      <header className="border-b border-line bg-sheet">
         <div className="mx-auto flex max-w-4xl items-center gap-6 px-6 py-3">
           <h1 className="text-lg font-bold">Kōgakushin</h1>
           <nav className="flex flex-wrap gap-1">

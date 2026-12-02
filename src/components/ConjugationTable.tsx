@@ -64,7 +64,7 @@ export function ConjugationTable({ forms, known }: TableProps) {
         {forms.map((f) => {
           const isKnown = known === undefined || known.includes(f.form);
           return (
-            <tr key={f.form} className={isKnown ? "" : "text-stone-400"}>
+            <tr key={f.form} className={isKnown ? "" : "text-muted"}>
               <td className="pr-4">{VERB_FORM_LABELS[f.form]}</td>
               <td className="pr-4 text-base">{f.kanji ?? f.kana}</td>
               <td className="pr-4">{f.kanji !== null && f.kanji !== f.kana ? f.kana : ""}</td>
@@ -126,7 +126,7 @@ export function ItemConjugation({ itemId, known }: ItemProps) {
     run(() => api.setConjugationOverride(itemId, form, kana, trimmed === "" ? null : trimmed));
   }
 
-  if (forms === null) return error ? <p className="text-sm text-amber-700">{error}</p> : null;
+  if (forms === null) return error ? <p className="text-sm text-warn">{error}</p> : null;
 
   return (
     <div className="space-y-1">
@@ -165,17 +165,17 @@ export function ItemConjugation({ itemId, known }: ItemProps) {
               );
             }
             return (
-              <tr key={f.form} className={isKnown ? "" : "text-stone-400"}>
+              <tr key={f.form} className={isKnown ? "" : "text-muted"}>
                 <td className="pr-4">{VERB_FORM_LABELS[f.form]}</td>
                 <td className="pr-4 text-base">{f.kanji ?? f.kana}</td>
                 <td className="pr-4">{f.kanji !== null && f.kanji !== f.kana ? f.kana : ""}</td>
                 <td className="pr-4 text-xs">
-                  {f.corrected && <span className="text-amber-700">corrigée</span>}
+                  {f.corrected && <span className="text-warn">corrigée</span>}
                   {!isKnown && <span className="ml-1">pas encore</span>}
                 </td>
                 <td className="whitespace-nowrap text-xs">
                   <button
-                    className="text-stone-500 underline hover:text-stone-800"
+                    className="text-muted underline hover:text-ink"
                     disabled={busy}
                     onClick={() => startEdit(f)}
                   >
@@ -183,7 +183,7 @@ export function ItemConjugation({ itemId, known }: ItemProps) {
                   </button>
                   {f.corrected && (
                     <button
-                      className="ml-2 text-stone-500 underline hover:text-stone-800"
+                      className="ml-2 text-muted underline hover:text-ink"
                       disabled={busy}
                       onClick={() => run(() => api.clearConjugationOverride(itemId, f.form))}
                     >
@@ -196,7 +196,7 @@ export function ItemConjugation({ itemId, known }: ItemProps) {
           })}
         </tbody>
       </table>
-      {error && <p className="text-sm text-amber-700">{error}</p>}
+      {error && <p className="text-sm text-warn">{error}</p>}
     </div>
   );
 }

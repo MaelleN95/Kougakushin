@@ -44,7 +44,7 @@ export default function ParticleUsageForm({ editing, particle, onSaved, onCancel
   const particleLocked = editing !== null || particle !== undefined;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-2 rounded-md bg-stone-50 p-3">
+    <form onSubmit={handleSubmit} className="space-y-2 rounded-xs bg-raised p-3">
       <div className="grid gap-2 sm:grid-cols-[8rem_1fr]">
         <input
           className="field"

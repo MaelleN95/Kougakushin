@@ -52,14 +52,14 @@ function Question({ card }: { card: ReviewCard }) {
       return (
         <div className="space-y-2">
           <p className="text-6xl">{card.kanji}</p>
-          <p className="text-lg text-stone-600">Sens ?</p>
+          <p className="text-lg text-muted">Sens ?</p>
         </div>
       );
     case "kanji_readings":
       return (
         <div className="space-y-2">
           <p className="text-6xl">{card.kanji}</p>
-          <p className="text-lg text-stone-600">Lectures on et kun ?</p>
+          <p className="text-lg text-muted">Lectures on et kun ?</p>
         </div>
       );
     case "conjugation":
@@ -69,7 +69,7 @@ function Question({ card }: { card: ReviewCard }) {
           <p className="text-4xl">
             {card.conjugation.question_kanji ?? card.conjugation.question_kana}
           </p>
-          <p className="text-lg text-stone-600">{VERB_FORM_LABELS[card.conjugation.form]} ?</p>
+          <p className="text-lg text-muted">{VERB_FORM_LABELS[card.conjugation.form]} ?</p>
         </div>
       );
   }
@@ -80,7 +80,7 @@ function Answer({ card, showRomaji }: { card: ReviewCard; showRomaji: boolean })
   if (card.conjugation !== null) {
     const { answer_kana, answer_kanji } = card.conjugation;
     return (
-      <div className="space-y-1 border-t border-stone-200 pt-4">
+      <div className="space-y-1 border-t border-line pt-4">
         <p className="text-2xl">
           {answer_kanji !== null && answer_kanji !== answer_kana && (
             <span className="mr-3">{answer_kanji}</span>
@@ -94,17 +94,17 @@ function Answer({ card, showRomaji }: { card: ReviewCard; showRomaji: boolean })
   // Fiche kanji : sens, lectures et mots de la base qui l'utilisent.
   if (card.direction === "kanji_meaning" || card.direction === "kanji_readings") {
     return (
-      <div className="space-y-2 border-t border-stone-200 pt-4">
+      <div className="space-y-2 border-t border-line pt-4">
         <MeaningTags meanings={card.meanings} size="md" centered />
         {card.on_readings && (
           <p className="text-xl">
-            <span className="text-sm text-stone-500">On : </span>
+            <span className="text-sm text-muted">On : </span>
             {card.on_readings}
           </p>
         )}
         {card.kun_readings && (
           <p className="text-xl">
-            <span className="text-sm text-stone-500">Kun : </span>
+            <span className="text-sm text-muted">Kun : </span>
             {card.kun_readings}
           </p>
         )}
@@ -117,19 +117,19 @@ function Answer({ card, showRomaji }: { card: ReviewCard; showRomaji: boolean })
     );
   }
   return (
-    <div className="space-y-1 border-t border-stone-200 pt-4">
+    <div className="space-y-1 border-t border-line pt-4">
       <p className="text-2xl">
         {card.kanji && <span className="mr-3">{card.kanji}</span>}
         {card.kana}
         {showRomaji && card.romaji && (
-          <span className="ml-3 text-base text-stone-400">{card.romaji}</span>
+          <span className="ml-3 text-base text-muted">{card.romaji}</span>
         )}
       </p>
       <MeaningTags meanings={card.meanings} size="md" centered />
       {card.example_jp && (
         <p className="text-sm">
           {card.example_jp}
-          {card.example_fr && <span className="text-stone-500"> - {card.example_fr}</span>}
+          {card.example_fr && <span className="text-muted"> - {card.example_fr}</span>}
         </p>
       )}
     </div>
@@ -321,14 +321,14 @@ export default function ReviewPage({ kanjiOnly = false }: Props) {
                 ))}
               </ul>
               {gradeUps.length > 0 && (
-                <div className="space-y-1 border-t border-stone-200 pt-3">
+                <div className="space-y-1 border-t border-line pt-3">
                   <p className="font-medium">Ça pousse : {gradeUps.length} grade(s) en hausse</p>
                   <ul className="text-sm">
                     {gradeUps.map((up) => (
                       <li key={up.item_id}>
                         <span className="font-medium">{up.kanji ?? up.kana}</span>
                         {up.kanji && up.kana && (
-                          <span className="ml-1 text-stone-500">{up.kana}</span>
+                          <span className="ml-1 text-muted">{up.kana}</span>
                         )}
                         {" : "}
                         {gradeText(up.from)} → {gradeText(up.to)}
@@ -364,7 +364,7 @@ export default function ReviewPage({ kanjiOnly = false }: Props) {
       <div className="flex items-baseline justify-between">
         <h2 className="text-xl font-semibold">{title}</h2>
         <div className="flex items-baseline gap-3">
-          <p className="text-sm text-stone-500">
+          <p className="text-sm text-muted">
             {index + 1} / {queue.length}
           </p>
           <button className="btn" disabled={busy} onClick={endSession}>
@@ -374,15 +374,15 @@ export default function ReviewPage({ kanjiOnly = false }: Props) {
       </div>
 
       {/* Progression de la session (la file s'allonge quand une carte "À revoir" revient). */}
-      <div className="h-2 rounded-full bg-stone-100">
+      <div className="h-2 rounded-full bg-raised">
         <div
-          className="h-2 rounded-full bg-red-800 transition-all"
+          className="h-2 rounded-full bg-primary transition-all"
           style={{ width: `${(index / queue.length) * 100}%` }}
         />
       </div>
 
       <div className="card space-y-4 py-10 text-center">
-        <p className="text-xs uppercase tracking-wide text-stone-400">
+        <p className="text-xs uppercase tracking-wide text-muted">
           {DIRECTION_LABELS[current.direction]}
           {current.is_new && " - nouvelle"}
         </p>
@@ -399,7 +399,7 @@ export default function ReviewPage({ kanjiOnly = false }: Props) {
               disabled={busy}
               onClick={() => rate(r.rating)}
             >
-              {r.label} <span className="text-stone-400">({r.key})</span>
+              {r.label} <span className="text-muted">({r.key})</span>
             </button>
           ))}
         </div>

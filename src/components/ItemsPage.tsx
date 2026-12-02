@@ -169,7 +169,7 @@ export default function ItemsPage() {
   }
 
   if (lessons.length === 0) {
-    return <p className="text-stone-500">Crée d'abord une leçon dans l'onglet "Leçons".</p>;
+    return <p className="text-muted">Crée d'abord une leçon dans l'onglet "Leçons".</p>;
   }
 
   // Leçon proposée à l'ajout : la dernière choisie dans le formulaire (si elle existe encore),
@@ -296,11 +296,11 @@ export default function ItemsPage() {
           onDelete={() => runBulk(() => api.deleteItems(selected), "supprimé(s)")}
         />
       )}
-      {bulkMessage && <p className="text-sm text-stone-600">{bulkMessage}</p>}
+      {bulkMessage && <p className="text-sm text-muted">{bulkMessage}</p>}
       {error && <p className="error">{error}</p>}
 
       {shown.length === 0 ? (
-        <p className="text-stone-500">Aucun élément ne correspond.</p>
+        <p className="text-muted">Aucun élément ne correspond.</p>
       ) : (
         <ul className="space-y-2">
           {shown.map((item) => (
@@ -308,7 +308,7 @@ export default function ItemsPage() {
               key={item.id}
               // Sélectionné : bordure et fond rouges légers (couleur d'accent de l'app).
               className={`card flex items-start gap-3 ${item.active ? "" : "opacity-50"} ${
-                selected.includes(item.id) ? "border-red-700 bg-red-50 ring-1 ring-red-700" : ""
+                selected.includes(item.id) ? "border-copper bg-raised ring-1 ring-copper" : ""
               }`}
             >
               <input
@@ -330,24 +330,24 @@ export default function ItemsPage() {
                     <p className="font-medium">
                       {item.content.kanji ?? item.content.kana}
                       {item.content.kanji && (
-                        <span className="ml-2 text-stone-500">{item.content.kana}</span>
+                        <span className="ml-2 text-muted">{item.content.kana}</span>
                       )}
                       {showRomaji && item.content.romaji && (
-                        <span className="ml-2 text-sm text-stone-400">{item.content.romaji}</span>
+                        <span className="ml-2 text-sm text-muted">{item.content.romaji}</span>
                       )}
                     </p>
                     <div className="mt-1">
                       <MeaningTags meanings={item.content.meanings} />
                     </div>
                     {item.content.word_type && (
-                      <p className="text-sm text-stone-500">
+                      <p className="text-sm text-muted">
                         {WORD_TYPE_LABELS[item.content.word_type]}
                       </p>
                     )}
                     {verbWarnings
                       .filter((w) => w.item_id === item.id)
                       .map((w) => (
-                        <p key={w.issue} className="text-sm text-amber-700">
+                        <p key={w.issue} className="text-sm text-warn">
                           {VERB_WARNING_LABELS[w.issue]}
                         </p>
                       ))}
@@ -355,7 +355,7 @@ export default function ItemsPage() {
                       isAdjectiveType(item.content.word_type)) && (
                       <div className="mt-1">
                         <button
-                          className="text-sm text-red-800 underline"
+                          className="text-sm text-copper underline"
                           onClick={() =>
                             setOpenConjugationId(openConjugationId === item.id ? null : item.id)
                           }
@@ -388,19 +388,19 @@ export default function ItemsPage() {
                     </div>
                     {item.content.on_readings && (
                       <p className="text-sm">
-                        <span className="text-stone-500">On : </span>
+                        <span className="text-muted">On : </span>
                         {item.content.on_readings}
                       </p>
                     )}
                     {item.content.kun_readings && (
                       <p className="text-sm">
-                        <span className="text-stone-500">Kun : </span>
+                        <span className="text-muted">Kun : </span>
                         {item.content.kun_readings}
                       </p>
                     )}
                     <div className="mt-1">
                       <button
-                        className="text-sm text-red-800 underline"
+                        className="text-sm text-copper underline"
                         onClick={() =>
                           setOpenKanjiId(openKanjiId === item.id ? null : item.id)
                         }
@@ -423,10 +423,10 @@ export default function ItemsPage() {
                 {item.example_jp && (
                   <p className="mt-1 text-sm">
                     {item.example_jp}
-                    {item.example_fr && <span className="text-stone-500"> - {item.example_fr}</span>}
+                    {item.example_fr && <span className="text-muted"> - {item.example_fr}</span>}
                   </p>
                 )}
-                <p className="mt-1 text-xs text-stone-400">{lessonTitle(item.lesson_id)}</p>
+                <p className="mt-1 text-xs text-muted">{lessonTitle(item.lesson_id)}</p>
               </div>
               <div className="flex shrink-0 flex-col gap-1 sm:flex-row">
                 <button className="btn" onClick={() => setEditing(item)}>

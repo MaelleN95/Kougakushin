@@ -42,7 +42,7 @@ export default function KnownFormsSection() {
   return (
     <div className="card space-y-3">
       <h3 className="font-medium">Formes verbales connues</h3>
-      <p className="text-xs text-stone-500">
+      <p className="text-xs text-muted">
         L'IA ne conjugue les verbes qu'avec les formes cochées, et chaque forme cochée crée une
         flashcard par verbe (ex. "たべる - forme en て ?").
       </p>
@@ -57,7 +57,7 @@ export default function KnownFormsSection() {
                 onChange={() => toggle(state)}
               />
               {VERB_FORM_LABELS[state.form]}
-              <span className="text-stone-400">{state.known ? "je connais" : "pas encore"}</span>
+              <span className="text-muted">{state.known ? "je connais" : "pas encore"}</span>
             </label>
           </li>
         ))}

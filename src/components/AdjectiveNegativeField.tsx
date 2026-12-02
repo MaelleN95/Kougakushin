@@ -69,20 +69,20 @@ export default function AdjectiveNegativeField({
         />
         {manual ? (
           <>
-            <span className="text-xs text-amber-700">corrigée</span>
+            <span className="text-xs text-warn">corrigée</span>
             <button
               type="button"
-              className="text-xs text-stone-500 underline hover:text-stone-800"
+              className="text-xs text-muted underline hover:text-ink"
               onClick={() => onChange(null)}
             >
               Revenir au calcul
             </button>
           </>
         ) : (
-          computed !== null && <span className="text-xs text-stone-400">calculée</span>
+          computed !== null && <span className="text-xs text-muted">calculée</span>
         )}
       </div>
-      {error && !manual && <p className="text-sm text-amber-700">{error}</p>}
+      {error && !manual && <p className="text-sm text-warn">{error}</p>}
     </div>
   );
 }

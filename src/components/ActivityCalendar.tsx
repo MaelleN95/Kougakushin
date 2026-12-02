@@ -5,10 +5,10 @@ import type { DayCount } from "../types";
 
 // Paliers de couleur selon le nombre de révisions du jour.
 function shade(count: number): string {
-  if (count === 0) return "bg-stone-100";
-  if (count < 10) return "bg-red-200";
-  if (count < 30) return "bg-red-400";
-  return "bg-red-800";
+  if (count === 0) return "bg-raised";
+  if (count < 10) return "bg-copper/25";
+  if (count < 30) return "bg-copper/55";
+  return "bg-copper";
 }
 
 // "AAAA-MM-JJ" lu comme une date locale (sans décalage de fuseau).
@@ -39,7 +39,7 @@ export default function ActivityCalendar({ days }: { days: DayCount[] }) {
           />
         ))}
       </div>
-      <div className="flex items-center gap-1 text-xs text-stone-500">
+      <div className="flex items-center gap-1 text-xs text-muted">
         Moins
         {[0, 1, 10, 30].map((n) => (
           <span key={n} className={`inline-block h-3 w-3 rounded-sm ${shade(n)}`} />

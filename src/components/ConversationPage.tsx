@@ -234,14 +234,14 @@ export default function ConversationPage() {
         <div className="card space-y-2">
           <h3 className="font-medium">Erreurs corrigées</h3>
           {summary.errors.length === 0 ? (
-            <p className="text-sm text-stone-500">Aucune erreur relevée.</p>
+            <p className="text-sm text-muted">Aucune erreur relevée.</p>
           ) : (
             <ul className="space-y-2 text-sm">
               {summary.errors.map((err, i) => (
                 <li key={i}>
-                  <p className="text-red-700 line-through">{err.student}</p>
+                  <p className="text-danger line-through">{err.student}</p>
                   <p className="text-lg">{jp(err.correction)}</p>
-                  <p className="text-stone-600">{err.explanation}</p>
+                  <p className="text-muted">{err.explanation}</p>
                 </li>
               ))}
             </ul>
@@ -279,9 +279,9 @@ export default function ConversationPage() {
           {waiting === "end" ? "Bilan en cours..." : "Terminer"}
         </button>
       </div>
-      <p className="text-sm text-stone-500">{start.scenario}</p>
+      <p className="text-sm text-muted">{start.scenario}</p>
       {start.limited_vocabulary && (
-        <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        <p className="rounded-xs bg-warn-soft px-3 py-2 text-sm text-warn">
           Vocabulaire encore limité (moins de 30 mots actifs) : la conversation restera très
           simple, et l'IA adaptera la situation à ce que tu sais dire.
         </p>
@@ -293,15 +293,15 @@ export default function ConversationPage() {
             <div key={i} className="card mr-12 space-y-2">
               <p className="text-xl">{jp(entry.message.japanese)}</p>
               {entry.message.unknown_words.length > 0 && (
-                <p className="text-xs text-amber-700">
+                <p className="text-xs text-warn">
                   Hors de ta base : {entry.message.unknown_words.join(", ")}
                 </p>
               )}
               {entry.showFrench && entry.french && (
-                <p className="text-sm text-stone-600">{entry.french}</p>
+                <p className="text-sm text-muted">{entry.french}</p>
               )}
               {entry.showHint && (
-                <p className="text-sm text-stone-600">Indice : {jp(entry.message.hint)}</p>
+                <p className="text-sm text-muted">Indice : {jp(entry.message.hint)}</p>
               )}
               <div className="flex gap-2">
                 <button
@@ -323,10 +323,10 @@ export default function ConversationPage() {
               </div>
             </div>
           ) : (
-            <div key={i} className="ml-12 space-y-1 rounded-lg bg-red-800 p-4 text-white">
+            <div key={i} className="ml-12 space-y-1 rounded-xs bg-primary p-4 text-on-primary">
               <p className="text-lg">{entry.text}</p>
               {entry.unknownKanji.length > 0 && (
-                <p className="text-xs text-red-100">
+                <p className="text-xs text-on-primary/80">
                   Kanji hors de ta base : {entry.unknownKanji.join(", ")}. Vérifie la conversion
                   du clavier.
                 </p>
@@ -334,7 +334,7 @@ export default function ConversationPage() {
             </div>
           ),
         )}
-        {waiting === "reply" && <p className="text-sm text-stone-500">L'IA répond...</p>}
+        {waiting === "reply" && <p className="text-sm text-muted">L'IA répond...</p>}
         <div ref={bottom} />
       </div>
 

@@ -116,7 +116,7 @@ La conversation n'est pas sauvegardée en base ; elle est écrite dans le journa
 
 Démarrage après quelques jours d'usage réel de la V1 (D25). Ordre de réalisation (D26) :
 
-1. Thème "Nuit japonaise" soigné (palette et typos de `docs/archive/`), furigana. **Maquette close, base du thème faite le 2026-12-02** (jetons de couleur, polices, barre latérale, choix du thème, pause des sessions). Écran Réviser fait ; page d'ajout et alerte de doublon (D93, D94) faites le 2026-12-02. Reste : les autres écrans au nouveau style, Éléments et Statistiques (D89 à D92). Décisions :
+1. Thème "Nuit japonaise" soigné (palette et typos de `docs/archive/`), furigana. **Maquette close, base du thème faite le 2026-12-02** (jetons de couleur, polices, barre latérale, choix du thème, pause des sessions). Écran Réviser fait ; page d'ajout et alerte de doublon (D93, D94) et écran Traduction faits le 2026-12-02. Reste : Kanji, Conversation, Grammaire, Leçons, Réglages au nouveau style, Éléments et Statistiques (D89 à D92). Décisions :
    - Polices embarquées (D96 A) : Zen Kaku Gothic New et Zen Old Mincho par `@fontsource` (hors ligne) ; texte latin en Segoe UI.
    - Pause des sessions dans la base du thème (D97 A).
    - Fenêtre étroite (D98 A) : sous 900 px, la barre latérale se réduit aux kanji, libellés en info-bulle.
@@ -140,6 +140,8 @@ Démarrage après quelques jours d'usage réel de la V1 (D25). Ordre de réalisa
    - Régularité (D90 A) : calendrier depuis la première révision, sans limite de jours, avec le record de jours d'affilée (aujourd'hui limité à 84 jours côté Rust).
    - Carnet de sceaux (D91 A) : 8 paliers définitifs, calculés depuis `review_log` sans rien stocker : 初 première révision, 三 3 jours d'affilée, 七 7 jours d'affilée, 月 30 jours de révision, 百 100 révisions, 千 1 000 révisions, 葉 premier mot en feuille, 花 premier mot en fleur.
    - Série de jours (D92 A) : un jour sans révision par semaine ne casse pas la série.
+   - Série de traduction (D104, maquette) : de 3 à 20 phrases, 10 par défaut, réglées sur l'écran de lancement et retenues dans les réglages (`translation_series_length`). "Terminer la session" affiche le bilan des phrases déjà corrigées, ou revient au lancement s'il n'y en a aucune.
+   - Verdicts de traduction (D105) : un tampon à l'encre de sa couleur, 正 correct, 惜 presque, 誤 faux, toujours avec son libellé. La correction n'est pas annotée (ni furigana, ni mot fautif souligné) : l'IA ne renvoie pas ces informations.
    - Saisie d'un mot (D93 B) : on garde les deux champs kana et romaji, l'un remplit l'autre (D32). Si les kana existent déjà dans la base, une alerte indique la leçon du mot existant, sans bloquer l'ajout (commande `list_same_kana`, appelée 250 ms après la dernière frappe). Le vrai doublon (mêmes kana, kanji et sens) reste refusé à l'enregistrement (D21). Le romaji enregistré est toujours recalculé depuis les kana.
 2. Conjugaisons : génération algorithmique des formes verbales (en Rust) + flashcards de grammaire. **Fait le 2026-11-25** (D40 à D42), avec le catalogue des particules (D37, D38 ; leurs flashcards plus tard, D39) et les sens en liste (D43). La copule です est rangée avec les verbes irréguliers, tableau écrit en dur (D55).
 3. Statistiques et suivi de régularité, avec les **grades par mot** (D49 à D53). **Fait le 2026-12-02** (D76 à D79) :

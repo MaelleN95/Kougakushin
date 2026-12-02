@@ -82,6 +82,9 @@ Les points de grammaire ne sont pas en flashcards en V1 (ils servent au contexte
 
 1. Je choisis : toutes mes connaissances, ou une/des leçons ; sens FR→JP ou JP→FR.
 2. L'IA reçoit **mon vocabulaire actif + mes points de grammaire actifs** et génère une phrase qui n'utilise que ça (en priorisant les éléments récents ou mal notés).
+   - Au plus **60 mots** par demande (D74 B) : les mots prioritaires, です, 15 verbes, puis d'autres mots au hasard. Le garde-fou vérifie toujours la phrase contre tout le vocabulaire actif. Même règle pour la conversation.
+   - Fenêtre de contexte Ollama demandée : 8192 jetons (D74 C ; 4096 par défaut).
+   - Une phrase qui contient des lettres latines ou un "/" (commentaire du modèle, variantes) est rejetée.
 3. Je tape ma traduction.
 4. L'IA corrige : correct / presque / faux, la bonne version et une courte explication en français.
 5. Phrase suivante.

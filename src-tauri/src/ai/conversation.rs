@@ -8,7 +8,7 @@ use tauri::State;
 use super::client::{ChatRequest, ChatTurn, Ollama, Role};
 use super::knowledge_prompt::{
     NO_PLURAL_IN_JAPANESE, allowed_kanji, is_kanji, kanji_reminder, knowledge_rules,
-    normalize_japanese, pick_index, unknown_words, writing_rule,
+    normalize_japanese, pick_index, prompt_sample, unknown_words, writing_rule,
 };
 use super::to_french::to_french;
 use crate::error::AppError;
@@ -330,13 +330,15 @@ async fn next_message(
     let mut turns = vec![ChatTurn::user(opening(theme))];
     turns.extend_from_slice(history);
 
+    // D74 B : l'IA ne reçoit qu'une sélection de mes mots ; le garde-fou garde `knowledge`.
+    let sample = prompt_sample(knowledge);
     let mut rejected: Vec<String> = Vec::new();
     let mut best: Option<AssistantMessage> = None;
     for _ in 0..MAX_ATTEMPTS {
         let result: Result<AiMessage, AppError> = ollama
             .chat_json(ChatRequest {
                 model,
-                system: &conversation_system_prompt(theme, knowledge, &rejected),
+                system: &conversation_system_prompt(theme, &sample, &rejected),
                 turns: &turns,
                 schema: message_schema(),
                 temperature: 0.7,

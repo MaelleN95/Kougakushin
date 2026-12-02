@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use crate::conjugation::{VerbType, conjugate};
+use crate::conjugation::{VerbType, conjugate, is_copula};
 use crate::items::Knowledge;
 
 // Longueur maximale d'une explication de grammaire dans les consignes (prompt plus court).
@@ -371,6 +371,89 @@ pub(super) fn pick_index(len: usize) -> usize {
     if len == 0 { 0 } else { nanos % len }
 }
 
+// D74 B : nombre maximal de mots de vocabulaire envoyés à l'IA par demande. Au-delà, le prompt
+// dépasse la fenêtre de contexte d'Ollama, et un petit modèle suit mal une longue liste.
+pub(super) const MAX_PROMPT_WORDS: usize = 60;
+// Part de verbes réservée dans la sélection : sans verbe, pas de phrase verbale possible.
+const PROMPT_VERB_QUOTA: usize = 15;
+
+// Sélection envoyée à l'IA (D74 B) : une copie de mes connaissances dont le vocabulaire est
+// réduit à MAX_PROMPT_WORDS mots. Priorité aux mots à travailler (`focus`) et à la copule です,
+// puis des verbes et d'autres mots au hasard. Seule la liste de vocabulaire change : le
+// garde-fou, lui, vérifie toujours la phrase contre toutes mes connaissances.
+pub(super) fn prompt_sample(knowledge: &Knowledge) -> Knowledge {
+    let words = &knowledge.words;
+    if words.len() <= MAX_PROMPT_WORDS {
+        return knowledge.clone();
+    }
+    let mut chosen = vec![false; words.len()];
+    let mut count = 0;
+    // Ajoute le mot n° i s'il n'est pas déjà pris et qu'il reste de la place.
+    fn take(i: usize, chosen: &mut [bool], count: &mut usize) {
+        if !chosen[i] && *count < MAX_PROMPT_WORDS {
+            chosen[i] = true;
+            *count += 1;
+        }
+    }
+    // 1. Mots à travailler et copule.
+    for (i, w) in words.iter().enumerate() {
+        let is_focus = knowledge
+            .focus
+            .iter()
+            .any(|f| f.kana == w.kana && f.kanji == w.kanji);
+        if is_focus || is_copula(&w.kana) {
+            take(i, &mut chosen, &mut count);
+        }
+    }
+    // 2. Puis au hasard : d'abord des verbes jusqu'au quota, ensuite les autres mots.
+    let order = shuffled_indices(words.len());
+    let mut verbs = 0;
+    for &i in &order {
+        if verbs < PROMPT_VERB_QUOTA && is_verb_type(words[i].word_type.as_deref()) && !chosen[i] {
+            take(i, &mut chosen, &mut count);
+            verbs += 1;
+        }
+    }
+    for &i in &order {
+        take(i, &mut chosen, &mut count);
+    }
+    // Ordre d'origine conservé (celui des leçons) : la liste reste lisible.
+    let mut sample = knowledge.clone();
+    sample.words = words
+        .iter()
+        .zip(&chosen)
+        .filter(|(_, keep)| **keep)
+        .map(|(w, _)| w.clone())
+        .collect();
+    sample
+}
+
+fn is_verb_type(word_type: Option<&str>) -> bool {
+    matches!(word_type, Some("ru_verb" | "u_verb" | "irregular_verb"))
+}
+
+// Indices 0..len mélangés (Fisher-Yates), sans dépendance : générateur xorshift amorcé par
+// l'horloge, comme `pick_index`. Suffisant pour varier les consignes ; pas pour de la sécurité.
+fn shuffled_indices(len: usize) -> Vec<usize> {
+    let mut state = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0)
+        | 1; // xorshift reste bloqué à 0 : on évite cette graine
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    let mut indices: Vec<usize> = (0..len).collect();
+    for i in (1..len).rev() {
+        let j = (next() % (i as u64 + 1)) as usize;
+        indices.swap(i, j);
+    }
+    indices
+}
+
 // Modèle des essais réels (tests ignorés) : variable KOUGAKUSHIN_MODEL, sinon le modèle par défaut.
 #[cfg(test)]
 pub(super) fn test_model() -> String {
@@ -390,6 +473,50 @@ mod tests {
             kanji: kanji.map(String::from),
             meanings: vec!["x".into()],
             word_type: None,
+        }
+    }
+
+    // D74 B : la sélection garde les mots prioritaires, réserve des verbes, respecte la limite
+    // et l'ordre d'origine ; une petite base est envoyée en entier.
+    #[test]
+    fn selection_de_mots_pour_le_prompt() {
+        use super::{MAX_PROMPT_WORDS, prompt_sample};
+
+        let small = Knowledge {
+            words: (0..10).map(|i| word(&format!("w{i}"), None)).collect(),
+            ..Default::default()
+        };
+        assert_eq!(prompt_sample(&small).words, small.words);
+
+        let mut big = Knowledge::default();
+        for i in 0..200 {
+            let mut w = word(&format!("n{i}"), None);
+            if i % 4 == 0 {
+                w.word_type = Some("u_verb".into());
+            }
+            big.words.push(w);
+        }
+        big.words.push(word("です", None));
+        big.focus = vec![word("n199", None), word("n7", None)];
+
+        for _ in 0..20 {
+            let sample = prompt_sample(&big);
+            let kana: Vec<&str> = sample.words.iter().map(|w| w.kana.as_str()).collect();
+            assert_eq!(kana.len(), MAX_PROMPT_WORDS);
+            assert!(kana.contains(&"です") && kana.contains(&"n199") && kana.contains(&"n7"));
+            let verbs = sample
+                .words
+                .iter()
+                .filter(|w| w.word_type.as_deref() == Some("u_verb"))
+                .count();
+            assert!(verbs >= 15, "{verbs} verbes");
+            // Ordre d'origine : les indices relus dans la base sont croissants.
+            let positions: Vec<usize> = sample
+                .words
+                .iter()
+                .map(|s| big.words.iter().position(|w| w == s).unwrap())
+                .collect();
+            assert!(positions.windows(2).all(|p| p[0] < p[1]));
         }
     }
 

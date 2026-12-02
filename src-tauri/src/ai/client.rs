@@ -7,6 +7,10 @@ use serde::de::DeserializeOwned;
 use crate::error::AppError;
 
 const DEFAULT_BASE_URL: &str = "http://localhost:11434";
+// Fenêtre de contexte demandée à Ollama, en jetons (D74 C). Sans elle, Ollama n'en alloue que
+// 4096 et refuse un prompt plus long. Marge au-dessus de la sélection de mots (D74 B) ; plus
+// grand coûte de la mémoire de carte graphique.
+const NUM_CTX: u32 = 8192;
 
 // Partagé par toutes les commandes via `app.manage` (comme le pool SQLite).
 // reqwest::Client garde ses connexions ouvertes : on en crée un seul pour toute l'application.
@@ -181,7 +185,7 @@ impl Ollama {
             "stream": false,
             "think": false,
             "format": request.schema,
-            "options": { "temperature": request.temperature },
+            "options": { "temperature": request.temperature, "num_ctx": NUM_CTX },
             "messages": messages,
         });
         let response = self

@@ -8,7 +8,7 @@ use tauri::State;
 use super::client::{ChatRequest, ChatTurn, Ollama};
 use super::knowledge_prompt::{
     NO_PLURAL_IN_JAPANESE, is_kanji, kanji_reminder, knowledge_rules, normalize_japanese,
-    pick_index, unknown_words, writing_rule,
+    pick_index, prompt_sample, unknown_words, writing_rule,
 };
 use super::to_french::to_french;
 use crate::conjugation::is_copula;
@@ -433,13 +433,21 @@ async fn is_sensible(ollama: &Ollama, model: &str, japanese: &str) -> Result<boo
 
 // Phrase japonaise + ses mots inconnus : la première sensée et sans intrus, sinon la
 // meilleure des essais (sensée d'abord, puis le moins d'intrus).
+// Phrase qui contient autre chose que du japonais : lettres latines (commentaire du modèle,
+// "(Note: ...)") ou "/" entre deux variantes. Rejetée comme une phrase fautive.
+fn has_foreign_text(japanese: &str) -> bool {
+    japanese.contains('/') || japanese.chars().any(|c| c.is_ascii_alphabetic())
+}
+
 async fn generate_japanese(
     ollama: &Ollama,
     model: &str,
     knowledge: &Knowledge,
     previous: &[String],
 ) -> Result<(String, Vec<String>), AppError> {
-    let system = generation_system_prompt(knowledge);
+    // D74 B : l'IA ne reçoit qu'une sélection de mes mots ; le garde-fou garde `knowledge`.
+    let sample = prompt_sample(knowledge);
+    let system = generation_system_prompt(&sample);
     let mut rejected: Vec<String> = Vec::new();
     let mut flaw: Option<(String, Flaw)> = None;
     // (phrase, mots inconnus, défaut)
@@ -447,7 +455,7 @@ async fn generate_japanese(
 
     for _ in 0..MAX_ATTEMPTS {
         let user = generation_user_prompt(
-            knowledge,
+            &sample,
             previous,
             &rejected,
             flaw.as_ref().map(|(s, f)| (s.as_str(), *f)),
@@ -476,7 +484,7 @@ async fn generate_japanese(
             .any(|p| normalize_japanese(p, knowledge) == normalized)
         {
             Some(Flaw::Repeated)
-        } else if !is_sensible(ollama, model, &japanese).await? {
+        } else if has_foreign_text(&japanese) || !is_sensible(ollama, model, &japanese).await? {
             Some(Flaw::Absurd)
         } else {
             None
@@ -998,6 +1006,13 @@ mod tests {
         });
     }
 
+    #[test]
+    fn texte_etranger_rejete() {
+        assert!(!has_foreign_text("ホラー は きらい です。"));
+        assert!(has_foreign_text("デパート に いきます。 (Note: simple)"));
+        assert!(has_foreign_text("うえ です。/ みち です。"));
+    }
+
     // Diagnostic sur une COPIE de la vraie base (ouverte en lecture seule) :
     // KOUGAKUSHIN_DB=chemin/copie.db KOUGAKUSHIN_N=10 cargo test -- --ignored essai_reel_base --nocapture
     #[test]
@@ -1020,8 +1035,16 @@ mod tests {
                 knowledge.words.len(),
                 knowledge.grammar.len()
             );
+            // D74 B : taille des consignes avec toute la base et avec la sélection envoyée.
+            let sample = prompt_sample(&knowledge);
+            println!(
+                "consignes : {} caractères avec toute la base, {} avec la sélection ({} mots)",
+                generation_system_prompt(&knowledge).chars().count(),
+                generation_system_prompt(&sample).chars().count(),
+                sample.words.len()
+            );
             if std::env::var("KOUGAKUSHIN_SHOW").is_ok() {
-                println!("{}", knowledge_rules(&knowledge));
+                println!("{}", knowledge_rules(&sample));
             }
             let ollama = Ollama::new().unwrap();
             let model = &super::super::knowledge_prompt::test_model();

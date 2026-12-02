@@ -250,6 +250,7 @@ export type Settings = {
   ollama_model: string;
   translation_model: string; // traducteur dédié japonais => français
   theme: Theme; // D82
+  translation_series_length: number; // 3 à 20, retenu d'une série à l'autre
 };
 
 // "system" : suit le mode clair ou sombre de Windows.

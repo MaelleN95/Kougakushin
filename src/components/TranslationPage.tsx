@@ -1,9 +1,9 @@
 // Écran de l'exercice de traduction (SPEC.md 3.4) : l'IA propose une phrase, je traduis, l'IA corrige.
-// Les 10 phrases de la série sont préparées dès le lancement, en arrière-plan : la première
+// Les phrases de la série sont préparées dès le lancement, en arrière-plan : la première
 // s'affiche dès qu'elle est prête, les suivantes arrivent pendant que je travaille.
 // Clavier : Entrée valide ma traduction, puis Entrée passe à la phrase suivante (ou au bilan).
 
-import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../api";
 import { useJapaneseDisplay } from "../japaneseDisplay";
 import { groupLessons } from "../lessonGroups";
@@ -12,22 +12,35 @@ import type {
   Book,
   Correction,
   Lesson,
+  Settings,
   Topic,
   TranslationDirection,
   TranslationExercise,
   Verdict,
 } from "../types";
 import PageHeader from "./PageHeader";
+import Seal from "./Seal";
+import Sheet from "./Sheet";
 import { pageKanji } from "../pages";
 
-const VERDICTS: Record<Verdict, { label: string; className: string }> = {
-  correct: { label: "Correct", className: "bg-ok-soft text-ok" },
-  almost: { label: "Presque", className: "bg-warn-soft text-warn" },
-  wrong: { label: "Faux", className: "bg-danger-soft text-danger" },
+// Verdict de l'IA : un tampon à l'encre de sa couleur (correct, presque, faux).
+const VERDICTS: Record<Verdict, { label: string; kanji: string; color: string }> = {
+  correct: { label: "Correct", kanji: "正", color: "border-ok text-ok" },
+  almost: { label: "Presque", kanji: "惜", color: "border-warn text-warn" },
+  wrong: { label: "Faux", kanji: "誤", color: "border-danger text-danger" },
+};
+const VERDICT_ORDER: Verdict[] = ["correct", "almost", "wrong"];
+// "2 correctes, 1 presque" : formes du sous-titre et du bilan.
+const VERDICT_COUNTS: Record<Verdict, [string, string]> = {
+  correct: ["correcte", "correctes"],
+  almost: ["presque", "presque"],
+  wrong: ["fausse", "fausses"],
 };
 
-// Une série compte ce nombre de phrases, puis affiche un bilan.
-const SERIES_LENGTH = 10;
+// Bornes du nombre de phrases (vérifiées aussi par Rust) et valeur avant lecture des réglages.
+const MIN_LENGTH = 3;
+const MAX_LENGTH = 20;
+const DEFAULT_LENGTH = 10;
 // Phrases récentes transmises à l'IA pour éviter les répétitions (Rust en garde 5 aussi).
 const PREVIOUS_SENT = 5;
 
@@ -37,16 +50,33 @@ type Done = { exercise: TranslationExercise; answer: string; correction: Correct
 type Phase = "setup" | "running" | "summary";
 
 const DIRECTIONS: { id: TranslationDirection; label: string }[] = [
-  { id: "fr_jp", label: "Français vers japonais" },
-  { id: "jp_fr", label: "Japonais vers français" },
+  { id: "fr_jp", label: "Français → japonais" },
+  { id: "jp_fr", label: "Japonais → français" },
 ];
 
-// Indication de touche, affichée à côté des boutons.
-function Key({ children }: { children: string }) {
+const KBD = "text-[11px] font-medium opacity-75";
+
+function countLabel(done: Done[]): string {
+  return VERDICT_ORDER.map((v) => {
+    const n = done.filter((d) => d.correction.verdict === v).length;
+    return n === 0 ? "" : `${n} ${VERDICT_COUNTS[v][n > 1 ? 1 : 0]}`;
+  })
+    .filter((part) => part)
+    .join(", ");
+}
+
+// Tampon du verdict, penché comme un coup de tampon.
+function VerdictStamp({ verdict, size }: { verdict: Verdict; size: "large" | "small" }) {
+  const v = VERDICTS[verdict];
   return (
-    <kbd className="ml-2 rounded border border-current/30 px-1.5 py-0.5 text-xs opacity-70">
-      {children}
-    </kbd>
+    <span
+      aria-hidden="true"
+      className={`inline-flex shrink-0 -rotate-6 items-center justify-center rounded-xs border-2 font-mincho font-bold ${v.color} ${
+        size === "large" ? "h-[52px] w-[52px] text-[30px]" : "h-7 w-7 text-base"
+      }`}
+    >
+      {v.kanji}
+    </span>
   );
 }
 
@@ -62,13 +92,17 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [books, setBooks] = useState<Book[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]); // D62
+  const [settings, setSettings] = useState<Settings | null>(null);
   const [selectedLessons, setSelectedLessons] = useState<number[]>([]); // vide = toutes
   const [direction, setDirection] = useState<TranslationDirection>("fr_jp");
+  const [lengthOpen, setLengthOpen] = useState(false); // réglage du nombre de phrases déplié
 
   const [phase, setPhase] = useState<Phase>("setup");
+  // Longueur de la série en cours, figée au lancement : changer le réglage n'y touche pas.
+  const [seriesLength, setSeriesLength] = useState(DEFAULT_LENGTH);
   const [queue, setQueue] = useState<TranslationExercise[]>([]); // phrases déjà préparées
   const [preparing, setPreparing] = useState(false); // préparation en arrière-plan en cours
-  const [index, setIndex] = useState(0); // phrase affichée (0 à 9)
+  const [index, setIndex] = useState(0); // phrase affichée
   const [answer, setAnswer] = useState("");
   const [correction, setCorrection] = useState<Correction | null>(null);
   const [correcting, setCorrecting] = useState(false);
@@ -77,18 +111,23 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
 
   // Numéro de la série en cours : une préparation lancée pour une ancienne série s'arrête d'elle-même.
   const seriesId = useRef(0);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     api.listLessons().then(setLessons).catch((e) => setError(errorMessage(e)));
     api.listBooks().then(setBooks).catch((e) => setError(errorMessage(e)));
     api.listTopics().then(setTopics).catch((e) => setError(errorMessage(e)));
+    api
+      .getSettings()
+      .then(setSettings)
+      .catch((e) => setError(errorMessage(e)));
     // En quittant l'écran, toute préparation en cours est abandonnée.
     return () => {
       seriesId.current += 1;
     };
   }, []);
 
+  const length = settings?.translation_series_length ?? DEFAULT_LENGTH;
   const current: TranslationExercise | undefined = queue[index];
 
   // Série en cours (D95) : la coque garde l'écran monté et l'affiche "en pause".
@@ -102,13 +141,24 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
     if (active && phase === "running" && current && correction === null) input.current?.focus();
   }, [active, phase, current, correction]);
 
+  // Nombre de phrases : enregistré tout de suite, retrouvé aux prochaines séries.
+  function changeLength(delta: number) {
+    if (settings === null) return;
+    const next = {
+      ...settings,
+      translation_series_length: Math.min(MAX_LENGTH, Math.max(MIN_LENGTH, length + delta)),
+    };
+    setSettings(next);
+    api.updateSettings(next).catch((e) => setError(errorMessage(e)));
+  }
+
   // Prépare les phrases une par une ; chacune s'ajoute à la file dès qu'elle est prête.
   // `already` : phrases déjà prêtes (bouton Réessayer après une erreur), conservées.
-  async function prepareSeries(id: number, already: TranslationExercise[] = []) {
+  async function prepareSeries(id: number, total: number, already: TranslationExercise[] = []) {
     const prepared = [...already];
     setPreparing(true);
     try {
-      while (prepared.length < SERIES_LENGTH) {
+      while (prepared.length < total) {
         const previous = prepared.map((e) => e.japanese).slice(-PREVIOUS_SENT);
         const next = await api.generateTranslation(selectedLessons, direction, previous);
         if (seriesId.current !== id) return; // série abandonnée entre-temps
@@ -124,20 +174,34 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
 
   function startSeries() {
     seriesId.current += 1;
+    setSeriesLength(length);
     setQueue([]);
     setIndex(0);
     setAnswer("");
     setCorrection(null);
     setDone([]);
     setError(null);
+    setLengthOpen(false);
     setPhase("running");
-    prepareSeries(seriesId.current);
+    prepareSeries(seriesId.current, length);
   }
 
   function backToSetup() {
     seriesId.current += 1; // arrête la préparation
     setPreparing(false);
     setPhase("setup");
+  }
+
+  // "Terminer la session" : bilan des phrases déjà corrigées, ou retour au lancement s'il n'y
+  // en a aucune. La préparation en cours est arrêtée dans les deux cas.
+  function endSeries() {
+    if (done.length === 0) {
+      backToSetup();
+      return;
+    }
+    seriesId.current += 1;
+    setPreparing(false);
+    setPhase("summary");
   }
 
   async function submitAnswer(event?: FormEvent) {
@@ -157,7 +221,7 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
   }
 
   function goNext() {
-    if (index + 1 >= SERIES_LENGTH) {
+    if (index + 1 >= seriesLength) {
       setPhase("summary");
       return;
     }
@@ -185,204 +249,326 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  // Entrée dans le champ : valide, sauf pendant la conversion des kana (clavier japonais).
-  function onAnswerKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault();
+  // Champ de réponse sur plusieurs lignes (les longues phrases passent à la ligne) :
+  // Entrée valide, Maj Entrée va à la ligne. Pendant la conversion des kana (clavier
+  // japonais), Entrée choisit les kanji et ne valide pas.
+  function onAnswerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || event.shiftKey) return;
+    event.preventDefault();
+    if (!event.nativeEvent.isComposing) submitAnswer();
   }
+
+  const header = (subtitle?: string, actions?: ReactNode) => (
+    <PageHeader
+      kanji={pageKanji("translation")}
+      title="Traduction"
+      subtitle={subtitle}
+      actions={actions}
+    />
+  );
 
   // --- Choix de l'exercice ---
   if (phase === "setup") {
     return (
-      <section className="space-y-6">
-        <PageHeader kanji={pageKanji("translation")} title="Traduction" />
-        <div className="card space-y-4">
-          <div className="flex gap-1">
-            {DIRECTIONS.map((d) => (
-              <button
-                key={d.id}
-                className={direction === d.id ? "btn-primary" : "btn"}
-                onClick={() => setDirection(d.id)}
-              >
-                {d.label}
-              </button>
-            ))}
+      <section className="space-y-7">
+        {header("Des phrases faites uniquement avec ce que tu as appris")}
+        <div className="card mx-auto flex w-full max-w-2xl flex-col gap-6 p-6">
+          <div className="flex flex-col gap-2">
+            <h3 className="text-sm font-semibold">Sens</h3>
+            <div
+              role="group"
+              aria-label="Sens de traduction"
+              className="grid grid-cols-2 rounded-xs border border-line"
+            >
+              {DIRECTIONS.map((d) => (
+                <button
+                  key={d.id}
+                  type="button"
+                  aria-pressed={direction === d.id}
+                  onClick={() => setDirection(d.id)}
+                  className={`min-h-[46px] text-sm font-medium ${
+                    direction === d.id ? "bg-ink text-night" : "text-muted hover:bg-raised hover:text-ink"
+                  }`}
+                >
+                  {d.label}
+                </button>
+              ))}
+            </div>
           </div>
+
           <LessonPicker
             groups={groupLessons(lessons, books, topics)}
             selected={selectedLessons}
             onChange={setSelectedLessons}
           />
-          <button className="btn-primary" onClick={startSeries}>
-            Commencer une série de {SERIES_LENGTH} phrases
-          </button>
+
+          <div className="flex flex-col gap-2 border-t border-line-soft pt-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="btn-primary min-h-11 px-5 text-[15px]"
+                onClick={startSeries}
+              >
+                Lancer la série
+              </button>
+              {lengthOpen ? (
+                <div className="inline-flex min-h-11 items-center gap-2 rounded-xs border border-line px-2 text-sm">
+                  <span id="length-label" className="px-1 text-muted">
+                    Phrases par série
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Une phrase de moins"
+                    disabled={length <= MIN_LENGTH}
+                    onClick={() => changeLength(-1)}
+                    className="h-8 w-8 rounded-xs border border-line hover:bg-raised disabled:opacity-40"
+                  >
+                    -
+                  </button>
+                  <output aria-labelledby="length-label" className="w-6 text-center font-semibold">
+                    {length}
+                  </output>
+                  <button
+                    type="button"
+                    aria-label="Une phrase de plus"
+                    disabled={length >= MAX_LENGTH}
+                    onClick={() => changeLength(1)}
+                    className="h-8 w-8 rounded-xs border border-line hover:bg-raised disabled:opacity-40"
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLengthOpen(false)}
+                    className="px-2 font-medium text-copper hover:underline"
+                  >
+                    OK
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  aria-expanded={false}
+                  disabled={settings === null}
+                  onClick={() => setLengthOpen(true)}
+                  className="btn inline-flex min-h-11 items-center gap-2"
+                >
+                  {length} phrases
+                  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6">
+                    <polyline points="1,3 5,7 9,3" />
+                  </svg>
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-muted">
+              Le nombre de phrases est retenu pour les prochaines séries. Entre {MIN_LENGTH} et{" "}
+              {MAX_LENGTH}.
+            </p>
+          </div>
         </div>
         {error && <p className="error">{error}</p>}
       </section>
     );
   }
 
+  const directionLabel = DIRECTIONS.find((d) => d.id === direction)?.label ?? "";
+  const lessonsLabel =
+    selectedLessons.length === 0
+      ? "toutes les leçons"
+      : selectedLessons.length === 1
+        ? (lessons.find((l) => l.id === selectedLessons[0])?.title ?? "1 leçon")
+        : `${selectedLessons.length} leçons`;
+  const subtitle = [directionLabel, lessonsLabel, countLabel(done)].filter((p) => p).join(" · ");
+
   // --- Bilan de fin de série ---
   if (phase === "summary") {
-    const count = (verdict: Verdict) => done.filter((d) => d.correction.verdict === verdict).length;
     return (
-      <section className="space-y-6">
-        <PageHeader kanji={pageKanji("translation")} title="Bilan de la série" />
-        <div className="card flex gap-6 text-sm">
-          {(Object.keys(VERDICTS) as Verdict[]).map((v) => (
-            <p key={v}>
-              {VERDICTS[v].label} : <span className="font-semibold">{count(v)}</span>
-            </p>
-          ))}
-        </div>
-        <ul className="space-y-2">
-          {done.map((d, i) => (
-            <li key={i} className="card space-y-1 text-sm">
-              <p className="text-muted">
-                {d.exercise.direction === "fr_jp" ? d.exercise.french : jp(d.exercise.japanese)}
+      <section className="space-y-7">
+        {header(subtitle)}
+        <Sheet className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-12 py-12 max-[900px]:px-6">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex flex-col gap-1">
+              <h3 className="text-2xl font-semibold">Série terminée</h3>
+              <p className="text-sm text-muted">
+                {done.length} {done.length > 1 ? "phrases" : "phrase"} · {countLabel(done)}
               </p>
-              <p>
-                <span
-                  className={`mr-2 rounded px-1.5 py-0.5 text-xs ${VERDICTS[d.correction.verdict].className}`}
-                >
-                  {VERDICTS[d.correction.verdict].label}
-                </span>
-                {d.answer}
-              </p>
-              {d.correction.verdict !== "correct" && (
-                <p className="text-muted">Correction : {jp(d.correction.correction)}</p>
-              )}
-            </li>
-          ))}
-        </ul>
-        <div className="flex gap-2">
-          <button className="btn-primary" onClick={startSeries}>
-            Nouvelle série
-            <Key>Entrée</Key>
-          </button>
-          <button className="btn" onClick={backToSetup}>
-            Changer de réglages
-          </button>
-        </div>
+            </div>
+            <Seal kanji="済" size={56} label="Série terminée" />
+          </div>
+
+          <ul className="flex flex-col border-t border-dashed border-line">
+            {done.map((d, i) => (
+              <li key={i} className="flex gap-3 border-b border-line-soft py-3">
+                <VerdictStamp verdict={d.correction.verdict} size="small" />
+                <div className="flex min-w-0 flex-col gap-0.5 text-sm">
+                  <span className="sr-only">{VERDICTS[d.correction.verdict].label} : </span>
+                  <span className="text-muted">
+                    {d.exercise.direction === "fr_jp" ? d.exercise.french : jp(d.exercise.japanese)}
+                  </span>
+                  <span className="font-jp">{d.answer}</span>
+                  {d.correction.verdict !== "correct" && (
+                    <span className="font-jp text-copper">{jp(d.correction.correction)}</span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          <div className="flex flex-wrap gap-2">
+            <button className="btn-primary inline-flex min-h-10 items-center gap-2.5" onClick={startSeries}>
+              Nouvelle série <kbd className={KBD}>Entrée</kbd>
+            </button>
+            <button className="btn min-h-10" onClick={backToSetup}>
+              Changer de réglages
+            </button>
+          </div>
+        </Sheet>
       </section>
     );
   }
 
   // --- Exercice en cours ---
-  const isLast = index + 1 >= SERIES_LENGTH;
+  const isLast = index + 1 >= seriesLength;
+  const answered = done.length;
+  const toJapanese = current?.direction === "fr_jp";
 
   return (
-    <section className="space-y-6">
-      <PageHeader
-        kanji={pageKanji("translation")}
-        title="Traduction"
-        actions={
-          <button className="btn" onClick={backToSetup}>
-            Changer de réglages
+    <section className="space-y-7">
+      {header(
+        subtitle,
+        <>
+          <span className="px-2 text-sm text-muted">
+            Phrase {index + 1} / {seriesLength}
+          </span>
+          <button className="btn min-h-10" onClick={endSeries}>
+            Terminer la session
           </button>
-        }
-      />
+        </>,
+      )}
 
-      {/* Progression : phrase en cours, et phrases déjà préparées (plus clair). */}
-      <div className="space-y-1">
-        <div className="flex h-2 gap-1">
-          {Array.from({ length: SERIES_LENGTH }, (_, i) => (
-            <div
-              key={i}
-              className={`flex-1 rounded-full ${
-                i < index || (i === index && correction !== null)
-                  ? "bg-primary"
-                  : i < queue.length
-                    ? "bg-line"
-                    : "bg-raised"
-              }`}
-            />
-          ))}
+      <div className="space-y-1.5">
+        <div
+          role="progressbar"
+          aria-label="Avancement de la série"
+          aria-valuemin={0}
+          aria-valuemax={seriesLength}
+          aria-valuenow={answered}
+          className="h-1 bg-line-soft"
+        >
+          <div
+            className="h-full bg-copper transition-all"
+            style={{ width: `${(answered / seriesLength) * 100}%` }}
+          />
         </div>
-        <p className="text-xs text-muted">
-          Phrase {index + 1} / {SERIES_LENGTH}
-          {preparing && ` - préparation des suivantes (${queue.length} / ${SERIES_LENGTH} prêtes)`}
-        </p>
+        {preparing && (
+          <p className="text-xs text-muted">
+            Préparation des phrases suivantes : {queue.length} / {seriesLength} prêtes
+          </p>
+        )}
       </div>
 
-      {current === undefined ? (
-        <div className="card py-10 text-center text-muted">
-          {preparing ? "L'IA prépare la phrase..." : "Aucune phrase disponible."}
-        </div>
-      ) : (
-        <>
-          <div className="card space-y-2 py-8 text-center">
-            <p className="text-xs uppercase tracking-wide text-muted">
-              {current.direction === "fr_jp" ? "Traduis en japonais" : "Traduis en français"}
-            </p>
-            <p className="text-3xl">
-              {current.direction === "fr_jp" ? current.french : jp(current.japanese)}
-            </p>
-            {current.unknown_words.length > 0 && (
-              <p className="text-sm text-warn">
-                Hors de ta base : {current.unknown_words.join(", ")}
-              </p>
-            )}
-          </div>
+      <div className="mx-auto flex w-full max-w-[680px] flex-col gap-[18px]">
+        {current === undefined ? (
+          <Sheet className="px-9 py-12 text-center text-muted">
+            {preparing ? "L'IA prépare la phrase..." : "Aucune phrase disponible."}
+          </Sheet>
+        ) : (
+          <>
+            <Sheet className="px-9 py-8 max-[900px]:px-6">
+              <form onSubmit={submitAnswer} className="flex flex-col gap-2">
+                <span className="text-xs uppercase tracking-[0.08em] text-muted">
+                  {toJapanese ? "À traduire en japonais" : "À traduire en français"}
+                </span>
+                <p className={`text-[26px] font-semibold leading-snug ${toJapanese ? "" : "font-jp"}`}>
+                  {toJapanese ? current.french : jp(current.japanese)}
+                </p>
+                {current.unknown_words.length > 0 && (
+                  <p className="text-sm text-warn">
+                    Hors de ta base : {current.unknown_words.join(", ")}
+                  </p>
+                )}
+                <label htmlFor="translation-answer" className="mt-3.5 text-[13px] text-muted">
+                  Ta traduction
+                </label>
+                <textarea
+                  id="translation-answer"
+                  ref={input}
+                  rows={1}
+                  className={`w-full resize-none border-0 border-b-2 border-copper bg-transparent px-0.5 pb-2.5 pt-1.5 text-ink outline-none disabled:opacity-80 ${
+                    toJapanese ? "font-jp text-[26px]" : "text-xl"
+                  }`}
+                  value={answer}
+                  disabled={correction !== null || correcting}
+                  onChange={(e) => setAnswer(e.target.value)}
+                  onKeyDown={onAnswerKeyDown}
+                />
+              </form>
+            </Sheet>
 
-          <form onSubmit={submitAnswer} className="flex gap-2">
-            <input
-              ref={input}
-              className="field flex-1 text-lg"
-              placeholder={
-                current.direction === "fr_jp" ? "Ta traduction en japonais" : "Ta traduction"
-              }
-              value={answer}
-              disabled={correction !== null || correcting}
-              onChange={(e) => setAnswer(e.target.value)}
-              onKeyDown={onAnswerKeyDown}
-            />
-            {correction === null && (
+            {correction === null ? (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  className="btn-primary inline-flex min-h-12 items-center gap-2.5 px-6 text-[15px]"
+                  disabled={correcting || answer.trim() === ""}
+                  onClick={() => submitAnswer()}
+                >
+                  {correcting ? "Correction..." : "Corriger"}
+                  {!correcting && <kbd className={KBD}>Entrée</kbd>}
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-start gap-5 rounded-[3px] border border-line bg-raised px-6 py-5.5 max-[560px]:flex-col">
+                  <div className="flex flex-none flex-col items-center gap-1.5">
+                    <VerdictStamp verdict={correction.verdict} size="large" />
+                    <span className={`text-[13px] font-bold ${VERDICTS[correction.verdict].color}`}>
+                      {VERDICTS[correction.verdict].label}
+                    </span>
+                  </div>
+                  <div className="flex min-w-0 flex-col gap-2.5">
+                    <p className="rounded-xs bg-sheet px-3.5 py-1 font-jp text-2xl leading-relaxed">
+                      {jp(correction.correction)}
+                    </p>
+                    <p className="text-[15px] leading-relaxed">{correction.explanation}</p>
+                    <p className="text-xs text-muted">
+                      Phrase de référence :{" "}
+                      {toJapanese ? (
+                        <span className="font-jp">{jp(current.japanese)}</span>
+                      ) : (
+                        current.french
+                      )}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    className="btn-primary inline-flex min-h-12 items-center gap-2.5 px-6 text-[15px]"
+                    onClick={goNext}
+                  >
+                    {isLast ? "Voir le bilan" : "Phrase suivante"} <kbd className={KBD}>Entrée</kbd>
+                  </button>
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+        {error && (
+          <div className="error flex items-center justify-between gap-4">
+            <span>{error}</span>
+            {!preparing && queue.length < seriesLength && (
               <button
-                type="submit"
-                className="btn-primary"
-                disabled={correcting || answer.trim() === ""}
+                className="btn"
+                onClick={() => prepareSeries(seriesId.current, seriesLength, queue)}
               >
-                {correcting ? "Correction..." : "Corriger"}
-                {!correcting && <Key>Entrée</Key>}
+                Réessayer
               </button>
             )}
-          </form>
-
-          {correction && (
-            <div className="card space-y-2">
-              <p
-                className={`inline-block rounded-xs px-2 py-0.5 text-sm font-medium ${VERDICTS[correction.verdict].className}`}
-              >
-                {VERDICTS[correction.verdict].label}
-              </p>
-              <p className="text-lg">{jp(correction.correction)}</p>
-              <p className="text-sm">{correction.explanation}</p>
-              <p className="text-xs text-muted">
-                Phrase de référence :{" "}
-                {current.direction === "fr_jp" ? jp(current.japanese) : current.french}
-              </p>
-            </div>
-          )}
-
-          {correction && (
-            <button className="btn-primary w-full" onClick={goNext}>
-              {isLast ? "Voir le bilan" : "Phrase suivante"}
-              <Key>Entrée</Key>
-            </button>
-          )}
-        </>
-      )}
-
-      {error && (
-        <div className="error flex items-center justify-between gap-4">
-          <span>{error}</span>
-          {!preparing && queue.length < SERIES_LENGTH && (
-            <button className="btn" onClick={() => prepareSeries(seriesId.current, queue)}>
-              Réessayer
-            </button>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </section>
   );
 }

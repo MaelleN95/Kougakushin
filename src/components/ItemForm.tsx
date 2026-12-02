@@ -1,7 +1,8 @@
 // Formulaire d'ajout rapide (Entrée = ajouter et rester) et de modification d'un élément.
 
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { toKana, toRomaji } from "wanakana";
+import { toKana } from "wanakana";
+import { toRomaji } from "../romaji";
 import { api, errorMessage } from "../api";
 import type { LessonGroup } from "../lessonGroups";
 import type { Item, ItemContent, ItemInput, ItemKind, WordType } from "../types";

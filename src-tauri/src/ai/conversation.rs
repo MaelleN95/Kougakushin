@@ -691,6 +691,7 @@ mod tests {
             kana: kana.into(),
             kanji: kanji.map(String::from),
             meanings: vec![meaning.into()],
+            word_type: None,
         };
         Knowledge {
             words: vec![
@@ -792,6 +793,7 @@ mod tests {
                     kana: kana.into(),
                     kanji: None,
                     meanings: vec![meaning.into()],
+                    word_type: None,
                 });
             }
             let theme = find_theme(Some("introduction")).unwrap();
@@ -824,6 +826,7 @@ mod tests {
                 kana: kana.into(),
                 kanji: kanji.map(String::from),
                 meanings: vec![meaning.into()],
+                word_type: None,
             };
             let k = Knowledge {
                 words: vec![
@@ -887,6 +890,7 @@ mod tests {
                     kana: kana.into(),
                     kanji: kanji.map(String::from),
                     meanings: vec![meaning.into()],
+                    word_type: None,
                 });
             }
             let theme = find_theme(Some("weekend")).unwrap();

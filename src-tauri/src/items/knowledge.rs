@@ -15,6 +15,8 @@ pub(crate) struct KnownWord {
     // Sens dans l'ordre (table item_meaning), lus en tableau JSON.
     #[sqlx(json)]
     pub(crate) meanings: Vec<String>,
+    // Type du mot en base ("expression"...) : une expression est signalée à l'IA (D66).
+    pub(crate) word_type: Option<String>,
 }
 
 // Sens d'un mot en tableau JSON, dans l'ordre ; `i` = alias de la table item.
@@ -67,7 +69,7 @@ pub(crate) async fn find_knowledge(
     let lessons = lessons_json(lesson_ids);
 
     let words = sqlx::query_as::<_, KnownWord>(concat!(
-        "SELECT i.kana, i.kanji, ",
+        "SELECT i.kana, i.kanji, i.word_type, ",
         meanings_json!(),
         r#"
         FROM item i
@@ -96,8 +98,8 @@ pub(crate) async fn find_knowledge(
     // 3 au hasard ; le hasard varie aussi les phrases d'un exercice à l'autre.
     let focus = sqlx::query_as::<_, KnownWord>(concat!(
         r#"
-        SELECT kana, kanji, meanings FROM (
-            SELECT i.kana, i.kanji, i.id, "#,
+        SELECT kana, kanji, meanings, word_type FROM (
+            SELECT i.kana, i.kanji, i.id, i.word_type, "#,
         meanings_json!(),
         r#",
                    COALESCE((SELECT MAX(c.lapses) FROM card c WHERE c.item_id = i.id), 0) AS lapses

@@ -161,6 +161,7 @@ mod tests {
             kana: kana.into(),
             kanji: kanji.map(String::from),
             meanings: meaning.split(';').map(String::from).collect(),
+            word_type: None,
         };
         let knowledge = Knowledge {
             words: vec![

@@ -55,6 +55,11 @@ export type WordType =
   | "irregular_verb"
   | "i_adjective"
   | "na_adjective"
+  // Séparés de "Autre" (D66).
+  | "expression"
+  | "adverb"
+  | "conjunction"
+  | "demonstrative"
   | "other";
 
 export type ItemKind = "vocab" | "grammar";

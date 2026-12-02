@@ -8,6 +8,8 @@ use crate::items::Knowledge;
 
 // Longueur maximale d'une explication de grammaire dans les consignes (prompt plus court).
 const MAX_EXPLANATION_CHARS: usize = 200;
+// Marque d'une expression toute faite dans la liste de vocabulaire de l'IA (D66).
+const EXPRESSION_NOTE: &str = "expression : à employer telle quelle, dans sa situation";
 
 // Mots grammaticaux connus d'office (particules, copule, terminaisons polies).
 // Exception : une particule dont aucun emploi n'est coché (`Knowledge::unknown_particles`) est
@@ -264,10 +266,18 @@ pub(super) fn knowledge_rules(knowledge: &Knowledge) -> String {
     let vocabulary: Vec<String> = knowledge
         .words
         .iter()
-        // Plusieurs sens séparés par "; " : "- わたし : je; moi".
-        .map(|w| match &w.kanji {
-            Some(kanji) => format!("- {} ({kanji}) : {}", w.kana, w.meanings.join("; ")),
-            None => format!("- {} : {}", w.kana, w.meanings.join("; ")),
+        // Plusieurs sens séparés par "; " : "- わたし : je; moi". Une expression toute faite
+        // (D66) est signalée : elle s'emploie en entier, dans sa situation.
+        .map(|w| {
+            let line = match &w.kanji {
+                Some(kanji) => format!("- {} ({kanji}) : {}", w.kana, w.meanings.join("; ")),
+                None => format!("- {} : {}", w.kana, w.meanings.join("; ")),
+            };
+            if w.word_type.as_deref() == Some("expression") {
+                format!("{line} [{EXPRESSION_NOTE}]")
+            } else {
+                line
+            }
         })
         .collect();
     let grammar: Vec<String> = knowledge
@@ -379,6 +389,7 @@ mod tests {
             kana: kana.into(),
             kanji: kanji.map(String::from),
             meanings: vec!["x".into()],
+            word_type: None,
         }
     }
 
@@ -545,6 +556,22 @@ mod tests {
         assert_eq!(n("あした 来ます"), "あしたきます");
         assert_eq!(n("来ない"), "こない");
         assert_eq!(n("食べました"), "たべました");
+    }
+
+    #[test]
+    fn expression_signalee_dans_le_vocabulaire() {
+        let mut greeting = word("はじめまして", None);
+        greeting.word_type = Some("expression".into());
+        let knowledge = Knowledge {
+            words: vec![greeting, word("ねこ", None)],
+            ..Knowledge::default()
+        };
+        let rules = knowledge_rules(&knowledge);
+        assert!(rules.contains(&format!("- はじめまして : x [{}]", super::EXPRESSION_NOTE)));
+        assert!(rules.contains(
+            "- ねこ : x
+"
+        ));
     }
 
     #[test]

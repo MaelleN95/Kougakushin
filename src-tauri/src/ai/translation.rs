@@ -726,6 +726,7 @@ mod tests {
             kana: kana.into(),
             kanji: kanji.map(String::from),
             meanings: vec![meaning.into()],
+            word_type: None,
         }
     }
 

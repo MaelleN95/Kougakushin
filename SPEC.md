@@ -46,7 +46,7 @@ Deux types seulement en V1 :
 | Romaji | non | généré automatiquement depuis les kana, modifiable |
 | Kanji | non | ajoutable plus tard sur la même fiche (`食べる`) |
 | Traduction française | oui | un ou plusieurs sens, un champ par sens (liste en base, D43) |
-| Type | non | nom / verbe-ru / verbe-u / verbe irrégulier / adj-i / adj-na / autre |
+| Type | non | nom / verbe-ru / verbe-u / verbe irrégulier / adj-i / adj-na / expression / adverbe / conjonction-interjection / démonstratif / autre (D66) |
 | Forme négative | non | adjectifs seulement : calculée (たかい => たかくない, しずか => しずかじゃない), modifiable (D56 à D58) |
 | Exemple + traduction | non | |
 

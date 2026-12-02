@@ -14,6 +14,11 @@ pub(crate) enum WordType {
     IrregularVerb,
     IAdjective,
     NaAdjective,
+    // Séparés de "Autre" (D66).
+    Expression,    // formule apprise en bloc (はじめまして)
+    Adverb,        // すこし, いつも
+    Conjunction,   // conjonction ou interjection (でも, はい, あのう)
+    Demonstrative, // devant un nom (この, どんな)
     Other,
 }
 
@@ -27,6 +32,10 @@ impl WordType {
             WordType::IrregularVerb => "irregular_verb",
             WordType::IAdjective => "i_adjective",
             WordType::NaAdjective => "na_adjective",
+            WordType::Expression => "expression",
+            WordType::Adverb => "adverb",
+            WordType::Conjunction => "conjunction",
+            WordType::Demonstrative => "demonstrative",
             WordType::Other => "other",
         }
     }
@@ -40,6 +49,10 @@ impl WordType {
             "irregular_verb" => Some(WordType::IrregularVerb),
             "i_adjective" => Some(WordType::IAdjective),
             "na_adjective" => Some(WordType::NaAdjective),
+            "expression" => Some(WordType::Expression),
+            "adverb" => Some(WordType::Adverb),
+            "conjunction" => Some(WordType::Conjunction),
+            "demonstrative" => Some(WordType::Demonstrative),
             "other" => Some(WordType::Other),
             _ => None,
         }

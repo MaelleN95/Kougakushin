@@ -20,6 +20,10 @@ export const WORD_TYPE_LABELS: Record<WordType, string> = {
   irregular_verb: "Verbe irrégulier",
   i_adjective: "Adjectif en -i",
   na_adjective: "Adjectif en -na",
+  expression: "Expression",
+  adverb: "Adverbe",
+  conjunction: "Conjonction / interjection",
+  demonstrative: "Démonstratif",
   other: "Autre",
 };
 

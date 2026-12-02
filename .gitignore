@@ -28,3 +28,6 @@ dist-ssr
 
 # Scans de manuels : protégés par le droit d'auteur, jamais dans le dépôt
 *.pdf
+
+# Extractions de manuels à relire (contenu tiré des scans)
+/import/

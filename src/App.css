@@ -105,6 +105,12 @@ body {
   @apply bg-night font-sans text-ink;
 }
 
+/* Furigana (D84) : lecture plus discrète que le mot. */
+rt {
+  color: var(--k-muted);
+  font-weight: 400;
+}
+
 /* Focus clavier visible partout, en cuivre. */
 :focus-visible {
   outline: 2px solid var(--k-copper);

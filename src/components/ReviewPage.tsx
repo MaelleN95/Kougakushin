@@ -1,34 +1,61 @@
 // Écran de révision : session de flashcards, révélation de la réponse, note FSRS.
-// Clavier : Espace ou Entrée = révéler ; 1 à 4 = noter.
+// Clavier : Espace ou Entrée = révéler ; 1 à 4 = noter ; F = furigana ; R = romaji.
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, errorMessage } from "../api";
 import { groupLessons } from "../lessonGroups";
-import { gradeText } from "../grades";
+import { GRADES, gradeText } from "../grades";
 import type {
   Book,
+  Grade,
   GradeUp,
   ItemGrade,
   Lesson,
   ReviewCard,
   ReviewRating,
   ReviewScope,
+  ReviewState,
+  Settings,
   Topic,
 } from "../types";
 import { VERB_FORM_LABELS } from "./ConjugationTable";
+import Furigana from "./Furigana";
 import KanjiGrid from "./KanjiGrid";
 import KanjiWords from "./KanjiWords";
 import LessonOptions from "./LessonOptions";
 import MeaningTags from "./MeaningTags";
 import { shuffled } from "../utils";
 import PageHeader from "./PageHeader";
+import Seal from "./Seal";
+import Sheet from "./Sheet";
 import { pageKanji } from "../pages";
 
-const RATINGS: { rating: ReviewRating; label: string; key: string; className: string }[] = [
-  { rating: "again", label: "À revoir", key: "1", className: "btn-danger" },
-  { rating: "hard", label: "Difficile", key: "2", className: "btn" },
-  { rating: "good", label: "Bien", key: "3", className: "btn" },
-  { rating: "easy", label: "Facile", key: "4", className: "btn" },
+// Boutons de notation : sans durée (la date suivante dépend de FSRS), avec ce que la note veut dire.
+// tone : "Bien" est la note la plus courante, mise en avant ; "À revoir" en rouge.
+const RATINGS: {
+  rating: ReviewRating;
+  label: string;
+  hint: string;
+  key: string;
+  tone: "again" | "plain" | "main";
+}[] = [
+  { rating: "again", label: "À revoir", hint: "pas retrouvé", key: "1", tone: "again" },
+  { rating: "hard", label: "Difficile", hint: "avec effort", key: "2", tone: "plain" },
+  { rating: "good", label: "Bien", hint: "retrouvé", key: "3", tone: "main" },
+  { rating: "easy", label: "Facile", hint: "sans hésiter", key: "4", tone: "plain" },
+];
+
+const RATING_TONES = {
+  again: "border border-danger text-danger hover:bg-danger-soft",
+  plain: "border border-line text-ink hover:bg-raised",
+  main: "bg-primary text-on-primary hover:brightness-110",
+} as const;
+
+// Compteurs sous la carte : cartes restantes selon leur état (D100 A).
+const STATE_COUNTERS: { state: ReviewState; label: string; mark: string }[] = [
+  { state: "new", label: "Nouvelles", mark: "bg-ink" },
+  { state: "learning", label: "En apprentissage", mark: "bg-copper" },
+  { state: "review", label: "À réviser", mark: "bg-muted" },
 ];
 
 // Nombre de notes par type, pour le bilan de fin de session.
@@ -40,55 +67,97 @@ const DEFAULT_EXTRA_STEP = 10;
 // D73 A : au-delà, une carte "À revoir" ne revient plus dans la session en cours.
 const MAX_AGAIN_PER_SESSION = 3;
 
-// Question selon le sens de la carte (SPEC.md 3.3).
-function Question({ card }: { card: ReviewCard }) {
+// "1 carte", "3 cartes".
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n > 1 ? many : one}`;
+}
+
+// Question selon le sens de la carte (SPEC.md 3.3). compact : carte retournée, la question
+// rapetisse pour laisser la place à la réponse.
+function Question({
+  card,
+  compact,
+  showFurigana,
+}: {
+  card: ReviewCard;
+  compact: boolean;
+  showFurigana: boolean;
+}) {
+  const big = compact ? "text-3xl" : "text-5xl";
   switch (card.direction) {
     case "fr_jp":
-      return <MeaningTags meanings={card.meanings} size="lg" centered />;
+      return <MeaningTags meanings={card.meanings} size={compact ? "md" : "lg"} centered />;
     case "jp_fr":
-      return <p className="text-4xl">{card.kana}</p>;
+      return <p className={`font-jp ${big}`}>{card.kana}</p>;
     case "kanji_read":
-      return <p className="text-5xl">{card.kanji}</p>;
+      return <p className={`font-jp ${compact ? "text-4xl" : "text-6xl"}`}>{card.kanji}</p>;
     // Fiche kanji (D67 A) : le caractère seul, on demande son sens ou ses lectures.
     case "kanji_meaning":
-      return (
-        <div className="space-y-2">
-          <p className="text-6xl">{card.kanji}</p>
-          <p className="text-lg text-muted">Sens ?</p>
-        </div>
-      );
     case "kanji_readings":
       return (
         <div className="space-y-2">
-          <p className="text-6xl">{card.kanji}</p>
-          <p className="text-lg text-muted">Lectures on et kun ?</p>
+          <p className={`font-jp ${compact ? "text-5xl" : "text-7xl"}`}>{card.kanji}</p>
+          <p className="text-lg text-muted">
+            {card.direction === "kanji_meaning" ? "Sens ?" : "Lectures on et kun ?"}
+          </p>
         </div>
       );
-    case "conjugation":
-      // "たべる - forme en て ?" ; pour la forme du dictionnaire, la question part de ます.
-      return card.conjugation === null ? null : (
+    case "conjugation": {
+      // "食べる - forme en て ?" ; pour la forme du dictionnaire, la question part de ます.
+      if (card.conjugation === null) return null;
+      const { question_kana, question_kanji } = card.conjugation;
+      return (
         <div className="space-y-2">
-          <p className="text-4xl">
-            {card.conjugation.question_kanji ?? card.conjugation.question_kana}
+          <p className={`font-jp leading-[1.6] ${big}`}>
+            {question_kanji === null ? (
+              question_kana
+            ) : (
+              <Furigana kanji={question_kanji} kana={question_kana} show={showFurigana} />
+            )}
           </p>
           <p className="text-lg text-muted">{VERB_FORM_LABELS[card.conjugation.form]} ?</p>
         </div>
       );
+    }
   }
 }
 
+// Le mot en grand : furigana au-dessus des kanji (D99 A), ou les kana seuls.
+function Word({
+  kanji,
+  kana,
+  showFurigana,
+}: {
+  kanji: string | null;
+  kana: string;
+  showFurigana: boolean;
+}) {
+  return (
+    <p className="font-jp text-6xl font-medium leading-[1.6]">
+      {kanji !== null && kanji !== kana ? (
+        <Furigana kanji={kanji} kana={kana} show={showFurigana} />
+      ) : (
+        kana
+      )}
+    </p>
+  );
+}
+
 // Réponse complète : la même pour les trois premiers sens ; la forme demandée pour la conjugaison.
-function Answer({ card, showRomaji }: { card: ReviewCard; showRomaji: boolean }) {
+function Answer({
+  card,
+  showRomaji,
+  showFurigana,
+}: {
+  card: ReviewCard;
+  showRomaji: boolean;
+  showFurigana: boolean;
+}) {
   if (card.conjugation !== null) {
     const { answer_kana, answer_kanji } = card.conjugation;
     return (
-      <div className="space-y-1 border-t border-line pt-4">
-        <p className="text-2xl">
-          {answer_kanji !== null && answer_kanji !== answer_kana && (
-            <span className="mr-3">{answer_kanji}</span>
-          )}
-          {answer_kana}
-        </p>
+      <div className="flex flex-col items-center gap-3">
+        <Word kanji={answer_kanji} kana={answer_kana} showFurigana={showFurigana} />
         <MeaningTags meanings={card.meanings} size="md" centered />
       </div>
     );
@@ -96,17 +165,17 @@ function Answer({ card, showRomaji }: { card: ReviewCard; showRomaji: boolean })
   // Fiche kanji : sens, lectures et mots de la base qui l'utilisent.
   if (card.direction === "kanji_meaning" || card.direction === "kanji_readings") {
     return (
-      <div className="space-y-2 border-t border-line pt-4">
+      <div className="w-full space-y-2 border-t border-dashed border-line pt-4">
         <MeaningTags meanings={card.meanings} size="md" centered />
         {card.on_readings && (
-          <p className="text-xl">
-            <span className="text-sm text-muted">On : </span>
+          <p className="font-jp text-xl">
+            <span className="font-sans text-sm text-muted">On : </span>
             {card.on_readings}
           </p>
         )}
         {card.kun_readings && (
-          <p className="text-xl">
-            <span className="text-sm text-muted">Kun : </span>
+          <p className="font-jp text-xl">
+            <span className="font-sans text-sm text-muted">Kun : </span>
             {card.kun_readings}
           </p>
         )}
@@ -119,28 +188,63 @@ function Answer({ card, showRomaji }: { card: ReviewCard; showRomaji: boolean })
     );
   }
   return (
-    <div className="space-y-1 border-t border-line pt-4">
-      <p className="text-2xl">
-        {card.kanji && <span className="mr-3">{card.kanji}</span>}
-        {card.kana}
-        {showRomaji && card.romaji && (
-          <span className="ml-3 text-base text-muted">{card.romaji}</span>
-        )}
-      </p>
-      <MeaningTags meanings={card.meanings} size="md" centered />
+    <div className="flex w-full flex-col items-center gap-3">
+      <Word kanji={card.kanji} kana={card.kana ?? ""} showFurigana={showFurigana} />
+      {showRomaji && card.romaji && <p className="text-[15px] italic text-muted">{card.romaji}</p>}
+      {/* Français => japonais : les sens sont déjà dans la question, au-dessus. */}
+      {card.direction !== "fr_jp" && <MeaningTags meanings={card.meanings} size="md" centered />}
       {card.example_jp && (
-        <p className="text-sm">
-          {card.example_jp}
-          {card.example_fr && <span className="text-muted"> - {card.example_fr}</span>}
-        </p>
+        // Pas de furigana sur l'exemple : la base n'a pas sa lecture (D99 A).
+        <div className="mt-2 flex w-full flex-col gap-1 border-t border-dashed border-line pt-3.5 text-left">
+          <span className="text-xs text-muted">Exemple</span>
+          <p className="font-jp text-xl leading-relaxed">{card.example_jp}</p>
+          {card.example_fr && <span className="text-sm text-muted">{card.example_fr}</span>}
+        </div>
       )}
     </div>
   );
 }
 
+// Bouton à bascule de l'en-tête (Furigana, Romaji) : enfoncé = affiché.
+function Toggle({
+  on,
+  label,
+  shortcut,
+  onClick,
+}: {
+  on: boolean;
+  label: string;
+  shortcut: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`inline-flex min-h-10 items-center gap-2 rounded-xs border px-3.5 text-sm font-medium ${
+        on ? "border-ink bg-ink text-night" : "border-line text-muted hover:bg-raised"
+      }`}
+    >
+      {label}
+      <kbd className="text-[11px] opacity-75">{shortcut}</kbd>
+    </button>
+  );
+}
+
+// Grade avec son carré de couleur, dans le bilan (D81).
+function GradeChip({ grade }: { grade: Grade }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm">
+      <span aria-hidden="true" className={`h-2.5 w-2.5 ${GRADES[grade].bar}`} />
+      {gradeText(grade)}
+    </span>
+  );
+}
+
 const DIRECTION_LABELS = {
-  fr_jp: "Français => japonais",
-  jp_fr: "Japonais => français",
+  fr_jp: "Français → japonais",
+  jp_fr: "Japonais → français",
   kanji_read: "Lecture du kanji",
   conjugation: "Conjugaison",
   kanji_meaning: "Kanji : sens",
@@ -155,6 +259,19 @@ function toScope(choice: string): ReviewScope {
   return { lessonId: Number(choice) };
 }
 
+// Valeur du menu de leçons => texte du sous-titre ("Topic 2 - Ma famille").
+function scopeLabel(choice: string, lessons: Lesson[], books: Book[], topics: Topic[]): string {
+  if (choice === "") return "Toutes les leçons";
+  if (choice.startsWith("book:")) {
+    return books.find((b) => b.id === Number(choice.slice(5)))?.title ?? "Manuel";
+  }
+  if (choice.startsWith("topic:")) {
+    const topic = topics.find((t) => t.id === Number(choice.slice(6)));
+    return topic ? `Topic ${topic.number} - ${topic.title}` : "Topic";
+  }
+  return lessons.find((l) => l.id === Number(choice))?.title ?? "Leçon";
+}
+
 type Props = {
   // Onglet Kanji (D70 B) : seulement les cartes des fiches kanji, et la grille des kanji.
   kanjiOnly?: boolean;
@@ -163,18 +280,26 @@ type Props = {
   active?: boolean;
   // Prévient la coque qu'une session est en cours (pour l'afficher "en pause").
   onRunningChange?: (running: boolean) => void;
+  // Bouton "Voir les statistiques" du bilan.
+  onShowStats?: () => void;
 };
 
-export default function ReviewPage({ kanjiOnly = false, active = true, onRunningChange }: Props) {
+export default function ReviewPage({
+  kanjiOnly = false,
+  active = true,
+  onRunningChange,
+  onShowStats,
+}: Props) {
   const title = kanjiOnly ? "Kanji" : "Réviser";
+  const headerKanji = pageKanji(kanjiOnly ? "kanji" : "review");
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [books, setBooks] = useState<Book[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]); // D62
   // Valeur du menu : "" = tout, "12" = une leçon, "book:3" = un manuel entier,
   // "topic:5" = un topic entier (D62).
   const [choice, setChoice] = useState("");
-  const [showRomaji, setShowRomaji] = useState(true);
-  const [extraStep, setExtraStep] = useState(DEFAULT_EXTRA_STEP);
+  // Réglages : romaji, furigana (modifiables ici par R et F, D84) et pas des nouvelles cartes.
+  const [settings, setSettings] = useState<Settings | null>(null);
   // null = session pas encore lancée.
   const [queue, setQueue] = useState<ReviewCard[] | null>(null);
   const [index, setIndex] = useState(0);
@@ -184,6 +309,7 @@ export default function ReviewPage({ kanjiOnly = false, active = true, onRunning
   // Nombre de "À revoir" reçus par carte pendant la session (D73 : limite anti-boucle).
   const [againCounts, setAgainCounts] = useState<Record<number, number>>({});
   // Grades pris au début de la session, comparés à la fin (D78 A : annonce des montées).
+  // Servent aussi au sceau de grade de la carte en cours (D100 A).
   const [gradesBefore, setGradesBefore] = useState<ItemGrade[] | null>(null);
   const [gradeUps, setGradeUps] = useState<GradeUp[]>([]);
   // Nouvelles cartes demandées en plus de la limite du jour, cumulées pendant la visite.
@@ -197,14 +323,32 @@ export default function ReviewPage({ kanjiOnly = false, active = true, onRunning
     api.listTopics().then(setTopics).catch((e) => setError(errorMessage(e)));
     api
       .getSettings()
-      .then((s) => {
-        setShowRomaji(s.show_romaji);
-        if (s.new_cards_per_day > 0) setExtraStep(s.new_cards_per_day);
-      })
+      .then(setSettings)
       .catch((e) => setError(errorMessage(e)));
   }, []);
 
+  const showRomaji = settings?.show_romaji ?? false;
+  const showFurigana = settings?.show_furigana ?? true;
+  const extraStep =
+    settings !== null && settings.new_cards_per_day > 0
+      ? settings.new_cards_per_day
+      : DEFAULT_EXTRA_STEP;
+
+  // Grade de chaque élément au début de la session.
+  const gradeOf = useMemo(
+    () => new Map((gradesBefore ?? []).map((g) => [g.item_id, g.grade])),
+    [gradesBefore],
+  );
+
   const current = queue !== null && index < queue.length ? queue[index] : null;
+
+  // F et R : le choix est enregistré dans les réglages, retrouvé à la session suivante (D84).
+  function toggleSetting(key: "show_furigana" | "show_romaji") {
+    if (settings === null) return;
+    const next = { ...settings, [key]: !settings[key] };
+    setSettings(next);
+    api.updateSettings(next).catch((e) => setError(errorMessage(e)));
+  }
 
   async function startSession(extra: number) {
     try {
@@ -238,7 +382,8 @@ export default function ReviewPage({ kanjiOnly = false, active = true, onRunning
         const count = (againCounts[current.card_id] ?? 0) + 1;
         setAgainCounts((c) => ({ ...c, [current.card_id]: count }));
         if (count < MAX_AGAIN_PER_SESSION) {
-          setQueue((q) => (q === null ? q : [...q, current]));
+          // Ratée, elle est désormais en (ré)apprentissage : c'est ce que comptent les compteurs.
+          setQueue((q) => (q === null ? q : [...q, { ...current, state: "learning" }]));
         }
       }
       setIndex((i) => i + 1);
@@ -264,7 +409,10 @@ export default function ReviewPage({ kanjiOnly = false, active = true, onRunning
   useEffect(() => {
     if (!active) return;
     function onKey(event: KeyboardEvent) {
-      if (current === null) return;
+      if (current === null || event.ctrlKey || event.altKey || event.metaKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "f") return toggleSetting("show_furigana");
+      if (key === "r") return toggleSetting("show_romaji");
       if (!revealed && (event.key === " " || event.key === "Enter")) {
         event.preventDefault();
         setRevealed(true);
@@ -275,7 +423,7 @@ export default function ReviewPage({ kanjiOnly = false, active = true, onRunning
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey); // nettoyage avant la prochaine pose
-  }, [current, revealed, busy, againCounts, active]);
+  }, [current, revealed, busy, againCounts, active, settings]);
 
   // Fin de session : grades qui ont monté depuis l'instantané (calcul en Rust, D52).
   const finished = queue !== null && current === null;
@@ -296,18 +444,20 @@ export default function ReviewPage({ kanjiOnly = false, active = true, onRunning
   // --- Avant la session ---
   if (queue === null) {
     return (
-      <section className="space-y-6">
-        <PageHeader kanji={pageKanji(kanjiOnly ? "kanji" : "review")} title={title} />
-        <div className="card flex flex-wrap items-center gap-3">
-          <select
-            className="field w-auto"
-            value={choice}
-            onChange={(e) => setChoice(e.target.value)}
+      <section className="space-y-7">
+        <PageHeader kanji={headerKanji} title={title} />
+        <div className="card mx-auto flex w-full max-w-xl flex-col gap-4 p-6">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium">Leçons à réviser</span>
+            <select className="field" value={choice} onChange={(e) => setChoice(e.target.value)}>
+              <option value="">Toutes les leçons</option>
+              <LessonOptions groups={groupLessons(lessons, books, topics)} withScopes />
+            </select>
+          </label>
+          <button
+            className="btn-primary min-h-11 text-[15px]"
+            onClick={() => startSession(extraNew)}
           >
-            <option value="">Toutes les leçons</option>
-            <LessonOptions groups={groupLessons(lessons, books, topics)} withScopes />
-          </select>
-          <button className="btn-primary" onClick={() => startSession(extraNew)}>
             {kanjiOnly ? "Réviser mes kanji" : "Commencer"}
           </button>
         </div>
@@ -320,72 +470,110 @@ export default function ReviewPage({ kanjiOnly = false, active = true, onRunning
   // --- Fin de session (ou rien à réviser) ---
   if (current === null) {
     const total = Object.values(tally).reduce((sum, n) => sum + n, 0);
+    const found = tally.hard + tally.good + tally.easy;
     return (
-      <section className="space-y-6">
-        <PageHeader kanji={pageKanji(kanjiOnly ? "kanji" : "review")} title={title} />
-        <div className="card space-y-3">
-          {total === 0 ? (
-            <p>Aucune carte à réviser pour l'instant.</p>
-          ) : (
-            <>
-              <p className="font-medium">Session terminée : {total} révision(s).</p>
-              <ul className="text-sm">
-                {RATINGS.map((r) => (
-                  <li key={r.rating}>
-                    {r.label} : {tally[r.rating]}
+      <section className="space-y-7">
+        <PageHeader kanji={headerKanji} title={title} />
+        <Sheet className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-12 py-12">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex flex-col gap-1">
+              <h3 className="text-2xl font-semibold">
+                {total === 0 ? "Rien à réviser pour l'instant" : "Session terminée"}
+              </h3>
+              {total > 0 && (
+                <p className="text-sm text-muted">
+                  {plural(total, "carte revue", "cartes revues")} ·{" "}
+                  {plural(found, "retrouvée", "retrouvées")} · {tally.again} à revoir
+                </p>
+              )}
+            </div>
+            <Seal kanji="済" size={56} label="Session terminée" />
+          </div>
+
+          {gradeUps.length > 0 && (
+            <div className="space-y-3 border-t border-dashed border-line pt-4">
+              <h4 className="font-medium">
+                Ça pousse : {plural(gradeUps.length, "grade en hausse", "grades en hausse")}
+              </h4>
+              <ul className="flex flex-col">
+                {gradeUps.map((up) => (
+                  <li
+                    key={up.item_id}
+                    className="flex flex-wrap items-center justify-between gap-3 border-b border-line-soft py-2"
+                  >
+                    <span className="flex items-baseline gap-2">
+                      <span className="font-jp text-lg">{up.kanji ?? up.kana}</span>
+                      {up.kanji && up.kana && <span className="text-sm text-muted">{up.kana}</span>}
+                      {up.meaning && <span className="text-sm text-muted">· {up.meaning}</span>}
+                    </span>
+                    <span className="flex items-center gap-2">
+                      <GradeChip grade={up.from} />
+                      <span aria-label="devient">→</span>
+                      <GradeChip grade={up.to} />
+                    </span>
                   </li>
                 ))}
               </ul>
-              {gradeUps.length > 0 && (
-                <div className="space-y-1 border-t border-line pt-3">
-                  <p className="font-medium">Ça pousse : {gradeUps.length} grade(s) en hausse</p>
-                  <ul className="text-sm">
-                    {gradeUps.map((up) => (
-                      <li key={up.item_id}>
-                        <span className="font-medium">{up.kanji ?? up.kana}</span>
-                        {up.kanji && up.kana && (
-                          <span className="ml-1 text-muted">{up.kana}</span>
-                        )}
-                        {" : "}
-                        {gradeText(up.from)} → {gradeText(up.to)}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </>
+            </div>
           )}
+
           <div className="flex flex-wrap gap-2">
             {moreNewAvailable && (
-              <button className="btn-primary" onClick={() => startSession(extraNew + extraStep)}>
+              <button
+                className="btn-primary min-h-10"
+                onClick={() => startSession(extraNew + extraStep)}
+              >
                 Apprendre {extraStep} nouvelles de plus
               </button>
             )}
-            <button className="btn" onClick={() => startSession(extraNew)}>
-              Relancer
+            <button
+              className={`${moreNewAvailable ? "btn" : "btn-primary"} min-h-10`}
+              onClick={() => startSession(extraNew)}
+            >
+              Nouvelle session
             </button>
-            <button className="btn" onClick={() => setQueue(null)}>
-              Retour
+            {onShowStats && (
+              <button className="btn min-h-10" onClick={onShowStats}>
+                Voir les statistiques
+              </button>
+            )}
+            <button className="btn min-h-10" onClick={() => setQueue(null)}>
+              Changer de leçons
             </button>
           </div>
-        </div>
+        </Sheet>
         {error && <p className="error">{error}</p>}
       </section>
     );
   }
 
   // --- Carte en cours ---
+  const grade = gradeOf.get(current.item_id);
+  const remaining = queue.slice(index);
   return (
-    <section className="space-y-6">
+    <section className="space-y-7">
       <PageHeader
-        kanji={pageKanji(kanjiOnly ? "kanji" : "review")}
+        kanji={headerKanji}
         title={title}
+        subtitle={`${scopeLabel(choice, lessons, books, topics)} · ${plural(queue.length, "carte", "cartes")}`}
         actions={
           <>
-            <p className="text-sm text-muted">
-              {index + 1} / {queue.length}
-            </p>
-            <button className="btn" disabled={busy} onClick={endSession}>
+            <Toggle
+              on={showFurigana}
+              label="Furigana"
+              shortcut="F"
+              onClick={() => toggleSetting("show_furigana")}
+            />
+            <Toggle
+              on={showRomaji}
+              label="Romaji"
+              shortcut="R"
+              onClick={() => toggleSetting("show_romaji")}
+            />
+            <span className="px-2 text-sm text-muted">
+              Carte {index + 1} / {queue.length}
+            </span>
+            <button className="btn min-h-10" disabled={busy} onClick={endSession}>
               Terminer la session
             </button>
           </>
@@ -393,40 +581,89 @@ export default function ReviewPage({ kanjiOnly = false, active = true, onRunning
       />
 
       {/* Progression de la session (la file s'allonge quand une carte "À revoir" revient). */}
-      <div className="h-2 rounded-full bg-raised">
+      <div
+        role="progressbar"
+        aria-label="Avancement de la session"
+        aria-valuemin={0}
+        aria-valuemax={queue.length}
+        aria-valuenow={index}
+        className="h-1 bg-line-soft"
+      >
         <div
-          className="h-2 rounded-full bg-primary transition-all"
+          className="h-full bg-copper transition-all"
           style={{ width: `${(index / queue.length) * 100}%` }}
         />
       </div>
 
-      <div className="card space-y-4 py-10 text-center">
-        <p className="text-xs uppercase tracking-wide text-muted">
+      <Sheet className="mx-auto flex w-full max-w-2xl flex-col items-center gap-6 px-12 pb-12 pt-14 text-center">
+        {grade && (
+          <div className="absolute right-5 top-5 flex flex-col items-center gap-1">
+            <Seal kanji={GRADES[grade].kanji} size={40} label={`Grade : ${gradeText(grade)}`} />
+            <span className="text-[11px] text-muted">
+              {GRADES[grade].kana} - {GRADES[grade].label}
+            </span>
+          </div>
+        )}
+        <p className="text-xs uppercase tracking-[0.08em] text-muted">
           {DIRECTION_LABELS[current.direction]}
           {current.state === "new" && " - nouvelle"}
         </p>
-        <Question card={current} />
-        {revealed && <Answer card={current} showRomaji={showRomaji} />}
-      </div>
+        <Question card={current} compact={revealed} showFurigana={showFurigana} />
+        {revealed ? (
+          <Answer card={current} showRomaji={showRomaji} showFurigana={showFurigana} />
+        ) : (
+          <>
+            <p className="text-[15px] text-muted">
+              Cherche la réponse dans ta tête, puis retourne la carte.
+            </p>
+            <button
+              className="btn-primary inline-flex min-h-[50px] items-center gap-3 px-6 text-[15px]"
+              onClick={() => setRevealed(true)}
+            >
+              Retourner la carte
+              <kbd className="rounded-xs border border-on-primary px-1.5 py-0.5 text-xs font-medium">
+                Espace
+              </kbd>
+            </button>
+          </>
+        )}
+      </Sheet>
 
-      {revealed ? (
-        <div className="grid grid-cols-4 gap-2">
+      {revealed && (
+        <div
+          role="group"
+          aria-label="Noter la carte"
+          className="mx-auto grid w-full max-w-2xl grid-cols-4 gap-2 max-sm:grid-cols-2"
+        >
           {RATINGS.map((r) => (
             <button
               key={r.rating}
-              className={r.className}
               disabled={busy}
               onClick={() => rate(r.rating)}
+              className={`flex min-h-16 items-center gap-3 rounded-xs px-3.5 text-left disabled:opacity-50 ${RATING_TONES[r.tone]}`}
             >
-              {r.label} <span className="text-muted">({r.key})</span>
+              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-xs border border-current text-xs font-semibold">
+                {r.key}
+              </span>
+              <span className="flex flex-col gap-0.5">
+                <span className="text-[15px] font-semibold">{r.label}</span>
+                <span className={`text-xs ${r.tone === "main" ? "text-on-primary" : "text-muted"}`}>
+                  {r.hint}
+                </span>
+              </span>
             </button>
           ))}
         </div>
-      ) : (
-        <button className="btn-primary w-full" onClick={() => setRevealed(true)}>
-          Afficher la réponse (Espace)
-        </button>
       )}
+
+      <p className="flex flex-wrap justify-center gap-5 text-sm text-muted">
+        {STATE_COUNTERS.map((c) => (
+          <span key={c.state} className="inline-flex items-center gap-2">
+            <span aria-hidden="true" className={`h-2 w-2 ${c.mark}`} />
+            {c.label} {remaining.filter((card) => card.state === c.state).length}
+          </span>
+        ))}
+      </p>
 
       {error && <p className="error">{error}</p>}
     </section>

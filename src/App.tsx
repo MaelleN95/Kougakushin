@@ -66,7 +66,11 @@ export default function App() {
         <div className="mx-auto max-w-5xl">
           {mounted("review") && (
             <div hidden={page !== "review"}>
-              <ReviewPage active={page === "review"} onRunningChange={report("review")} />
+              <ReviewPage
+                active={page === "review"}
+                onRunningChange={report("review")}
+                onShowStats={() => setPage("stats")}
+              />
             </div>
           )}
           {/* Onglet Kanji (D70 B) : même écran de révision, limité aux fiches kanji. */}
@@ -77,6 +81,7 @@ export default function App() {
                 key="kanji"
                 active={page === "kanji"}
                 onRunningChange={report("kanji")}
+                onShowStats={() => setPage("stats")}
               />
             </div>
           )}

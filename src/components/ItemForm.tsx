@@ -150,7 +150,10 @@ export default function ItemForm({
           : {
               kind: "vocab",
               kana: kana.trim(),
-              romaji: emptyToNull(romaji),
+              // Le romaji enregistré est toujours recalculé depuis les kana : le champ romaji
+              // ne sert qu'à taper sans changer de clavier. Ainsi "TESUTO" ou "DHI" tapés en
+              // majuscules pour obtenir des katakana sont enregistrés "tesuto", "di".
+              romaji: emptyToNull(toRomaji(kana.trim())),
               kanji: emptyToNull(kanji),
               meanings, // nettoyés par Rust (espaces, sens vides, doublons)
               word_type: wordType === "" ? null : wordType,
@@ -280,7 +283,7 @@ export default function ItemForm({
             <MeaningsField meanings={meanings} onChange={setMeanings} />
             <input
               className="field"
-              placeholder="Romaji (remplit les kana)"
+              placeholder="Saisie en romaji (remplit les kana)"
               value={romaji}
               onChange={(e) => handleRomajiChange(e.target.value)}
             />
@@ -445,7 +448,9 @@ function RomajiRules() {
       <p className="mt-2">
         Mots mêlant alphabet et kana (Tシャツ) et kanji : tape-les avec le clavier japonais de
         Windows. Le champ dans lequel tu tapes remplit l'autre : retoucher le romaji d'un mot en
-        katakana le repasse en hiragana, sauf si tu le tapes en majuscules.
+        katakana le repasse en hiragana, sauf si tu le tapes en majuscules. Le romaji enregistré
+        est toujours recalculé à partir des kana, en minuscules (TESUTO donne テスト, enregistré
+        "tesuto").
       </p>
     </details>
   );

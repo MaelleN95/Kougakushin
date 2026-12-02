@@ -116,7 +116,7 @@ La conversation n'est pas sauvegardée en base ; elle est écrite dans le journa
 
 Démarrage après quelques jours d'usage réel de la V1 (D25). Ordre de réalisation (D26) :
 
-1. Thème "Nuit japonaise" soigné (palette et typos de `docs/archive/`), furigana. **Maquette close, base du thème faite le 2026-12-02** (jetons de couleur, polices, barre latérale, choix du thème, pause des sessions). Reste : chaque écran au nouveau style, page d'ajout (D94), Éléments et Statistiques (D89 à D93). Décisions :
+1. Thème "Nuit japonaise" soigné (palette et typos de `docs/archive/`), furigana. **Maquette close, base du thème faite le 2026-12-02** (jetons de couleur, polices, barre latérale, choix du thème, pause des sessions). Écran Réviser fait ; page d'ajout et alerte de doublon (D93, D94) faites le 2026-12-02. Reste : les autres écrans au nouveau style, Éléments et Statistiques (D89 à D92). Décisions :
    - Polices embarquées (D96 A) : Zen Kaku Gothic New et Zen Old Mincho par `@fontsource` (hors ligne) ; texte latin en Segoe UI.
    - Pause des sessions dans la base du thème (D97 A).
    - Fenêtre étroite (D98 A) : sous 900 px, la barre latérale se réduit aux kanji, libellés en info-bulle.
@@ -135,12 +135,12 @@ Démarrage après quelques jours d'usage réel de la V1 (D25). Ordre de réalisa
    - Sceaux (D87 A) : vermillon #A63A28, réservé aux sceaux.
    - Raccourci d'ajout (D88 A, revue par D95) : Ctrl N ouvre l'ajout de mot depuis n'importe quel écran, y compris pendant une session.
    - Session quittée (D95 A) : changer d'écran pendant une session de révision, de kanji ou de traduction la met en pause au lieu de la perdre (page gardée montée mais cachée). Au retour, on reprend à la même carte, avec le même instantané des grades et la même série de phrases. La navigation affiche "En pause · Reprendre" sur l'onglet. Un mot ajouté pendant la pause n'entre que dans la session suivante.
-   - Ajout de mot (D94) : une page à part entière dans la zone principale, et non un volet latéral. Le formulaire et la liste des mots ajoutés aujourd'hui sont côte à côte, ou l'un sous l'autre sur un écran étroit.
+   - Ajout de mot (D94) : une page à part entière dans la zone principale, et non un volet latéral. Le formulaire et la liste des mots ajoutés aujourd'hui sont côte à côte, ou l'un sous l'autre sur un écran étroit. Mise en œuvre : ouverte par Ctrl N et le bouton de la barre latérale ; Échap ou "Retour" ramène à l'écran précédent ; Entrée ajoute et reste, Ctrl Entrée ajoute et ferme. La liste montre les éléments créés depuis minuit (heure locale) dans la leçon choisie ; le dernier ajout peut y être annulé (supprimé, en deux clics). Un bandeau rappelle les sessions en pause. L'onglet Éléments ne garde le formulaire que pour modifier un élément.
    - Colonne "À revoir" (D89 A) : retirée de la liste des Éléments ; le détail du mot affiche "Oublié N fois depuis le début".
    - Régularité (D90 A) : calendrier depuis la première révision, sans limite de jours, avec le record de jours d'affilée (aujourd'hui limité à 84 jours côté Rust).
    - Carnet de sceaux (D91 A) : 8 paliers définitifs, calculés depuis `review_log` sans rien stocker : 初 première révision, 三 3 jours d'affilée, 七 7 jours d'affilée, 月 30 jours de révision, 百 100 révisions, 千 1 000 révisions, 葉 premier mot en feuille, 花 premier mot en fleur.
    - Série de jours (D92 A) : un jour sans révision par semaine ne casse pas la série.
-   - Saisie d'un mot (D93 B) : on garde les deux champs kana et romaji, l'un remplit l'autre (D32). Si les kana existent déjà dans la base, une alerte indique la leçon du mot existant, sans bloquer l'ajout.
+   - Saisie d'un mot (D93 B) : on garde les deux champs kana et romaji, l'un remplit l'autre (D32). Si les kana existent déjà dans la base, une alerte indique la leçon du mot existant, sans bloquer l'ajout (commande `list_same_kana`, appelée 250 ms après la dernière frappe). Le vrai doublon (mêmes kana, kanji et sens) reste refusé à l'enregistrement (D21). Le romaji enregistré est toujours recalculé depuis les kana.
 2. Conjugaisons : génération algorithmique des formes verbales (en Rust) + flashcards de grammaire. **Fait le 2026-11-25** (D40 à D42), avec le catalogue des particules (D37, D38 ; leurs flashcards plus tard, D39) et les sens en liste (D43). La copule です est rangée avec les verbes irréguliers, tableau écrit en dur (D55).
 3. Statistiques et suivi de régularité, avec les **grades par mot** (D49 à D53). **Fait le 2026-12-02** (D76 à D79) :
    - Calculés à l'affichage depuis la stabilité FSRS, jamais stockés (pas de migration ni de sauvegarde).

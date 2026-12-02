@@ -37,7 +37,7 @@ pub(crate) struct KnownGrammar {
 pub(crate) struct Knowledge {
     pub(crate) words: Vec<KnownWord>,
     pub(crate) grammar: Vec<KnownGrammar>,
-    // 3 mots à placer en priorité, tirés au sort parmi les plus récents ou les plus oubliés.
+    // 4 mots à placer en priorité (D75) : 1 parmi ceux que j'oublie, 3 de la leçon la plus récente.
     pub(crate) focus: Vec<KnownWord>,
     // Emplois de particules cochés "je connais" (D38 A), toutes leçons confondues.
     pub(crate) particles: Vec<KnownParticleUsage>,
@@ -59,6 +59,95 @@ fn lessons_json(lesson_ids: &[i64]) -> Option<String> {
     } else {
         serde_json::to_string(lesson_ids).ok()
     }
+}
+
+// Nombre de mots prioritaires (D75) : 1 parmi ceux que j'oublie, 3 de la leçon la plus récente.
+const FOCUS_FORGOTTEN: usize = 1;
+const FOCUS_RECENT: usize = 3;
+const FOCUS_TOTAL: usize = FOCUS_FORGOTTEN + FOCUS_RECENT;
+
+// Mots à placer en priorité dans les phrases de l'IA (D75), parmi les leçons choisies :
+// - 1 tiré au sort parmi mes 20 mots les plus souvent notés "À revoir" (à égalité, les plus
+//   récemment ratés). Le compteur `lapses` de FSRS ne sert pas : il ne compte que les oublis
+//   d'une carte déjà apprise, et reste à 0 pendant les premières semaines ;
+// - 3 tirés au sort dans la leçon la plus récente (date, puis ordre de création) ;
+// - s'il en manque (pas encore de "À revoir", leçon trop courte), complétés au hasard dans les leçons choisies.
+async fn find_focus(
+    pool: &SqlitePool,
+    lessons: &Option<String>,
+) -> Result<Vec<KnownWord>, sqlx::Error> {
+    let forgotten = sqlx::query_as::<_, KnownWord>(concat!(
+        r#"
+        SELECT kana, kanji, word_type, meanings FROM (
+            SELECT i.kana, i.kanji, i.word_type, "#,
+        meanings_json!(),
+        r#",
+                   COUNT(r.id) AS again_count, MAX(r.reviewed_at) AS last_again
+            FROM item i
+            JOIN card c ON c.item_id = i.id
+            JOIN review_log r ON r.card_id = c.id AND r.rating = 1
+            WHERE i.kind = 'vocab' AND i.active = 1
+              AND (?1 IS NULL OR i.lesson_id IN (SELECT value FROM json_each(?1)))
+            GROUP BY i.id
+            ORDER BY again_count DESC, last_again DESC
+            LIMIT 20
+        )
+        ORDER BY random()
+        LIMIT ?2
+        "#
+    ))
+    .bind(lessons)
+    .bind(FOCUS_FORGOTTEN as i64)
+    .fetch_all(pool)
+    .await?;
+
+    let recent = sqlx::query_as::<_, KnownWord>(concat!(
+        "SELECT i.kana, i.kanji, i.word_type, ",
+        meanings_json!(),
+        r#"
+        FROM item i
+        WHERE i.kind = 'vocab' AND i.active = 1
+          AND i.lesson_id = (
+              SELECT l.id FROM lesson l
+              WHERE EXISTS (SELECT 1 FROM item v
+                            WHERE v.lesson_id = l.id AND v.kind = 'vocab' AND v.active = 1)
+                AND (?1 IS NULL OR l.id IN (SELECT value FROM json_each(?1)))
+              ORDER BY l.date DESC, l.id DESC
+              LIMIT 1
+          )
+        ORDER BY random()
+        LIMIT ?2
+        "#
+    ))
+    .bind(lessons)
+    .bind(FOCUS_RECENT as i64)
+    .fetch_all(pool)
+    .await?;
+
+    // Réserve pour compléter : assez de mots pour écarter les doublons.
+    let random = sqlx::query_as::<_, KnownWord>(concat!(
+        "SELECT i.kana, i.kanji, i.word_type, ",
+        meanings_json!(),
+        r#"
+        FROM item i
+        WHERE i.kind = 'vocab' AND i.active = 1
+          AND (?1 IS NULL OR i.lesson_id IN (SELECT value FROM json_each(?1)))
+        ORDER BY random()
+        LIMIT ?2
+        "#
+    ))
+    .bind(lessons)
+    .bind((FOCUS_TOTAL * 2) as i64)
+    .fetch_all(pool)
+    .await?;
+
+    let mut focus: Vec<KnownWord> = Vec::with_capacity(FOCUS_TOTAL);
+    for word in forgotten.into_iter().chain(recent).chain(random) {
+        if focus.len() < FOCUS_TOTAL && !focus.contains(&word) {
+            focus.push(word);
+        }
+    }
+    Ok(focus)
 }
 
 // Éléments actifs des leçons choisies (toutes si `lesson_ids` est vide).
@@ -94,28 +183,7 @@ pub(crate) async fn find_knowledge(
     .fetch_all(pool)
     .await?;
 
-    // Priorité (SPEC.md 3.4) : parmi les 20 mots les plus oubliés (lapses) puis les plus récents,
-    // 3 au hasard ; le hasard varie aussi les phrases d'un exercice à l'autre.
-    let focus = sqlx::query_as::<_, KnownWord>(concat!(
-        r#"
-        SELECT kana, kanji, meanings, word_type FROM (
-            SELECT i.kana, i.kanji, i.id, i.word_type, "#,
-        meanings_json!(),
-        r#",
-                   COALESCE((SELECT MAX(c.lapses) FROM card c WHERE c.item_id = i.id), 0) AS lapses
-            FROM item i
-            WHERE i.kind = 'vocab' AND i.active = 1
-              AND (?1 IS NULL OR i.lesson_id IN (SELECT value FROM json_each(?1)))
-            ORDER BY lapses DESC, i.id DESC
-            LIMIT 20
-        )
-        ORDER BY random()
-        LIMIT 3
-        "#
-    ))
-    .bind(&lessons)
-    .fetch_all(pool)
-    .await?;
+    let focus = find_focus(pool, &lessons).await?;
 
     // Verbes et adjectifs actifs des mêmes leçons ; un verbe dont la terminaison ne correspond
     // pas au type est ignoré (signalé dans l'onglet Éléments).
@@ -245,6 +313,62 @@ mod tests {
                     .is_empty()
             );
             assert!(all.adjective_forms.is_empty());
+        });
+    }
+
+    // D75 : 1 mot parmi les plus souvent notés "À revoir", 3 de la leçon la plus récente.
+    #[test]
+    fn mots_prioritaires_oublies_et_lecon_recente() {
+        tauri::async_runtime::block_on(async {
+            let pool = SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect("sqlite::memory:")
+                .await
+                .unwrap();
+            sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+            sqlx::raw_sql(
+                "INSERT INTO lesson (title, date) VALUES ('L1', '2026-11-18'), ('L2', '2026-11-25');
+                 INSERT INTO item (lesson_id, kind, kana, meaning) VALUES
+                     (1, 'vocab', 'いぬ', 'chien'), (1, 'vocab', 'ねこ', 'chat'),
+                     (1, 'vocab', 'とり', 'oiseau'), (1, 'vocab', 'うま', 'cheval'),
+                     (2, 'vocab', 'えいが', 'film'), (2, 'vocab', 'ホラー', 'horreur'),
+                     (2, 'vocab', 'ジャズ', 'jazz');
+                 INSERT INTO item_meaning (item_id, position, meaning) VALUES
+                     (1, 0, 'chien'), (2, 0, 'chat'), (3, 0, 'oiseau'), (4, 0, 'cheval'), (5, 0, 'film'),
+                     (6, 0, 'horreur'), (7, 0, 'jazz');
+                 INSERT INTO card (item_id, direction) VALUES (1, 'fr_jp'), (2, 'fr_jp'), (3, 'fr_jp');
+                 INSERT INTO review_log (card_id, rating, state, elapsed_days, scheduled_days, reviewed_at)
+                 VALUES (1, 1, 0, 0, 0, '2026-12-01'), (2, 1, 0, 0, 0, '2026-12-01'),
+                        (3, 3, 0, 0, 0, '2026-12-01');",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            let kana = |k: &super::Knowledge| -> Vec<String> {
+                let mut v: Vec<String> = k.focus.iter().map(|w| w.kana.clone()).collect();
+                v.sort();
+                v
+            };
+            // いぬ et ねこ : "À revoir" ; とり : bien noté ; L2 : leçon la plus récente.
+            for _ in 0..10 {
+                let focus = kana(&find_knowledge(&pool, &[]).await.unwrap());
+                assert_eq!(focus.len(), 4);
+                let forgotten = focus
+                    .iter()
+                    .filter(|k| ["いぬ", "ねこ"].contains(&k.as_str()));
+                assert_eq!(forgotten.count(), 1);
+                assert!(
+                    ["えいが", "ジャズ", "ホラー"]
+                        .iter()
+                        .all(|k| focus.contains(&k.to_string()))
+                );
+            }
+            // Seulement L1 : elle devient la plus récente ; 4 mots de L1 sans doublon.
+            let focus = kana(&find_knowledge(&pool, &[1]).await.unwrap());
+            assert_eq!(focus.len(), 4);
+            assert!(focus.contains(&"いぬ".to_string()) || focus.contains(&"ねこ".to_string()));
+            assert!(!focus.contains(&"えいが".to_string()));
         });
     }
 

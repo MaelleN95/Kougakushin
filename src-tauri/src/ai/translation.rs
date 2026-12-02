@@ -1052,6 +1052,8 @@ mod tests {
             for i in 0..count {
                 // Relue à chaque phrase, comme l'application : les mots prioritaires changent.
                 let knowledge = items::find_knowledge(&pool, &[]).await.unwrap();
+                let focus: Vec<&str> = knowledge.focus.iter().map(|w| w.kana.as_str()).collect();
+                println!("#{i} PRIORITAIRES {focus:?}");
                 let (japanese, unknown) = generate_japanese(&ollama, model, &knowledge, &previous)
                     .await
                     .unwrap();

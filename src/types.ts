@@ -185,7 +185,8 @@ export type ReviewCard = {
   card_id: number;
   direction: Direction;
   conjugation: ConjugationQuiz | null; // rempli seulement pour direction = "conjugation"
-  is_new: boolean;
+  item_id: number; // pour retrouver le grade du mot (D100 A)
+  state: ReviewState;
   kana: string | null; // null pour une fiche kanji
   romaji: string | null;
   kanji: string | null; // le caractère, pour une fiche kanji
@@ -195,6 +196,9 @@ export type ReviewCard = {
   example_jp: string | null;
   example_fr: string | null;
 };
+
+// Où en est la carte : jamais vue, en apprentissage, ou apprise et revenue à échéance.
+export type ReviewState = "new" | "learning" | "review";
 
 export type ReviewRating = "again" | "hard" | "good" | "easy";
 
@@ -233,6 +237,7 @@ export type ReviewSession = {
 export type Settings = {
   new_cards_per_day: number;
   show_romaji: boolean;
+  show_furigana: boolean; // D84
   compact_japanese: boolean; // phrases de l'IA affichées sans espaces (D59)
   ollama_model: string;
   translation_model: string; // traducteur dédié japonais => français
@@ -393,6 +398,7 @@ export type GradeUp = {
   item_id: number;
   kana: string | null;
   kanji: string | null;
+  meaning: string | null; // premier sens (D102 A)
   from: Grade;
   to: Grade;
 };

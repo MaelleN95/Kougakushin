@@ -122,6 +122,15 @@ export default function SettingsPage() {
           <span className="text-sm">Afficher le romaji (réponses et liste des éléments)</span>
         </label>
 
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={settings.show_furigana}
+            onChange={(e) => setSettings({ ...settings, show_furigana: e.target.checked })}
+          />
+          <span className="text-sm">Afficher les furigana au-dessus des kanji (Réviser, touche F)</span>
+        </label>
+
         <label className="flex items-start gap-2">
           <input
             type="checkbox"

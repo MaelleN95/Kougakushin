@@ -295,6 +295,8 @@ pub(crate) struct GradeUp {
     pub(super) item_id: i64,
     pub(super) kana: Option<String>,
     pub(super) kanji: Option<String>,
+    // Premier sens, affiché à côté du mot dans le bilan (D102 A).
+    pub(super) meaning: Option<String>,
     pub(super) from: Grade,
     pub(super) to: Grade,
 }
@@ -310,6 +312,7 @@ pub(super) fn grade_ups(before: &[ItemGrade], now: &[WordProgress]) -> Vec<Grade
                 item_id: w.item_id,
                 kana: w.kana.clone(),
                 kanji: w.kanji.clone(),
+                meaning: w.meanings.first().cloned(),
                 from,
                 to,
             })
@@ -457,7 +460,7 @@ mod tests {
             kind: "vocab".into(),
             kana: Some(format!("m{id}")),
             kanji: None,
-            meanings: vec![],
+            meanings: vec![format!("sens {id}"), "autre sens".into()],
             lesson_id: 1,
             active: true,
             grade: Some(grade),
@@ -492,5 +495,7 @@ mod tests {
             (ups[0].item_id, ups[0].from, ups[0].to),
             (1, Grade::Seed, Grade::Sprout)
         );
+        // Seul le premier sens accompagne le mot (D102 A).
+        assert_eq!(ups[0].meaning.as_deref(), Some("sens 1"));
     }
 }

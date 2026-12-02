@@ -21,7 +21,7 @@ pub(super) async fn find_to_review(
 ) -> Result<Vec<SessionRow>, sqlx::Error> {
     sqlx::query_as::<_, SessionRow>(
         r#"
-        SELECT c.id AS card_id, c.direction, c.form, c.state, i.word_type,
+        SELECT c.id AS card_id, i.id AS item_id, c.direction, c.form, c.state, i.word_type,
                i.kana, i.romaji, i.kanji, i.on_readings, i.kun_readings,
                i.example_jp, i.example_fr,
                (SELECT json_group_array(m.meaning ORDER BY m.position)
@@ -57,7 +57,7 @@ pub(super) async fn find_new(
 ) -> Result<Vec<SessionRow>, sqlx::Error> {
     sqlx::query_as::<_, SessionRow>(
         r#"
-        SELECT c.id AS card_id, c.direction, c.form, c.state, i.word_type,
+        SELECT c.id AS card_id, i.id AS item_id, c.direction, c.form, c.state, i.word_type,
                i.kana, i.romaji, i.kanji, i.on_readings, i.kun_readings,
                i.example_jp, i.example_fr,
                (SELECT json_group_array(m.meaning ORDER BY m.position)

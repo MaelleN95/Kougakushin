@@ -403,7 +403,7 @@ export default function ReviewPage({ kanjiOnly = false, active = true, onRunning
       <div className="card space-y-4 py-10 text-center">
         <p className="text-xs uppercase tracking-wide text-muted">
           {DIRECTION_LABELS[current.direction]}
-          {current.is_new && " - nouvelle"}
+          {current.state === "new" && " - nouvelle"}
         </p>
         <Question card={current} />
         {revealed && <Answer card={current} showRomaji={showRomaji} />}

@@ -5,6 +5,7 @@ use crate::error::AppError;
 // Clés stockées en base. Une clé inconnue en base est ignorée (réglage retiré d'une version).
 const NEW_CARDS_PER_DAY: &str = "new_cards_per_day";
 const SHOW_ROMAJI: &str = "show_romaji";
+const SHOW_FURIGANA: &str = "show_furigana";
 const COMPACT_JAPANESE: &str = "compact_japanese";
 const OLLAMA_MODEL: &str = "ollama_model";
 const TRANSLATION_MODEL: &str = "translation_model";
@@ -53,6 +54,8 @@ impl Theme {
 pub(crate) struct Settings {
     pub(crate) new_cards_per_day: i64, // lu par `cards`
     pub(super) show_romaji: bool,
+    // Lecture en kana au-dessus des kanji, dans Réviser (D84, D99).
+    pub(super) show_furigana: bool,
     // Afficher les phrases de l'IA sans les espaces entre les mots (D59). Affichage seulement :
     // l'IA écrit toujours avec espaces, dont le garde-fou a besoin (D10).
     pub(super) compact_japanese: bool,
@@ -66,7 +69,8 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             new_cards_per_day: 10,
-            show_romaji: true,
+            show_romaji: false,  // D84 : romaji masqué par défaut
+            show_furigana: true, // D84 : furigana affichés par défaut
             compact_japanese: false,
             ollama_model: DEFAULT_OLLAMA_MODEL.to_string(),
             translation_model: DEFAULT_TRANSLATION_MODEL.to_string(),
@@ -108,6 +112,11 @@ impl Settings {
                         .parse()
                         .map_err(|_| AppError::InvalidData("show_romaji"))?;
                 }
+                SHOW_FURIGANA => {
+                    settings.show_furigana = value
+                        .parse()
+                        .map_err(|_| AppError::InvalidData("show_furigana"))?;
+                }
                 COMPACT_JAPANESE => {
                     settings.compact_japanese = value
                         .parse()
@@ -125,11 +134,12 @@ impl Settings {
     }
 
     // Réglages => lignes à enregistrer.
-    pub(super) fn to_pairs(&self) -> [(&'static str, String); 6] {
+    pub(super) fn to_pairs(&self) -> [(&'static str, String); 7] {
         [
             (THEME, self.theme.as_str().to_string()),
             (NEW_CARDS_PER_DAY, self.new_cards_per_day.to_string()),
             (SHOW_ROMAJI, self.show_romaji.to_string()),
+            (SHOW_FURIGANA, self.show_furigana.to_string()),
             (COMPACT_JAPANESE, self.compact_japanese.to_string()),
             (OLLAMA_MODEL, self.ollama_model.clone()),
             (TRANSLATION_MODEL, self.translation_model.clone()),
@@ -145,7 +155,8 @@ mod tests {
     fn aller_retour_et_valeurs_par_defaut() {
         let settings = Settings {
             new_cards_per_day: 25,
-            show_romaji: false,
+            show_romaji: true,
+            show_furigana: false,
             compact_japanese: true,
             ollama_model: "autre:modele".to_string(),
             translation_model: "autre:traducteur".to_string(),

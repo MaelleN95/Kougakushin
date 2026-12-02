@@ -245,6 +245,7 @@ pub(super) struct SessionScope {
 #[derive(Debug, sqlx::FromRow)]
 pub(super) struct SessionRow {
     card_id: i64,
+    item_id: i64,
     direction: String,
     form: Option<String>,
     state: i64,
@@ -305,14 +306,36 @@ impl ConjugationQuiz {
     }
 }
 
+// Où en est une carte, pour les compteurs sous la carte de révision (D100 A).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ReviewState {
+    New,      // jamais révisée (state FSRS 0)
+    Learning, // en apprentissage ou réapprentissage (state 1 ou 3)
+    Review,   // apprise, revenue à son échéance (state 2)
+}
+
+impl ReviewState {
+    fn from_db(state: i64) -> Result<ReviewState, AppError> {
+        match state {
+            0 => Ok(ReviewState::New),
+            1 | 3 => Ok(ReviewState::Learning),
+            2 => Ok(ReviewState::Review),
+            _ => Err(AppError::InvalidData("state")),
+        }
+    }
+}
+
 // Carte à réviser, envoyée au front : de quoi poser la question et montrer la réponse.
 #[derive(Debug, serde::Serialize)]
 pub(crate) struct ReviewCard {
     card_id: i64,
+    // Élément de la carte : sert au front à retrouver son grade dans l'instantané (D100 A).
+    item_id: i64,
     direction: Direction,
     // Rempli seulement pour direction = conjugation.
     conjugation: Option<ConjugationQuiz>,
-    is_new: bool,
+    state: ReviewState,
     kana: Option<String>, // None pour une fiche kanji
     romaji: Option<String>,
     kanji: Option<String>, // le caractère, pour une fiche kanji
@@ -366,9 +389,10 @@ impl SessionRow {
         };
         Ok(Some(ReviewCard {
             card_id: self.card_id,
+            item_id: self.item_id,
             direction: key.direction,
             conjugation,
-            is_new: self.state == 0,
+            state: ReviewState::from_db(self.state)?,
             kana: self.kana,
             romaji: self.romaji,
             kanji: self.kanji,
@@ -611,6 +635,16 @@ mod tests {
             assert_eq!(state_from_db(value).map(state_to_db).ok(), Some(value));
         }
         assert!(state_from_db(4).is_err());
+    }
+
+    #[test]
+    fn etat_de_revision_pour_les_compteurs() {
+        use super::ReviewState;
+        assert_eq!(ReviewState::from_db(0).ok(), Some(ReviewState::New));
+        assert_eq!(ReviewState::from_db(1).ok(), Some(ReviewState::Learning));
+        assert_eq!(ReviewState::from_db(3).ok(), Some(ReviewState::Learning));
+        assert_eq!(ReviewState::from_db(2).ok(), Some(ReviewState::Review));
+        assert!(ReviewState::from_db(4).is_err());
     }
 
     #[test]

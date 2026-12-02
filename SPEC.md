@@ -116,7 +116,10 @@ La conversation n'est pas sauvegardée en base ; elle est écrite dans le journa
 
 Démarrage après quelques jours d'usage réel de la V1 (D25). Ordre de réalisation (D26) :
 
-1. Thème "Nuit japonaise" soigné (palette et typos de `docs/archive/`), furigana. **Maquette en cours** (décidé le 2026-12-02) :
+1. Thème "Nuit japonaise" soigné (palette et typos de `docs/archive/`), furigana. **Maquette close, base du thème faite le 2026-12-02** (jetons de couleur, polices, barre latérale, choix du thème, pause des sessions). Reste : chaque écran au nouveau style, page d'ajout (D94), Éléments et Statistiques (D89 à D93). Décisions :
+   - Polices embarquées (D96 A) : Zen Kaku Gothic New et Zen Old Mincho par `@fontsource` (hors ligne) ; texte latin en Segoe UI.
+   - Pause des sessions dans la base du thème (D97 A).
+   - Fenêtre étroite (D98 A) : sous 900 px, la barre latérale se réduit aux kanji, libellés en info-bulle.
    - Palette (D80 A) : couleurs des archives gardées pour le décor ; ajout d'un mauve clair #A89BB8 pour le texte secondaire, d'une nuit profonde #14122A pour la navigation et d'un "cuivre texte" #8A4F33 pour le thème clair.
    - Couleurs des grades (D81 A, revue) : reprises de l'application actuelle (種 #D6D3D1, 芽 #A3E635, 葉 #10B981, 花 #F472B6, 桜 #E11D48), toujours avec le kanji et le libellé.
    - Thèmes (D82 A) : sombre par défaut ; choix sombre, clair ou "comme Windows" dans Réglages.

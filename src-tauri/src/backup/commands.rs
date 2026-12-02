@@ -147,7 +147,10 @@ mod tests {
              INSERT INTO setting (key, value) VALUES ('new_cards_per_day', '15');
              UPDATE particle_usage SET active = 1 WHERE id IN (1, 11);
              UPDATE particle_usage SET explanation = 'Explication corrigée' WHERE id = 2;
-             INSERT INTO conjugation_override (item_id, form, kana) VALUES (1, 'te', 'たべて');",
+             INSERT INTO conjugation_override (item_id, form, kana) VALUES (1, 'te', 'たべて');
+             INSERT INTO item (lesson_id, kind, kanji, meaning, on_readings, kun_readings)
+                 VALUES (1, 'kanji', '食', 'manger', 'ショク', 'た.べる');
+             INSERT INTO item_meaning (item_id, position, meaning) VALUES (2, 0, 'manger');",
         )
         .execute(&pool)
         .await
@@ -187,14 +190,17 @@ mod tests {
                     report.cards,
                     report.review_logs
                 ),
-                (1, 1, 1, 1, 3, 1)
+                (1, 1, 1, 2, 3, 1)
             );
 
             let before = repository::snapshot(&source, "t".into()).await.unwrap();
             let after = repository::snapshot(&target, "t".into()).await.unwrap();
             assert_eq!(before, after); // progression FSRS et historique compris (D24)
             assert_eq!(after.lessons[0].topic_id, Some(1)); // leçon rangée dans son topic (D62)
-            assert_eq!(after.item_meanings.len(), 2); // les deux sens, dans l'ordre
+            // Fiche kanji et ses lectures restituées (D67 A).
+            assert_eq!(after.items[1].kind, "kanji");
+            assert_eq!(after.items[1].kun_readings.as_deref(), Some("た.べる"));
+            assert_eq!(after.item_meanings.len(), 3); // les deux sens du mot, celui du kanji
             // Emplois de particules : 1 et 11 cochés, 20 (coché avant l'import) décoché.
             let active: Vec<i64> = after
                 .particle_usages
@@ -275,10 +281,11 @@ mod tests {
             Backup::from_json(&valid.replace(r#""settings":[]"#, r#""settings":[],"pirate":true"#))
                 .is_err()
         );
-        // Version 4 (topics) acceptée ; version trop ancienne ou future : refusée.
+        // Versions 4 (topics) et 5 (fiches kanji) acceptées ; trop ancienne ou future : refusée.
         assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":4"#)).is_ok());
+        assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":5"#)).is_ok());
         assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":2"#)).is_err());
-        assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":5"#)).is_err());
+        assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":6"#)).is_err());
     }
 
     // Fichier exporté le 2026-11-25 : emplois réduits à id + état, pas de corrections.

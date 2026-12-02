@@ -40,15 +40,19 @@ pub(crate) enum Direction {
     KanjiRead, // kanji => lecture + sens
     // forme du dictionnaire => forme conjuguée (D41) ; la forme est dans la colonne `form`
     Conjugation,
+    KanjiMeaning,  // fiche kanji (D67 A) : caractère => sens
+    KanjiReadings, // fiche kanji : caractère => lectures on et kun
 }
 
 impl Direction {
     // Tous les sens possibles.
-    pub(super) const ALL: [Direction; 4] = [
+    pub(super) const ALL: [Direction; 6] = [
         Direction::FrJp,
         Direction::JpFr,
         Direction::KanjiRead,
         Direction::Conjugation,
+        Direction::KanjiMeaning,
+        Direction::KanjiReadings,
     ];
 
     // Valeur de la colonne `direction` (plus de CHECK en base depuis la migration 20261126000200 :
@@ -59,6 +63,8 @@ impl Direction {
             Direction::JpFr => "jp_fr",
             Direction::KanjiRead => "kanji_read",
             Direction::Conjugation => "conjugation",
+            Direction::KanjiMeaning => "kanji_meaning",
+            Direction::KanjiReadings => "kanji_readings",
         }
     }
 
@@ -131,6 +137,21 @@ pub(super) fn wanted_cards(content: &ItemContent, known_forms: &[VerbForm]) -> V
             cards
         }
         ItemContent::Grammar { .. } => Vec::new(),
+        // Lectures : carte seulement si au moins une lecture est saisie.
+        ItemContent::Kanji {
+            on_readings,
+            kun_readings,
+            ..
+        } => {
+            let mut cards = vec![CardKey::plain(Direction::KanjiMeaning)];
+            let has_reading = [on_readings, kun_readings]
+                .iter()
+                .any(|r| r.as_deref().is_some_and(|r| !r.trim().is_empty()));
+            if has_reading {
+                cards.push(CardKey::plain(Direction::KanjiReadings));
+            }
+            cards
+        }
     }
 }
 
@@ -229,6 +250,8 @@ pub(super) struct SessionRow {
     kana: Option<String>,
     romaji: Option<String>,
     kanji: Option<String>,
+    on_readings: Option<String>,
+    kun_readings: Option<String>,
     example_jp: Option<String>,
     example_fr: Option<String>,
     // Sens de l'élément (table item_meaning), en tableau JSON décodé par sqlx.
@@ -288,10 +311,12 @@ pub(crate) struct ReviewCard {
     // Rempli seulement pour direction = conjugation.
     conjugation: Option<ConjugationQuiz>,
     is_new: bool,
-    kana: String,
+    kana: Option<String>, // None pour une fiche kanji
     romaji: Option<String>,
-    kanji: Option<String>,
+    kanji: Option<String>, // le caractère, pour une fiche kanji
     meanings: Vec<String>, // au moins un, dans l'ordre de saisie
+    on_readings: Option<String>,
+    kun_readings: Option<String>,
     example_jp: Option<String>,
     example_fr: Option<String>,
 }
@@ -302,7 +327,17 @@ impl SessionRow {
     pub(super) fn into_review_card(self) -> Result<Option<ReviewCard>, AppError> {
         let key = CardKey::from_db(&self.direction, self.form.as_deref())
             .ok_or(AppError::InvalidData("direction"))?;
-        let kana = self.kana.ok_or(AppError::InvalidData("kana"))?;
+        // Fiche kanji : pas de kana, le caractère est dans `kanji`. Mot : kana obligatoire.
+        let is_kanji_card = matches!(
+            key.direction,
+            Direction::KanjiMeaning | Direction::KanjiReadings
+        );
+        if is_kanji_card && self.kanji.is_none() {
+            return Err(AppError::InvalidData("kanji"));
+        }
+        if !is_kanji_card && self.kana.is_none() {
+            return Err(AppError::InvalidData("kana"));
+        }
         // Une carte sans sens ne pourrait être ni posée (fr_jp) ni corrigée (jp_fr).
         if self.meanings.is_empty() {
             return Err(AppError::InvalidData("meanings"));
@@ -310,7 +345,7 @@ impl SessionRow {
         let conjugation = match key.form {
             Some(form) => {
                 let quiz = ConjugationQuiz::build(
-                    &kana,
+                    self.kana.as_deref().unwrap_or_default(),
                     self.kanji.as_deref(),
                     self.word_type.as_deref(),
                     &self.overrides,
@@ -332,10 +367,12 @@ impl SessionRow {
             direction: key.direction,
             conjugation,
             is_new: self.state == 0,
-            kana,
+            kana: self.kana,
             romaji: self.romaji,
             kanji: self.kanji,
             meanings: self.meanings,
+            on_readings: self.on_readings,
+            kun_readings: self.kun_readings,
             example_jp: self.example_jp,
             example_fr: self.example_fr,
         }))
@@ -387,6 +424,35 @@ mod tests {
             .into_iter()
             .map(|k| k.direction)
             .collect()
+    }
+
+    #[test]
+    fn fiche_kanji_carte_sens_et_carte_lectures_si_saisies() {
+        let kanji = |on: Option<&str>, kun: Option<&str>| ItemContent::Kanji {
+            character: "食".into(),
+            meanings: vec!["manger".into()],
+            on_readings: on.map(String::from),
+            kun_readings: kun.map(String::from),
+        };
+        let directions = |content: &ItemContent| -> Vec<Direction> {
+            wanted_cards(content, &[VerbForm::Masu])
+                .into_iter()
+                .map(|k| k.direction)
+                .collect()
+        };
+        assert_eq!(
+            directions(&kanji(Some("ショク"), None)),
+            [Direction::KanjiMeaning, Direction::KanjiReadings]
+        );
+        // Aucune lecture (ou que des espaces) : pas de carte de lectures.
+        assert_eq!(
+            directions(&kanji(None, Some("  "))),
+            [Direction::KanjiMeaning]
+        );
+        assert_eq!(
+            CardKey::from_db("kanji_readings", None).map(|k| k.direction),
+            Some(Direction::KanjiReadings)
+        );
     }
 
     #[test]

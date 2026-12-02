@@ -6,6 +6,7 @@ import { api, errorMessage } from "../api";
 import { groupLessons } from "../lessonGroups";
 import type { Book, Lesson, ReviewCard, ReviewRating, ReviewScope, Topic } from "../types";
 import { VERB_FORM_LABELS } from "./ConjugationTable";
+import KanjiWords from "./KanjiWords";
 import LessonOptions from "./LessonOptions";
 import MeaningTags from "./MeaningTags";
 import { shuffled } from "../utils";
@@ -33,6 +34,21 @@ function Question({ card }: { card: ReviewCard }) {
       return <p className="text-4xl">{card.kana}</p>;
     case "kanji_read":
       return <p className="text-5xl">{card.kanji}</p>;
+    // Fiche kanji (D67 A) : le caractère seul, on demande son sens ou ses lectures.
+    case "kanji_meaning":
+      return (
+        <div className="space-y-2">
+          <p className="text-6xl">{card.kanji}</p>
+          <p className="text-lg text-stone-600">Sens ?</p>
+        </div>
+      );
+    case "kanji_readings":
+      return (
+        <div className="space-y-2">
+          <p className="text-6xl">{card.kanji}</p>
+          <p className="text-lg text-stone-600">Lectures on et kun ?</p>
+        </div>
+      );
     case "conjugation":
       // "たべる - forme en て ?" ; pour la forme du dictionnaire, la question part de ます.
       return card.conjugation === null ? null : (
@@ -62,6 +78,31 @@ function Answer({ card, showRomaji }: { card: ReviewCard; showRomaji: boolean })
       </div>
     );
   }
+  // Fiche kanji : sens, lectures et mots de la base qui l'utilisent.
+  if (card.direction === "kanji_meaning" || card.direction === "kanji_readings") {
+    return (
+      <div className="space-y-2 border-t border-stone-200 pt-4">
+        <MeaningTags meanings={card.meanings} size="md" centered />
+        {card.on_readings && (
+          <p className="text-xl">
+            <span className="text-sm text-stone-500">On : </span>
+            {card.on_readings}
+          </p>
+        )}
+        {card.kun_readings && (
+          <p className="text-xl">
+            <span className="text-sm text-stone-500">Kun : </span>
+            {card.kun_readings}
+          </p>
+        )}
+        {card.kanji && (
+          <div className="mx-auto max-w-sm text-left">
+            <KanjiWords character={card.kanji} />
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="space-y-1 border-t border-stone-200 pt-4">
       <p className="text-2xl">
@@ -87,6 +128,8 @@ const DIRECTION_LABELS = {
   jp_fr: "Japonais => français",
   kanji_read: "Lecture du kanji",
   conjugation: "Conjugaison",
+  kanji_meaning: "Kanji : sens",
+  kanji_readings: "Kanji : lectures",
 } as const; // as const : objet en lecture seule, valeurs gardées comme littéraux
 
 // Valeur du menu de leçons => portée de la session envoyée à Rust.

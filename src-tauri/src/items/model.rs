@@ -74,6 +74,24 @@ pub(crate) enum ItemContent {
         title: String,
         explanation: String,
     },
+    // Fiche kanji (D67 A) : le caractère, ses sens, ses lectures en texte libre.
+    Kanji {
+        character: String,
+        meanings: Vec<String>, // sens français, dans l'ordre (au moins un)
+        on_readings: Option<String>, // "ショク、ジキ"
+        kun_readings: Option<String>, // "た.べる、く.う"
+    },
+}
+
+// Mot de la base écrit avec un kanji donné (fiche kanji, D67 A).
+#[derive(Debug, serde::Serialize, sqlx::FromRow)]
+pub(crate) struct KanjiWord {
+    pub(super) id: i64,
+    pub(super) kana: String,
+    pub(super) kanji: String,
+    #[sqlx(json)]
+    pub(super) meanings: Vec<String>,
+    pub(super) active: bool,
 }
 
 // Élément renvoyé au front.
@@ -103,6 +121,8 @@ pub(super) struct ItemRow {
     word_type: Option<String>,
     title: Option<String>,
     explanation: Option<String>,
+    on_readings: Option<String>,
+    kun_readings: Option<String>,
     example_jp: Option<String>,
     example_fr: Option<String>,
     created_at: String,
@@ -140,6 +160,12 @@ impl ItemRow {
                 explanation: self
                     .explanation
                     .ok_or(AppError::InvalidData("explanation"))?,
+            },
+            "kanji" => ItemContent::Kanji {
+                character: self.kanji.ok_or(AppError::InvalidData("kanji"))?,
+                meanings: non_empty_meanings(self.meanings)?,
+                on_readings: self.on_readings,
+                kun_readings: self.kun_readings,
             },
             _ => return Err(AppError::InvalidData("kind")),
         };
@@ -188,6 +214,7 @@ pub(super) fn clean_meanings(meanings: &[String]) -> Vec<String> {
 pub(crate) enum ItemKind {
     Vocab,
     Grammar,
+    Kanji,
 }
 
 impl ItemKind {
@@ -196,6 +223,7 @@ impl ItemKind {
         match self {
             ItemKind::Vocab => "vocab",
             ItemKind::Grammar => "grammar",
+            ItemKind::Kanji => "kanji",
         }
     }
 }
@@ -274,6 +302,21 @@ impl CreateItemInput {
                     return Err(AppError::Validation("L'explication ne peut pas être vide"));
                 }
             }
+            ItemContent::Kanji {
+                character,
+                meanings,
+                ..
+            } => {
+                // Un seul caractère : la fiche décrit un kanji, pas un mot.
+                if character.trim().chars().count() != 1 {
+                    return Err(AppError::Validation(
+                        "Une fiche kanji porte sur un seul caractère",
+                    ));
+                }
+                if clean_meanings(meanings).is_empty() {
+                    return Err(AppError::Validation("Il faut au moins un sens"));
+                }
+            }
         }
         Ok(())
     }
@@ -297,6 +340,8 @@ mod tests {
             word_type: Some("ru_verb".into()),
             title: None,
             explanation: None,
+            on_readings: None,
+            kun_readings: None,
             example_jp: None,
             example_fr: None,
             created_at: "2026-11-22 00:00:00".into(),
@@ -362,7 +407,7 @@ mod tests {
     #[test]
     fn kind_inconnu_est_une_erreur() {
         let row = ItemRow {
-            kind: "kanji".into(),
+            kind: "inconnu".into(),
             ..vocab_row()
         };
         assert!(matches!(

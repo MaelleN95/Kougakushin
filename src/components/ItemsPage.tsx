@@ -14,6 +14,7 @@ import type {
   VerbWarning,
 } from "../types";
 import { ItemConjugation } from "./ConjugationTable";
+import KanjiWords from "./KanjiWords";
 import ItemForm, { type FormKind, WORD_TYPE_LABELS } from "./ItemForm";
 import LessonOptions from "./LessonOptions";
 import MeaningTags from "./MeaningTags";
@@ -49,6 +50,8 @@ export default function ItemsPage() {
   const [knownForms, setKnownForms] = useState<VerbForm[]>([]);
   const [verbWarnings, setVerbWarnings] = useState<VerbWarning[]>([]);
   const [openConjugationId, setOpenConjugationId] = useState<number | null>(null);
+  // Fiche kanji dont la liste des mots est dépliée (D67 A).
+  const [openKanjiId, setOpenKanjiId] = useState<number | null>(null);
 
   async function reloadItems() {
     try {
@@ -207,6 +210,7 @@ export default function ItemsPage() {
           <option value="">Tous les types</option>
           <option value="vocab">Vocabulaire</option>
           <option value="grammar">Grammaire</option>
+          <option value="kanji">Kanji</option>
         </select>
         <select
           className="field w-auto"
@@ -317,6 +321,40 @@ export default function ItemsPage() {
                         )}
                       </div>
                     )}
+                  </>
+                ) : item.content.kind === "kanji" ? (
+                  <>
+                    <p className="text-3xl">{item.content.character}</p>
+                    <div className="mt-1">
+                      <MeaningTags meanings={item.content.meanings} />
+                    </div>
+                    {item.content.on_readings && (
+                      <p className="text-sm">
+                        <span className="text-stone-500">On : </span>
+                        {item.content.on_readings}
+                      </p>
+                    )}
+                    {item.content.kun_readings && (
+                      <p className="text-sm">
+                        <span className="text-stone-500">Kun : </span>
+                        {item.content.kun_readings}
+                      </p>
+                    )}
+                    <div className="mt-1">
+                      <button
+                        className="text-sm text-red-800 underline"
+                        onClick={() =>
+                          setOpenKanjiId(openKanjiId === item.id ? null : item.id)
+                        }
+                      >
+                        {openKanjiId === item.id ? "Masquer les mots" : "Mots qui l'utilisent"}
+                      </button>
+                      {openKanjiId === item.id && (
+                        <div className="mt-1">
+                          <KanjiWords character={item.content.character} />
+                        </div>
+                      )}
+                    </div>
                   </>
                 ) : (
                   <>

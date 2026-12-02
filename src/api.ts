@@ -17,6 +17,7 @@ import type {
   Item,
   ItemFilter,
   ItemInput,
+  KanjiWord,
   Lesson,
   LessonInput,
   OllamaStatus,
@@ -58,6 +59,9 @@ export const api = {
 
   listItems: (filter: ItemFilter = {}) => invoke<Item[]>("list_items", { filter }),
   createItem: (input: ItemInput) => invoke<Item>("create_item", { input }),
+  // Mots de la base écrits avec ce kanji (fiche kanji, D67 A).
+  listKanjiWords: (character: string) =>
+    invoke<KanjiWord[]>("list_kanji_words", { character }),
   updateItem: (id: number, input: ItemInput) => invoke<Item>("update_item", { id, input }),
   setItemActive: (id: number, active: boolean) =>
     invoke<Item>("set_item_active", { id, active }),

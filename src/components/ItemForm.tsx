@@ -55,6 +55,7 @@ export default function ItemForm({
   // Le parent change la `key` du formulaire à chaque élément édité, ce qui le recrée.
   const vocab = editing?.content.kind === "vocab" ? editing.content : null;
   const grammar = editing?.content.kind === "grammar" ? editing.content : null;
+  const kanjiCard = editing?.content.kind === "kanji" ? editing.content : null;
 
   const [lessonId, setLessonId] = useState(editing?.lesson_id ?? defaultLessonId);
   // "verb" : mode Verbe du formulaire (D42) ; enregistré comme du vocabulaire avec son type.
@@ -68,7 +69,13 @@ export default function ItemForm({
   const [kana, setKana] = useState(vocab?.kana ?? "");
   const [romaji, setRomaji] = useState(vocab?.romaji ?? "");
   const [kanji, setKanji] = useState(vocab?.kanji ?? "");
-  const [meanings, setMeanings] = useState<string[]>(vocab?.meanings ?? [""]);
+  const [meanings, setMeanings] = useState<string[]>(
+    vocab?.meanings ?? kanjiCard?.meanings ?? [""],
+  );
+  // Fiche kanji (D67 A) : le caractère et ses lectures.
+  const [character, setCharacter] = useState(kanjiCard?.character ?? "");
+  const [onReadings, setOnReadings] = useState(kanjiCard?.on_readings ?? "");
+  const [kunReadings, setKunReadings] = useState(kanjiCard?.kun_readings ?? "");
   const [wordType, setWordType] = useState<WordType | "">(vocab?.word_type ?? "");
   const [title, setTitle] = useState(grammar?.title ?? "");
   const [explanation, setExplanation] = useState(grammar?.explanation ?? "");
@@ -129,16 +136,24 @@ export default function ItemForm({
   // (deny_unknown_fields refuserait un champ de l'autre type).
   function buildInput(): ItemInput {
     const content: ItemContent =
-      kind !== "grammar"
-        ? {
-            kind: "vocab",
-            kana: kana.trim(),
-            romaji: emptyToNull(romaji),
-            kanji: emptyToNull(kanji),
-            meanings, // nettoyés par Rust (espaces, sens vides, doublons)
-            word_type: wordType === "" ? null : wordType,
-          }
-        : { kind: "grammar", title: title.trim(), explanation: explanation.trim() };
+      kind === "grammar"
+        ? { kind: "grammar", title: title.trim(), explanation: explanation.trim() }
+        : kind === "kanji"
+          ? {
+              kind: "kanji",
+              character: character.trim(),
+              meanings, // nettoyés par Rust
+              on_readings: emptyToNull(onReadings),
+              kun_readings: emptyToNull(kunReadings),
+            }
+          : {
+              kind: "vocab",
+              kana: kana.trim(),
+              romaji: emptyToNull(romaji),
+              kanji: emptyToNull(kanji),
+              meanings, // nettoyés par Rust (espaces, sens vides, doublons)
+              word_type: wordType === "" ? null : wordType,
+            };
     // Adjectif : la saisie manuelle, sinon "" (forme calculée), sinon null (ne rien changer).
     const isAdjective = kind === "vocab" && isAdjectiveType(wordType);
     return {
@@ -156,6 +171,9 @@ export default function ItemForm({
     setRomaji("");
     setKanji("");
     setMeanings([""]);
+    setCharacter("");
+    setOnReadings("");
+    setKunReadings("");
     setWordType("");
     setNegative(null);
     setTitle("");
@@ -196,7 +214,7 @@ export default function ItemForm({
           <LessonOptions groups={lessonGroups} />
         </select>
         <div className="flex gap-1">
-          {(["vocab", "verb", "grammar"] as const).map((k) => (
+          {(["vocab", "verb", "grammar", "kanji"] as const).map((k) => (
             <button
               key={k}
               type="button"
@@ -207,13 +225,48 @@ export default function ItemForm({
                 if (k === "verb" && !isVerbType(wordType)) setWordType("");
               }}
             >
-              {k === "vocab" ? "Vocabulaire" : k === "verb" ? "Verbe" : "Grammaire"}
+              {k === "vocab"
+                ? "Vocabulaire"
+                : k === "verb"
+                  ? "Verbe"
+                  : k === "grammar"
+                    ? "Grammaire"
+                    : "Kanji"}
             </button>
           ))}
         </div>
       </div>
 
-      {kind !== "grammar" ? (
+      {kind === "kanji" ? (
+        <div className="space-y-2">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <input
+              ref={firstField}
+              className="field text-2xl"
+              placeholder="Kanji (un caractère, ex. 食)"
+              value={character}
+              onChange={(e) => setCharacter(e.target.value)}
+            />
+            <MeaningsField meanings={meanings} onChange={setMeanings} />
+            <input
+              className="field"
+              placeholder="Lectures on, en katakana (ex. ショク、ジキ)"
+              value={onReadings}
+              onChange={(e) => setOnReadings(e.target.value)}
+            />
+            <input
+              className="field"
+              placeholder="Lectures kun, en hiragana (ex. た.べる、く.う)"
+              value={kunReadings}
+              onChange={(e) => setKunReadings(e.target.value)}
+            />
+          </div>
+          <p className="text-sm text-stone-500">
+            Le point sépare la partie lue du kanji des kana qui suivent (た.べる : 食べる). Les
+            mots de ta base qui utilisent ce kanji s'affichent dans la liste, sous la fiche.
+          </p>
+        </div>
+      ) : kind !== "grammar" ? (
         <div className="space-y-2">
           <div className="grid gap-3 sm:grid-cols-2">
             <input

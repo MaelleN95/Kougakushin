@@ -8,8 +8,9 @@ use crate::error::AppError;
 pub(super) const FORMAT: &str = "kougakushin";
 // 2 : manuels (book) ajoutés ; 3 : sens des mots en liste (item_meaning, D43), état "je
 // connais" des emplois de particules et formes de conjugaison (card.form, conjugation_form) ;
-// 4 : topics (D62). Les fichiers v3 restent importables (sans topic).
-pub(super) const VERSION: u32 = 4;
+// 4 : topics (D62) ; 5 : fiches kanji (lectures on et kun, D67 A). Les fichiers v3 et v4
+// restent importables (sans topic, sans fiche kanji).
+pub(super) const VERSION: u32 = 5;
 const OLDEST_SUPPORTED_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, sqlx::FromRow)]
@@ -58,6 +59,11 @@ pub(super) struct ItemRecord {
     pub(super) word_type: Option<String>,
     pub(super) title: Option<String>,
     pub(super) explanation: Option<String>,
+    // Fiche kanji (D67 A) ; absentes des fichiers v3 et v4.
+    #[serde(default)]
+    pub(super) on_readings: Option<String>,
+    #[serde(default)]
+    pub(super) kun_readings: Option<String>,
     pub(super) example_jp: Option<String>,
     pub(super) example_fr: Option<String>,
     pub(super) created_at: String,

@@ -118,7 +118,7 @@ Démarrage après quelques jours d'usage réel de la V1 (D25). Ordre de réalisa
    - Grade d'un mot = sa carte la plus faible entre fr_jp et jp_fr. La carte kanji ne compte que pour 桜. Un vrai rappel réussi est exigé pour 花 et plus. La conjugaison est à part.
    - Un grade redescend honnêtement après un oubli ; la fin de session n'annonce que les montées.
    - Usage : filtre et tri "les plus fragiles d'abord" dans Éléments, annonce en fin de session, barres par leçon et par manuel.
-4. Fiches kanji dédiées (lectures on/kun, vocabulaire lié).
+4. Fiches kanji dédiées (lectures on/kun, vocabulaire lié). **Commencé le 2026-12-01** (D67 à D69) : un kanji est un élément de type `kanji` (caractère, sens, lectures on et kun), avec deux cartes, "kanji => sens" et "kanji => lectures" (si une lecture est saisie). Les mots de la base qui l'utilisent sont calculés à l'affichage.
 5. Sauvegarde automatique vers un dossier choisi, par exemple synchronisé (D27).
 6. Peut-être : audio, lecture TTS locale, puis réponse orale (Whisper). À décider plus tard.
 
@@ -153,11 +153,13 @@ Démarrage après quelques jours d'usage réel de la V1 (D25). Ordre de réalisa
 book      (id, title UNIQUE, created_at)              -- manuel, ex. "Marugoto A1"
 topic     (id, book_id, number, title, created_at)    -- topic d'un manuel, ex. "2 わたし" (D62)
 lesson    (id, book_id NULL, topic_id NULL, title, date, notes, created_at)
-item      (id, lesson_id, kind ['vocab'|'grammar'], active,
+item      (id, lesson_id, kind ['vocab'|'grammar'|'kanji'], active,
            kana, romaji, kanji, meaning, word_type,       -- vocab
            title, explanation,                            -- grammar
+           on_readings, kun_readings,                     -- kanji (caractère dans `kanji`)
            example_jp, example_fr, created_at, updated_at)
-card      (id, item_id, direction ['fr_jp'|'jp_fr'|'kanji_read'|'conjugation'],
+card      (id, item_id, direction ['fr_jp'|'jp_fr'|'kanji_read'|'conjugation'|
+                                  'kanji_meaning'|'kanji_readings'],
            form NULL,                                     -- forme verbale (conjugation)
            next_review_at, stability, difficulty, elapsed_days, scheduled_days,
            reps, lapses, state, last_review, created_at)

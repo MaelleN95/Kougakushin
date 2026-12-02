@@ -21,7 +21,8 @@ pub(super) async fn find_to_review(
     sqlx::query_as::<_, SessionRow>(
         r#"
         SELECT c.id AS card_id, c.direction, c.form, c.state, i.word_type,
-               i.kana, i.romaji, i.kanji, i.example_jp, i.example_fr,
+               i.kana, i.romaji, i.kanji, i.on_readings, i.kun_readings,
+               i.example_jp, i.example_fr,
                (SELECT json_group_array(m.meaning ORDER BY m.position)
                 FROM item_meaning m WHERE m.item_id = i.id) AS meanings,
                (SELECT json_group_array(json_object('form', o.form, 'kana', o.kana, 'kanji', o.kanji))
@@ -54,7 +55,8 @@ pub(super) async fn find_new(
     sqlx::query_as::<_, SessionRow>(
         r#"
         SELECT c.id AS card_id, c.direction, c.form, c.state, i.word_type,
-               i.kana, i.romaji, i.kanji, i.example_jp, i.example_fr,
+               i.kana, i.romaji, i.kanji, i.on_readings, i.kun_readings,
+               i.example_jp, i.example_fr,
                (SELECT json_group_array(m.meaning ORDER BY m.position)
                 FROM item_meaning m WHERE m.item_id = i.id) AS meanings,
                (SELECT json_group_array(json_object('form', o.form, 'kana', o.kana, 'kanji', o.kanji))

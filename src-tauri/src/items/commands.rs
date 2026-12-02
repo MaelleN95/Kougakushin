@@ -3,7 +3,7 @@
 use sqlx::SqlitePool;
 use tauri::State;
 
-use super::model::{CreateItemInput, Item, ItemFilter, ItemRow};
+use super::model::{CreateItemInput, Item, ItemFilter, ItemRow, KanjiWord};
 use super::repository;
 use crate::cards;
 use crate::error::{AppError, is_foreign_key_violation};
@@ -16,6 +16,9 @@ async fn reject_duplicate(
 ) -> Result<(), AppError> {
     if repository::vocab_duplicate_exists(&mut *conn, &input.content, exclude_id).await? {
         return Err(AppError::Conflict("Ce mot existe déjà dans ta base."));
+    }
+    if repository::kanji_duplicate_exists(&mut *conn, &input.content, exclude_id).await? {
+        return Err(AppError::Conflict("Ce kanji a déjà sa fiche."));
     }
     Ok(())
 }
@@ -40,6 +43,20 @@ pub(crate) async fn list_items(
 
     // collect sur des Result : s'arrête à la première ligne invalide et renvoie son erreur.
     rows.into_iter().map(ItemRow::into_item).collect()
+}
+
+// JS : invoke("list_kanji_words", { character: "食" }) : mots de la base écrits avec ce kanji
+// (D67 A), calculés à la lecture, actifs ou non.
+#[tauri::command]
+pub(crate) async fn list_kanji_words(
+    pool: State<'_, SqlitePool>,
+    character: String,
+) -> Result<Vec<KanjiWord>, AppError> {
+    let character = character.trim();
+    if character.chars().count() != 1 {
+        return Err(AppError::Validation("Un seul caractère attendu"));
+    }
+    Ok(repository::find_kanji_words(pool.inner(), character).await?)
 }
 
 #[tauri::command]

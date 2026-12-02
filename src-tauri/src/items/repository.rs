@@ -2,7 +2,7 @@
 
 use sqlx::{Executor, Sqlite, SqliteConnection, SqlitePool};
 
-use super::model::{CreateItemInput, ItemContent, ItemFilter, ItemRow, clean_meanings};
+use super::model::{CreateItemInput, ItemContent, ItemFilter, ItemRow, KanjiWord, clean_meanings};
 
 // Début commun des lectures d'un ItemRow. `meanings` : sens de la table item_meaning, en
 // tableau JSON dans l'ordre (`[]` pour la grammaire). La colonne item.meaning n'est pas lue :
@@ -12,7 +12,8 @@ macro_rules! select_item {
     () => {
         r#"
         SELECT id, lesson_id, kind, active, kana, romaji, kanji, word_type,
-               title, explanation, example_jp, example_fr, created_at, updated_at,
+               title, explanation, on_readings, kun_readings, example_jp, example_fr,
+               created_at, updated_at,
                (SELECT json_group_array(m.meaning ORDER BY m.position)
                 FROM item_meaning m WHERE m.item_id = item.id) AS meanings
         FROM item
@@ -33,6 +34,8 @@ struct ContentColumns<'a> {
     word_type: Option<&'static str>,
     title: Option<&'a str>,
     explanation: Option<&'a str>,
+    on_readings: Option<&'a str>,
+    kun_readings: Option<&'a str>,
 }
 
 fn content_columns(content: &ItemContent) -> ContentColumns<'_> {
@@ -55,6 +58,8 @@ fn content_columns(content: &ItemContent) -> ContentColumns<'_> {
                 word_type: word_type.map(|w| w.as_str()),
                 title: None,
                 explanation: None,
+                on_readings: None,
+                kun_readings: None,
             }
         }
         ItemContent::Grammar { title, explanation } => ContentColumns {
@@ -67,7 +72,37 @@ fn content_columns(content: &ItemContent) -> ContentColumns<'_> {
             word_type: None,
             title: Some(title.as_str()),
             explanation: Some(explanation.as_str()),
+            on_readings: None,
+            kun_readings: None,
         },
+        ItemContent::Kanji {
+            character,
+            meanings,
+            on_readings,
+            kun_readings,
+        } => {
+            let meanings = clean_meanings(meanings);
+            ContentColumns {
+                kind: "kanji",
+                kana: None,
+                romaji: None,
+                kanji: Some(character.trim()),
+                meaning: Some(meanings.join("; ")),
+                meanings,
+                word_type: None,
+                title: None,
+                explanation: None,
+                // Lecture vide => NULL.
+                on_readings: on_readings
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|r| !r.is_empty()),
+                kun_readings: kun_readings
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|r| !r.is_empty()),
+            }
+        }
     }
 }
 
@@ -102,7 +137,8 @@ pub(super) async fn find_all(
                OR kanji LIKE ?4 ESCAPE '\'
                OR EXISTS (SELECT 1 FROM item_meaning m
                           WHERE m.item_id = item.id AND m.meaning LIKE ?4 ESCAPE '\')
-               OR title LIKE ?4 ESCAPE '\' OR explanation LIKE ?4 ESCAPE '\')
+               OR title LIKE ?4 ESCAPE '\' OR explanation LIKE ?4 ESCAPE '\'
+               OR on_readings LIKE ?4 ESCAPE '\' OR kun_readings LIKE ?4 ESCAPE '\')
         ORDER BY created_at DESC, id DESC
         "#
     ))
@@ -158,8 +194,8 @@ pub(super) async fn insert(
     let id: i64 = sqlx::query_scalar(
         r#"
         INSERT INTO item (lesson_id, kind, kana, romaji, kanji, meaning, word_type,
-                          title, explanation, example_jp, example_fr)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                          title, explanation, on_readings, kun_readings, example_jp, example_fr)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         RETURNING id
         "#,
     )
@@ -172,6 +208,8 @@ pub(super) async fn insert(
     .bind(columns.word_type)
     .bind(columns.title)
     .bind(columns.explanation)
+    .bind(columns.on_readings)
+    .bind(columns.kun_readings)
     .bind(&input.example_jp)
     .bind(&input.example_fr)
     .fetch_one(&mut *conn)
@@ -197,7 +235,8 @@ pub(super) async fn update(
         r#"
         UPDATE item
         SET lesson_id = ?, kind = ?, kana = ?, romaji = ?, kanji = ?, meaning = ?,
-            word_type = ?, title = ?, explanation = ?, example_jp = ?, example_fr = ?,
+            word_type = ?, title = ?, explanation = ?, on_readings = ?, kun_readings = ?,
+            example_jp = ?, example_fr = ?,
             updated_at = datetime('now')
         WHERE id = ?
         RETURNING id
@@ -212,6 +251,8 @@ pub(super) async fn update(
     .bind(columns.word_type)
     .bind(columns.title)
     .bind(columns.explanation)
+    .bind(columns.on_readings)
+    .bind(columns.kun_readings)
     .bind(&input.example_jp)
     .bind(&input.example_fr)
     .bind(id)
@@ -290,6 +331,46 @@ where
         existing.sort();
         existing == wanted
     }))
+}
+
+// Vrai si une autre fiche kanji porte déjà sur ce caractère (index unique en base).
+pub(super) async fn kanji_duplicate_exists<'c, E>(
+    executor: E,
+    content: &ItemContent,
+    exclude_id: Option<i64>,
+) -> Result<bool, sqlx::Error>
+where
+    E: Executor<'c, Database = Sqlite>,
+{
+    let ItemContent::Kanji { character, .. } = content else {
+        return Ok(false);
+    };
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM item WHERE kind = 'kanji' AND kanji = ?1
+                        AND (?2 IS NULL OR id <> ?2))",
+    )
+    .bind(character.trim())
+    .bind(exclude_id)
+    .fetch_one(executor)
+    .await
+}
+
+// Mots de vocabulaire dont l'écriture en kanji contient ce caractère, dans l'ordre de saisie.
+pub(super) async fn find_kanji_words(
+    pool: &SqlitePool,
+    character: &str,
+) -> Result<Vec<KanjiWord>, sqlx::Error> {
+    sqlx::query_as::<_, KanjiWord>(
+        "SELECT i.id, i.kana, i.kanji, i.active,
+                (SELECT json_group_array(m.meaning ORDER BY m.position)
+                 FROM item_meaning m WHERE m.item_id = i.id) AS meanings
+         FROM item i
+         WHERE i.kind = 'vocab' AND instr(i.kanji, ?) > 0
+         ORDER BY i.id",
+    )
+    .bind(character)
+    .fetch_all(pool)
+    .await
 }
 
 // Supprime un élément ; false si l'id n'existe pas.
@@ -551,6 +632,103 @@ mod tests {
         });
     }
 
+    fn kanji_input(lesson_id: i64, character: &str) -> CreateItemInput {
+        serde_json::from_value(serde_json::json!({
+            "lesson_id": lesson_id,
+            "content": { "kind": "kanji", "character": character, "meanings": ["manger"],
+                         "on_readings": " ショク、ジキ ", "kun_readings": "" },
+            "example_jp": null, "example_fr": null,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn fiche_kanji_enregistree_relue_et_unique() {
+        tauri::async_runtime::block_on(async {
+            let pool = test_pool().await;
+            let mut conn = pool.acquire().await.unwrap();
+            let input = kanji_input(1, "食");
+            input.validate().unwrap();
+            let item = json(super::insert(&mut conn, &input).await.unwrap());
+            assert_eq!(item["content"]["kind"], "kanji");
+            assert_eq!(item["content"]["character"], "食");
+            assert_eq!(item["content"]["meanings"][0], "manger");
+            // Espaces retirés ; lecture vide => null.
+            assert_eq!(item["content"]["on_readings"], "ショク、ジキ");
+            assert!(item["content"]["kun_readings"].is_null());
+
+            // Doublon détecté par le code, et refusé par l'index unique en base.
+            let content = &kanji_input(2, "食").content;
+            assert!(
+                super::kanji_duplicate_exists(&mut *conn, content, None)
+                    .await
+                    .unwrap()
+            );
+            assert!(
+                !super::kanji_duplicate_exists(&mut *conn, content, Some(1))
+                    .await
+                    .unwrap()
+            );
+            assert!(
+                super::insert(&mut conn, &kanji_input(2, "食"))
+                    .await
+                    .is_err()
+            );
+
+            // Filtre par type et recherche dans les lectures.
+            drop(conn);
+            let kanji_only = ItemFilter {
+                kind: Some(ItemKind::Kanji),
+                ..ItemFilter::default()
+            };
+            assert_eq!(ids(&pool, kanji_only).await, vec![1]);
+            let by_reading = ItemFilter {
+                search: Some("ジキ".into()),
+                ..ItemFilter::default()
+            };
+            assert_eq!(ids(&pool, by_reading).await, vec![1]);
+        });
+    }
+
+    #[test]
+    fn fiche_kanji_refuse_plusieurs_caracteres_et_sans_sens() {
+        assert!(kanji_input(1, "食べ").validate().is_err());
+        assert!(kanji_input(1, " ").validate().is_err());
+        let mut no_meaning = kanji_input(1, "食");
+        if let ItemContent::Kanji { meanings, .. } = &mut no_meaning.content {
+            meanings.clear();
+        }
+        assert!(no_meaning.validate().is_err());
+    }
+
+    #[test]
+    fn mots_lies_a_un_kanji() {
+        tauri::async_runtime::block_on(async {
+            let pool = test_pool().await;
+            sqlx::raw_sql(
+                "INSERT INTO item (lesson_id, kind, kana, kanji, meaning) VALUES
+                     (1, 'vocab', 'たべる', '食べる', 'manger'),
+                     (1, 'vocab', 'のむ', '飲む', 'boire'),
+                     (1, 'vocab', 'たべもの', NULL, 'nourriture');
+                 INSERT INTO item_meaning (item_id, position, meaning)
+                     VALUES (1, 0, 'manger'), (2, 0, 'boire'), (3, 0, 'nourriture');",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            let words = super::find_kanji_words(&pool, "食").await.unwrap();
+            assert_eq!(words.len(), 1);
+            assert_eq!(words[0].kana, "たべる");
+            assert_eq!(words[0].meanings, ["manger"]);
+            assert!(
+                super::find_kanji_words(&pool, "水")
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+        });
+    }
+
     #[test]
     fn supprimer_renvoie_vrai_puis_faux() {
         tauri::async_runtime::block_on(async {
@@ -770,6 +948,14 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
+            // Migrations suivantes : schéma à jour pour relire les éléments (les reconstructions
+            // de la table item conservent les sens).
+            for migration in migrator.iter().filter(|m| m.version > 20261126000100) {
+                sqlx::raw_sql(migration.sql.clone())
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+            }
 
             assert_eq!(
                 meanings_of(&pool, 1).await,

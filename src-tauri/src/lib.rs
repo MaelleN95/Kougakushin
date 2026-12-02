@@ -26,8 +26,8 @@ use conjugation::{
     set_conjugation_override,
 };
 use items::{
-    create_item, delete_item, delete_items, list_items, move_items, set_item_active,
-    set_items_active, update_item,
+    create_item, delete_item, delete_items, list_items, list_kanji_words, move_items,
+    set_item_active, set_items_active, update_item,
 };
 use lessons::{create_lesson, delete_lesson, list_lessons, update_lesson};
 use particles::{
@@ -85,6 +85,7 @@ pub fn run() {
             delete_lesson,
             list_items,
             create_item,
+            list_kanji_words,
             update_item,
             set_item_active,
             delete_item,

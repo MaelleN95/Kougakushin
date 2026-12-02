@@ -62,7 +62,7 @@ export type WordType =
   | "demonstrative"
   | "other";
 
-export type ItemKind = "vocab" | "grammar";
+export type ItemKind = "vocab" | "grammar" | "kanji";
 
 // Union discriminée : `kind` dit quelle forme a l'objet (miroir de l'enum Rust ItemContent).
 // Après un `if (content.kind === "vocab")`, TS sait que `content.kana` existe.
@@ -79,7 +79,24 @@ export type ItemContent =
       kind: "grammar";
       title: string;
       explanation: string;
+    }
+  | {
+      // Fiche kanji (D67 A) : un caractère, ses sens, ses lectures en texte libre.
+      kind: "kanji";
+      character: string;
+      meanings: string[];
+      on_readings: string | null; // "ショク、ジキ"
+      kun_readings: string | null; // "た.べる、く.う"
     };
+
+// Mot de la base écrit avec un kanji donné (list_kanji_words).
+export type KanjiWord = {
+  id: number;
+  kana: string;
+  kanji: string;
+  meanings: string[];
+  active: boolean;
+};
 
 export type Item = {
   id: number;
@@ -146,7 +163,13 @@ export type VerbWarning = { item_id: number; issue: VerbIssue };
 
 // --- Révisions ---
 
-export type Direction = "fr_jp" | "jp_fr" | "kanji_read" | "conjugation";
+export type Direction =
+  | "fr_jp"
+  | "jp_fr"
+  | "kanji_read"
+  | "conjugation"
+  | "kanji_meaning" // fiche kanji : caractère => sens
+  | "kanji_readings"; // fiche kanji : caractère => lectures
 
 // Question d'une carte de conjugaison (calculée par Rust).
 export type ConjugationQuiz = {
@@ -163,10 +186,12 @@ export type ReviewCard = {
   direction: Direction;
   conjugation: ConjugationQuiz | null; // rempli seulement pour direction = "conjugation"
   is_new: boolean;
-  kana: string;
+  kana: string | null; // null pour une fiche kanji
   romaji: string | null;
-  kanji: string | null;
+  kanji: string | null; // le caractère, pour une fiche kanji
   meanings: string[]; // au moins un
+  on_readings: string | null;
+  kun_readings: string | null;
   example_jp: string | null;
   example_fr: string | null;
 };

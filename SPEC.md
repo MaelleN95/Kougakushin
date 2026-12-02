@@ -72,6 +72,8 @@ Chaque élément a un booléen **actif** (par défaut oui). Un élément inactif
 - Chaque carte a son propre suivi FSRS.
 - Session : "cartes à réviser aujourd'hui" + au plus **N nouvelles** par jour (N réglable, 10 par défaut). Option : réviser une leçon précise.
 - Je révèle la réponse, puis je note : **À revoir / Difficile / Bien / Facile**.
+- Une carte notée "À revoir" revient en fin de session, au plus 2 fois : au 3e "À revoir", elle quitte la session et ressort à sa prochaine échéance FSRS (D73 A).
+- Bouton "Terminer la session" toujours visible pendant les cartes (D73 B).
 - Fin de session : nombre de cartes, répartition des notes.
 
 Les points de grammaire ne sont pas en flashcards en V1 (ils servent au contexte de l'IA).

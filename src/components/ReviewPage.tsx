@@ -25,6 +25,8 @@ const EMPTY_TALLY: Tally = { again: 0, hard: 0, good: 0, easy: 0 };
 
 // Nouvelles cartes ajoutées par le bouton "de plus" quand la limite du jour est à 0.
 const DEFAULT_EXTRA_STEP = 10;
+// D73 A : au-delà, une carte "À revoir" ne revient plus dans la session en cours.
+const MAX_AGAIN_PER_SESSION = 3;
 
 // Question selon le sens de la carte (SPEC.md 3.3).
 function Question({ card }: { card: ReviewCard }) {
@@ -162,6 +164,8 @@ export default function ReviewPage({ kanjiOnly = false }: Props) {
   const [revealed, setRevealed] = useState(false);
   const [busy, setBusy] = useState(false); // évite une double note pendant l'appel à Rust
   const [tally, setTally] = useState<Tally>(EMPTY_TALLY);
+  // Nombre de "À revoir" reçus par carte pendant la session (D73 : limite anti-boucle).
+  const [againCounts, setAgainCounts] = useState<Record<number, number>>({});
   // Nouvelles cartes demandées en plus de la limite du jour, cumulées pendant la visite.
   const [extraNew, setExtraNew] = useState(0);
   const [moreNewAvailable, setMoreNewAvailable] = useState(false);
@@ -191,6 +195,7 @@ export default function ReviewPage({ kanjiOnly = false }: Props) {
       setIndex(0);
       setRevealed(false);
       setTally(EMPTY_TALLY);
+      setAgainCounts({});
       setError(null);
     } catch (e) {
       setError(errorMessage(e));
@@ -204,7 +209,15 @@ export default function ReviewPage({ kanjiOnly = false }: Props) {
       await api.reviewCard(current.card_id, rating);
       setTally((t) => ({ ...t, [rating]: t[rating] + 1 }));
       // "À revoir" : la carte revient en fin de session (FSRS la reprogramme dans quelques minutes).
-      if (rating === "again") setQueue((q) => (q === null ? q : [...q, current]));
+      // D73 A : au 3e "À revoir" de la session, elle n'y revient plus. FSRS l'a déjà
+      // reprogrammée, elle ressortira à sa prochaine échéance.
+      if (rating === "again") {
+        const count = (againCounts[current.card_id] ?? 0) + 1;
+        setAgainCounts((c) => ({ ...c, [current.card_id]: count }));
+        if (count < MAX_AGAIN_PER_SESSION) {
+          setQueue((q) => (q === null ? q : [...q, current]));
+        }
+      }
       setIndex((i) => i + 1);
       setRevealed(false);
     } catch (e) {
@@ -212,6 +225,14 @@ export default function ReviewPage({ kanjiOnly = false }: Props) {
     } finally {
       setBusy(false);
     }
+  }
+
+  // D73 B : arrêter la session en cours. Sans note donnée, on revient au choix de leçon ;
+  // sinon on coupe la file à la carte en cours pour afficher le bilan.
+  function endSession() {
+    const total = Object.values(tally).reduce((sum, n) => sum + n, 0);
+    if (total === 0) setQueue(null);
+    else setQueue((q) => (q === null ? q : q.slice(0, index)));
   }
 
   // Raccourcis clavier, réinstallés à chaque carte pour lire l'état à jour.
@@ -228,7 +249,7 @@ export default function ReviewPage({ kanjiOnly = false }: Props) {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey); // nettoyage avant la prochaine pose
-  }, [current, revealed, busy]);
+  }, [current, revealed, busy, againCounts]);
 
   // --- Avant la session ---
   if (queue === null) {
@@ -299,9 +320,14 @@ export default function ReviewPage({ kanjiOnly = false }: Props) {
     <section className="space-y-6">
       <div className="flex items-baseline justify-between">
         <h2 className="text-xl font-semibold">{title}</h2>
-        <p className="text-sm text-stone-500">
-          {index + 1} / {queue.length}
-        </p>
+        <div className="flex items-baseline gap-3">
+          <p className="text-sm text-stone-500">
+            {index + 1} / {queue.length}
+          </p>
+          <button className="btn" disabled={busy} onClick={endSession}>
+            Terminer la session
+          </button>
+        </div>
       </div>
 
       {/* Progression de la session (la file s'allonge quand une carte "À revoir" revient). */}

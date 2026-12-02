@@ -10,11 +10,11 @@ use crate::items::ItemContent;
 // Toujours le même, pour que la comparaison de textes `next_review_at <= ?` reste chronologique.
 const DB_DATE_FORMAT: &str = "%Y-%m-%d %H:%M:%S";
 
-pub(super) fn to_db_date(date: DateTime<Utc>) -> String {
+pub(crate) fn to_db_date(date: DateTime<Utc>) -> String {
     date.format(DB_DATE_FORMAT).to_string()
 }
 
-fn from_db_date(text: &str, field: &'static str) -> Result<DateTime<Utc>, AppError> {
+pub(crate) fn from_db_date(text: &str, field: &'static str) -> Result<DateTime<Utc>, AppError> {
     NaiveDateTime::parse_from_str(text, DB_DATE_FORMAT)
         .map(|naive| naive.and_utc())
         .map_err(|_| AppError::InvalidData(field))

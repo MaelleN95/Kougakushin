@@ -10,6 +10,7 @@ mod items;
 mod lessons;
 mod particles;
 mod settings;
+mod stats;
 mod topics;
 
 use ai::{
@@ -35,6 +36,7 @@ use particles::{
     set_particle_usage_active, update_particle_usage,
 };
 use settings::{get_settings, update_settings};
+use stats::{get_grade_snapshot, get_stats_overview, list_grade_ups, list_word_progress};
 use tauri::Manager;
 use topics::{create_topic, delete_topic, list_topics, update_topic};
 
@@ -95,6 +97,10 @@ pub fn run() {
             get_review_session,
             review_card,
             list_kanji_progress,
+            get_stats_overview,
+            list_word_progress,
+            get_grade_snapshot,
+            list_grade_ups,
             conjugate_verb,
             conjugate_adjective,
             list_conjugation_forms,

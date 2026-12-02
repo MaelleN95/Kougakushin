@@ -334,3 +334,61 @@ export type ImportReport = {
   review_logs: number;
   safety_backup: string; // copie automatique de l'état d'avant l'import
 };
+
+// --- Statistiques et grades (V2 point 3, D49 à D53, D76 à D79) ---
+
+// Du plus faible au plus fort : 種 graine, 芽 pousse, 葉 feuille, 花 fleur, 桜 cerisier.
+export type Grade = "seed" | "sprout" | "leaf" | "flower" | "sakura";
+export type GradeCounts = Record<Grade, number>;
+
+export type CardProgress = {
+  direction: Direction;
+  form: string | null;
+  state: number; // 0 nouvelle, 1 apprentissage, 2 révision, 3 réapprentissage
+  stability: number; // en jours
+  next_review_at: string; // UTC, format "AAAA-MM-JJ HH:MM:SS"
+  reps: number;
+  real_recall: boolean;
+  again_count: number;
+  recent_ratings: number[]; // 1 À revoir ... 4 Facile, la plus récente d'abord
+};
+
+// Un mot ou une fiche kanji avec son grade (null : aucune carte principale).
+export type WordProgress = {
+  item_id: number;
+  kind: "vocab" | "kanji";
+  kana: string | null;
+  kanji: string | null; // le caractère pour une fiche kanji
+  meanings: string[];
+  lesson_id: number;
+  active: boolean;
+  grade: Grade | null;
+  weakest_stability: number;
+  next_review_at: string | null;
+  again_count: number;
+  cards: CardProgress[];
+};
+
+export type DayCount = { date: string; count: number }; // date locale "AAAA-MM-JJ"
+
+export type StatsOverview = {
+  active_words: number;
+  reviews_today: number;
+  due_now: number;
+  streak_days: number;
+  success_rate: number | null; // 0 à 1, sur 30 jours
+  days: DayCount[]; // 84 jours, le plus ancien d'abord
+  word_grades: GradeCounts;
+  kanji_grades: GradeCounts;
+  lessons: { lesson_id: number; grades: GradeCounts }[];
+};
+
+export type ItemGrade = { item_id: number; grade: Grade };
+
+export type GradeUp = {
+  item_id: number;
+  kana: string | null;
+  kanji: string | null;
+  from: Grade;
+  to: Grade;
+};

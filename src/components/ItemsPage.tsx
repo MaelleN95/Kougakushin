@@ -1,10 +1,12 @@
 // Écran des éléments : filtres, formulaire rapide et liste.
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, errorMessage } from "../api";
+import { GRADE_ORDER, gradeText } from "../grades";
 import { groupLessons } from "../lessonGroups";
 import type {
   Book,
+  Grade,
   Item,
   ItemFilter,
   ItemKind,
@@ -12,13 +14,16 @@ import type {
   Topic,
   VerbForm,
   VerbWarning,
+  WordProgress,
 } from "../types";
 import { ItemConjugation } from "./ConjugationTable";
+import GradeBadge from "./GradeBadge";
 import KanjiWords from "./KanjiWords";
 import ItemForm, { type FormKind, WORD_TYPE_LABELS } from "./ItemForm";
 import LessonOptions from "./LessonOptions";
 import MeaningTags from "./MeaningTags";
 import SelectionBar from "./SelectionBar";
+import { byFragility } from "./WordProgressList";
 import { isAdjectiveType } from "./AdjectiveNegativeField";
 import { isVerbType } from "./VerbFields";
 
@@ -52,6 +57,10 @@ export default function ItemsPage() {
   const [openConjugationId, setOpenConjugationId] = useState<number | null>(null);
   // Fiche kanji dont la liste des mots est dépliée (D67 A).
   const [openKanjiId, setOpenKanjiId] = useState<number | null>(null);
+  // Grades (D78 A) : calculés en Rust, relus avec la liste. Filtre et tri faits ici.
+  const [progress, setProgress] = useState<Map<number, WordProgress>>(new Map());
+  const [gradeFilter, setGradeFilter] = useState<Grade | "">("");
+  const [fragileFirst, setFragileFirst] = useState(false);
 
   async function reloadItems() {
     try {
@@ -59,6 +68,8 @@ export default function ItemsPage() {
       setItems(list);
       setSelected((current) => current.filter((id) => list.some((item) => item.id === id)));
       setVerbWarnings(await api.listVerbWarnings());
+      const words = await api.listWordProgress();
+      setProgress(new Map(words.map((w) => [w.item_id, w])));
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -82,6 +93,28 @@ export default function ItemsPage() {
   useEffect(() => {
     reloadItems();
   }, [filter]);
+
+  // Éléments affichés : filtre par grade (la grammaire n'a pas de grade) et tri "les plus
+  // fragiles d'abord" (même ordre que l'onglet Statistiques). Sinon, l'ordre de Rust.
+  const shown = useMemo(() => {
+    let list = items;
+    if (gradeFilter !== "") list = list.filter((i) => progress.get(i.id)?.grade === gradeFilter);
+    if (fragileFirst) {
+      const rank = (i: Item) => progress.get(i.id);
+      list = [...list].sort((a, b) => {
+        const pa = rank(a);
+        const pb = rank(b);
+        if (!pa || !pb) return pa ? -1 : pb ? 1 : 0; // sans grade (grammaire) : à la fin
+        return byFragility(pa, pb);
+      });
+    }
+    return list;
+  }, [items, progress, gradeFilter, fragileFirst]);
+
+  // La sélection reste limitée aux éléments affichés, même quand le filtre de grade change.
+  useEffect(() => {
+    setSelected((current) => current.filter((id) => shown.some((item) => item.id === id)));
+  }, [shown]);
 
   // Modifie un seul critère ; undefined = critère retiré (absent du JSON envoyé).
   function updateFilter(patch: Partial<ItemFilter>) {
@@ -223,15 +256,35 @@ export default function ItemsPage() {
           <option value="false">Inactifs</option>
           <option value="">Actifs et inactifs</option>
         </select>
+        <select
+          className="field w-auto"
+          value={gradeFilter}
+          onChange={(e) => setGradeFilter(e.target.value as Grade | "")}
+        >
+          <option value="">Tous les grades</option>
+          {GRADE_ORDER.map((g) => (
+            <option key={g} value={g}>
+              {gradeText(g)}
+            </option>
+          ))}
+        </select>
+        <label className="flex items-center gap-1 text-sm">
+          <input
+            type="checkbox"
+            checked={fragileFirst}
+            onChange={(e) => setFragileFirst(e.target.checked)}
+          />
+          Les plus fragiles d'abord
+        </label>
       </div>
 
-      {items.length > 0 && (
+      {shown.length > 0 && (
         <SelectionBar
           count={selected.length}
-          visibleCount={items.length}
+          visibleCount={shown.length}
           lessonGroups={lessonGroups}
           busy={bulkBusy}
-          onSelectAll={() => setSelected(items.map((item) => item.id))}
+          onSelectAll={() => setSelected(shown.map((item) => item.id))}
           onClear={() => setSelected([])}
           onSetActive={(active) =>
             runBulk(
@@ -246,11 +299,11 @@ export default function ItemsPage() {
       {bulkMessage && <p className="text-sm text-stone-600">{bulkMessage}</p>}
       {error && <p className="error">{error}</p>}
 
-      {items.length === 0 ? (
+      {shown.length === 0 ? (
         <p className="text-stone-500">Aucun élément ne correspond.</p>
       ) : (
         <ul className="space-y-2">
-          {items.map((item) => (
+          {shown.map((item) => (
             <li
               key={item.id}
               // Sélectionné : bordure et fond rouges légers (couleur d'accent de l'app).
@@ -266,6 +319,11 @@ export default function ItemsPage() {
                 onChange={() => toggleSelected(item.id)}
               />
               <div className="min-w-0 flex-1">
+                {progress.get(item.id)?.grade && (
+                  <span className="float-right ml-2">
+                    <GradeBadge grade={progress.get(item.id)?.grade ?? null} />
+                  </span>
+                )}
                 {/* Narrowing : dans chaque branche, TS connaît les champs disponibles. */}
                 {item.content.kind === "vocab" ? (
                   <>

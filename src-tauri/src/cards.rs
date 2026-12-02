@@ -12,3 +12,6 @@ pub(crate) use repository::sync_for_item;
 
 // Appelé par `conjugation` quand une forme est activée ou désactivée.
 pub(crate) use repository::sync_conjugation_form;
+
+// Conversions de dates de la base, partagées avec `stats`.
+pub(crate) use model::{from_db_date, to_db_date};

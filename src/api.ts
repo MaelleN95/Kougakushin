@@ -18,6 +18,10 @@ import type {
   ItemFilter,
   ItemInput,
   KanjiProgress,
+  StatsOverview,
+  WordProgress,
+  ItemGrade,
+  GradeUp,
   KanjiWord,
   Lesson,
   LessonInput,
@@ -78,6 +82,11 @@ export const api = {
   // Grille de l'onglet Kanji : toutes les fiches et leur état (D70 B).
   listKanjiProgress: () => invoke<KanjiProgress[]>("list_kanji_progress"),
 
+  // Statistiques et grades (V2 point 3).
+  getStatsOverview: () => invoke<StatsOverview>("get_stats_overview"),
+  listWordProgress: () => invoke<WordProgress[]>("list_word_progress"),
+  getGradeSnapshot: () => invoke<ItemGrade[]>("get_grade_snapshot"),
+  listGradeUps: (before: ItemGrade[]) => invoke<GradeUp[]>("list_grade_ups", { before }),
   getReviewSession: (scope: ReviewScope, extraNew = 0) =>
     invoke<ReviewSession>("get_review_session", { ...scope, extraNew }),
   reviewCard: (cardId: number, rating: ReviewRating) =>

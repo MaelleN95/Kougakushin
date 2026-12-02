@@ -4,7 +4,17 @@
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import { groupLessons } from "../lessonGroups";
-import type { Book, Lesson, ReviewCard, ReviewRating, ReviewScope, Topic } from "../types";
+import { gradeText } from "../grades";
+import type {
+  Book,
+  GradeUp,
+  ItemGrade,
+  Lesson,
+  ReviewCard,
+  ReviewRating,
+  ReviewScope,
+  Topic,
+} from "../types";
 import { VERB_FORM_LABELS } from "./ConjugationTable";
 import KanjiGrid from "./KanjiGrid";
 import KanjiWords from "./KanjiWords";
@@ -166,6 +176,9 @@ export default function ReviewPage({ kanjiOnly = false }: Props) {
   const [tally, setTally] = useState<Tally>(EMPTY_TALLY);
   // Nombre de "À revoir" reçus par carte pendant la session (D73 : limite anti-boucle).
   const [againCounts, setAgainCounts] = useState<Record<number, number>>({});
+  // Grades pris au début de la session, comparés à la fin (D78 A : annonce des montées).
+  const [gradesBefore, setGradesBefore] = useState<ItemGrade[] | null>(null);
+  const [gradeUps, setGradeUps] = useState<GradeUp[]>([]);
   // Nouvelles cartes demandées en plus de la limite du jour, cumulées pendant la visite.
   const [extraNew, setExtraNew] = useState(0);
   const [moreNewAvailable, setMoreNewAvailable] = useState(false);
@@ -188,6 +201,9 @@ export default function ReviewPage({ kanjiOnly = false }: Props) {
 
   async function startSession(extra: number) {
     try {
+      // Instantané des grades avant la moindre note (une erreur ici n'empêche pas de réviser).
+      setGradeUps([]);
+      setGradesBefore(await api.getGradeSnapshot().catch(() => null));
       const session = await api.getReviewSession({ ...toScope(choice), kanjiOnly }, extra);
       setQueue(shuffled(session.cards));
       setMoreNewAvailable(session.more_new_available);
@@ -251,6 +267,16 @@ export default function ReviewPage({ kanjiOnly = false }: Props) {
     return () => window.removeEventListener("keydown", onKey); // nettoyage avant la prochaine pose
   }, [current, revealed, busy, againCounts]);
 
+  // Fin de session : grades qui ont monté depuis l'instantané (calcul en Rust, D52).
+  const finished = queue !== null && current === null;
+  useEffect(() => {
+    if (!finished || gradesBefore === null) return;
+    api
+      .listGradeUps(gradesBefore)
+      .then(setGradeUps)
+      .catch((e) => setError(errorMessage(e)));
+  }, [finished, gradesBefore]);
+
   // --- Avant la session ---
   if (queue === null) {
     return (
@@ -294,6 +320,23 @@ export default function ReviewPage({ kanjiOnly = false }: Props) {
                   </li>
                 ))}
               </ul>
+              {gradeUps.length > 0 && (
+                <div className="space-y-1 border-t border-stone-200 pt-3">
+                  <p className="font-medium">Ça pousse : {gradeUps.length} grade(s) en hausse</p>
+                  <ul className="text-sm">
+                    {gradeUps.map((up) => (
+                      <li key={up.item_id}>
+                        <span className="font-medium">{up.kanji ?? up.kana}</span>
+                        {up.kanji && up.kana && (
+                          <span className="ml-1 text-stone-500">{up.kana}</span>
+                        )}
+                        {" : "}
+                        {gradeText(up.from)} → {gradeText(up.to)}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </>
           )}
           <div className="flex flex-wrap gap-2">

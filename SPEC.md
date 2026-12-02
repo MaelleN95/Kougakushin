@@ -118,12 +118,17 @@ Démarrage après quelques jours d'usage réel de la V1 (D25). Ordre de réalisa
 
 1. Thème "Nuit japonaise" soigné (palette et typos de `docs/archive/`), furigana.
 2. Conjugaisons : génération algorithmique des formes verbales (en Rust) + flashcards de grammaire. **Fait le 2026-11-25** (D40 à D42), avec le catalogue des particules (D37, D38 ; leurs flashcards plus tard, D39) et les sens en liste (D43). La copule です est rangée avec les verbes irréguliers, tableau écrit en dur (D55).
-3. Statistiques et suivi de régularité, avec les **grades par mot** (D49 à D53, codés avec ce chantier) :
+3. Statistiques et suivi de régularité, avec les **grades par mot** (D49 à D53). **Fait le 2026-12-02** (D76 à D79) :
    - Calculés à l'affichage depuis la stabilité FSRS, jamais stockés (pas de migration ni de sauvegarde).
    - 5 grades sur le thème de la plante : 種 graine (jamais révisé), 芽 pousse (en apprentissage ou moins de 7 jours), 葉 feuille (7 à 21 jours), 花 fleur (21 à 90 jours), 桜 sakura (90 jours et plus).
    - Grade d'un mot = sa carte la plus faible entre fr_jp et jp_fr. La carte kanji ne compte que pour 桜. Un vrai rappel réussi est exigé pour 花 et plus. La conjugaison est à part.
    - Un grade redescend honnêtement après un oubli ; la fin de session n'annonce que les montées.
    - Usage : filtre et tri "les plus fragiles d'abord" dans Éléments, annonce en fin de session, barres par leçon et par manuel.
+   - Affichage : kanji, lecture et traduction de chaque grade (種 たね - graine, 芽 め - pousse, 葉 は - feuille, 花 はな - fleur, 桜 さくら - cerisier en fleur). "Vrai rappel" = une note "Difficile" ou mieux alors que la carte était en révision (state 2 dans review_log).
+   - Onglet Statistiques (D76 A) : chiffres clés (mots actifs, révisions du jour, cartes à revoir, série de jours, réussite sur 30 jours hors cartes nouvelles), calendrier de 12 semaines en jours locaux, barres de grades (mots, kanji, chaque leçon), liste des mots "les plus fragiles d'abord" avec filtres et détail des cartes.
+   - Fiches kanji (D77 A) : grade de la plus faible de leurs cartes sens et lectures, mêmes seuils.
+   - Éléments et fin de session (D78 A) : filtre par grade et tri "les plus fragiles d'abord" dans Éléments ; instantané des grades au début de chaque session, montées annoncées à la fin.
+   - Éléments désactivés (D79 A) : masqués dans la liste des Statistiques, case "Afficher les désactivés".
 4. Fiches kanji dédiées (lectures on/kun, vocabulaire lié). **Commencé le 2026-12-01** (D67 à D69) : un kanji est un élément de type `kanji` (caractère, sens, lectures on et kun), avec deux cartes, "kanji => sens" et "kanji => lectures" (si une lecture est saisie). Les mots de la base qui l'utilisent sont calculés à l'affichage.
    - Onglet Kanji (D70 B) : session de révision limitée aux fiches kanji, et grille de tous les kanji colorée selon leur état (jamais révisé, à revoir aujourd'hui, révisé). Un kanji s'active avec sa leçon (D71 A). Une seule limite de nouvelles cartes par jour, partagée avec les mots (D72 A).
 5. Sauvegarde automatique vers un dossier choisi, par exemple synchronisé (D27).

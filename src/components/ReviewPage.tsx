@@ -21,6 +21,8 @@ import KanjiWords from "./KanjiWords";
 import LessonOptions from "./LessonOptions";
 import MeaningTags from "./MeaningTags";
 import { shuffled } from "../utils";
+import PageHeader from "./PageHeader";
+import { pageKanji } from "../pages";
 
 const RATINGS: { rating: ReviewRating; label: string; key: string; className: string }[] = [
   { rating: "again", label: "À revoir", key: "1", className: "btn-danger" },
@@ -281,7 +283,7 @@ export default function ReviewPage({ kanjiOnly = false }: Props) {
   if (queue === null) {
     return (
       <section className="space-y-6">
-        <h2 className="text-xl font-semibold">{title}</h2>
+        <PageHeader kanji={pageKanji(kanjiOnly ? "kanji" : "review")} title={title} />
         <div className="card flex flex-wrap items-center gap-3">
           <select
             className="field w-auto"
@@ -306,7 +308,7 @@ export default function ReviewPage({ kanjiOnly = false }: Props) {
     const total = Object.values(tally).reduce((sum, n) => sum + n, 0);
     return (
       <section className="space-y-6">
-        <h2 className="text-xl font-semibold">{title}</h2>
+        <PageHeader kanji={pageKanji(kanjiOnly ? "kanji" : "review")} title={title} />
         <div className="card space-y-3">
           {total === 0 ? (
             <p>Aucune carte à réviser pour l'instant.</p>
@@ -361,17 +363,20 @@ export default function ReviewPage({ kanjiOnly = false }: Props) {
   // --- Carte en cours ---
   return (
     <section className="space-y-6">
-      <div className="flex items-baseline justify-between">
-        <h2 className="text-xl font-semibold">{title}</h2>
-        <div className="flex items-baseline gap-3">
-          <p className="text-sm text-muted">
-            {index + 1} / {queue.length}
-          </p>
-          <button className="btn" disabled={busy} onClick={endSession}>
-            Terminer la session
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        kanji={pageKanji(kanjiOnly ? "kanji" : "review")}
+        title={title}
+        actions={
+          <>
+            <p className="text-sm text-muted">
+              {index + 1} / {queue.length}
+            </p>
+            <button className="btn" disabled={busy} onClick={endSession}>
+              Terminer la session
+            </button>
+          </>
+        }
+      />
 
       {/* Progression de la session (la file s'allonge quand une carte "À revoir" revient). */}
       <div className="h-2 rounded-full bg-raised">

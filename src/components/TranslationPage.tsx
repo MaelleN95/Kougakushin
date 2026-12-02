@@ -17,6 +17,8 @@ import type {
   TranslationExercise,
   Verdict,
 } from "../types";
+import PageHeader from "./PageHeader";
+import { pageKanji } from "../pages";
 
 const VERDICTS: Record<Verdict, { label: string; className: string }> = {
   correct: { label: "Correct", className: "bg-ok-soft text-ok" },
@@ -178,7 +180,7 @@ export default function TranslationPage() {
   if (phase === "setup") {
     return (
       <section className="space-y-6">
-        <h2 className="text-xl font-semibold">Traduction</h2>
+        <PageHeader kanji={pageKanji("translation")} title="Traduction" />
         <div className="card space-y-4">
           <div className="flex gap-1">
             {DIRECTIONS.map((d) => (
@@ -210,7 +212,7 @@ export default function TranslationPage() {
     const count = (verdict: Verdict) => done.filter((d) => d.correction.verdict === verdict).length;
     return (
       <section className="space-y-6">
-        <h2 className="text-xl font-semibold">Bilan de la série</h2>
+        <PageHeader kanji={pageKanji("translation")} title="Bilan de la série" />
         <div className="card flex gap-6 text-sm">
           {(Object.keys(VERDICTS) as Verdict[]).map((v) => (
             <p key={v}>
@@ -256,12 +258,15 @@ export default function TranslationPage() {
 
   return (
     <section className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="text-xl font-semibold">Traduction</h2>
-        <button className="btn" onClick={backToSetup}>
-          Changer de réglages
-        </button>
-      </div>
+      <PageHeader
+        kanji={pageKanji("translation")}
+        title="Traduction"
+        actions={
+          <button className="btn" onClick={backToSetup}>
+            Changer de réglages
+          </button>
+        }
+      />
 
       {/* Progression : phrase en cours, et phrases déjà préparées (plus clair). */}
       <div className="space-y-1">

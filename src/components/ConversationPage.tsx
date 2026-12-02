@@ -17,6 +17,8 @@ import type {
   ThemeInfo,
   Topic,
 } from "../types";
+import PageHeader from "./PageHeader";
+import { pageKanji } from "../pages";
 
 // Message affiché : celui de l'IA garde ses aides (traduction, indice) et leur état d'affichage.
 type Entry =
@@ -196,7 +198,7 @@ export default function ConversationPage() {
   if (start === null) {
     return (
       <section className="space-y-6">
-        <h2 className="text-xl font-semibold">Conversation</h2>
+        <PageHeader kanji={pageKanji("conversation")} title="Conversation" />
         <div className="card space-y-4">
           <div className="space-y-1">
             <p className="text-sm font-medium">Situation</p>
@@ -230,7 +232,7 @@ export default function ConversationPage() {
   if (summary !== null) {
     return (
       <section className="space-y-6">
-        <h2 className="text-xl font-semibold">Bilan : {start.theme_label}</h2>
+        <PageHeader kanji={pageKanji("conversation")} title={<>Bilan : {start.theme_label}</>} />
         <div className="card space-y-2">
           <h3 className="font-medium">Erreurs corrigées</h3>
           {summary.errors.length === 0 ? (
@@ -273,12 +275,15 @@ export default function ConversationPage() {
   // --- Conversation en cours ---
   return (
     <section className="space-y-4">
-      <div className="flex items-baseline justify-between">
-        <h2 className="text-xl font-semibold">{start.theme_label}</h2>
-        <button className="btn" disabled={waiting !== null} onClick={finish}>
-          {waiting === "end" ? "Bilan en cours..." : "Terminer"}
-        </button>
-      </div>
+      <PageHeader
+        kanji={pageKanji("conversation")}
+        title={start.theme_label}
+        actions={
+          <button className="btn" disabled={waiting !== null} onClick={finish}>
+            {waiting === "end" ? "Bilan en cours..." : "Terminer"}
+          </button>
+        }
+      />
       <p className="text-sm text-muted">{start.scenario}</p>
       {start.limited_vocabulary && (
         <p className="rounded-xs bg-warn-soft px-3 py-2 text-sm text-warn">

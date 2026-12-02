@@ -9,6 +9,8 @@ import type { Book, Lesson, StatsOverview, Topic, WordProgress } from "../types"
 import ActivityCalendar from "./ActivityCalendar";
 import GradeBar from "./GradeBar";
 import WordProgressList from "./WordProgressList";
+import PageHeader from "./PageHeader";
+import { pageKanji } from "../pages";
 
 export default function StatsPage() {
   const [overview, setOverview] = useState<StatsOverview | null>(null);
@@ -46,7 +48,7 @@ export default function StatsPage() {
 
   return (
     <section className="space-y-6">
-      <h2 className="text-xl font-semibold">Statistiques</h2>
+      <PageHeader kanji={pageKanji("stats")} title="Statistiques" />
 
       {/* 1. Chiffres clés */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">

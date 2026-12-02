@@ -6,6 +6,8 @@ import { api, errorMessage } from "../api";
 import { groupLabel, groupLessons, sectionLabel, topicLabel } from "../lessonGroups";
 import type { Book, Lesson, Topic } from "../types";
 import { emptyToNull, todayLocal } from "../utils";
+import PageHeader from "./PageHeader";
+import { pageKanji } from "../pages";
 
 export default function LessonsPage() {
   const [books, setBooks] = useState<Book[]>([]);
@@ -234,7 +236,7 @@ export default function LessonsPage() {
 
   return (
     <section className="space-y-6">
-      <h2 className="text-xl font-semibold">Leçons</h2>
+      <PageHeader kanji={pageKanji("lessons")} title="Leçons" />
 
       <div className="card space-y-3">
         <h3 className="font-medium">Manuels et topics</h3>

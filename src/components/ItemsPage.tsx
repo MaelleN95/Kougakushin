@@ -26,6 +26,8 @@ import SelectionBar from "./SelectionBar";
 import { byFragility } from "./WordProgressList";
 import { isAdjectiveType } from "./AdjectiveNegativeField";
 import { isVerbType } from "./VerbFields";
+import PageHeader from "./PageHeader";
+import { pageKanji } from "../pages";
 
 // Message affiché sous un mot signalé par Rust (list_verb_warnings).
 const VERB_WARNING_LABELS = {
@@ -193,7 +195,7 @@ export default function ItemsPage() {
 
   return (
     <section className="space-y-6">
-      <h2 className="text-xl font-semibold">Éléments</h2>
+      <PageHeader kanji={pageKanji("items")} title="Éléments" />
 
       <ItemForm
         // key change => formulaire recréé : à chaque élément édité, ou si le filtre de leçon

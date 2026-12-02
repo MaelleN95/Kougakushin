@@ -3,11 +3,13 @@
 
 import KnownFormsSection from "./KnownFormsSection";
 import ParticlesSection from "./ParticlesSection";
+import PageHeader from "./PageHeader";
+import { pageKanji } from "../pages";
 
 export default function GrammarPage() {
   return (
     <section className="space-y-6">
-      <h2 className="text-xl font-semibold">Grammaire</h2>
+      <PageHeader kanji={pageKanji("grammar")} title="Grammaire" />
       <KnownFormsSection />
       <ParticlesSection />
     </section>

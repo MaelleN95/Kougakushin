@@ -4,6 +4,8 @@ import { FormEvent, useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { OllamaStatus, Settings } from "../types";
 import BackupSection from "./BackupSection";
+import PageHeader from "./PageHeader";
+import { pageKanji } from "../pages";
 
 export default function SettingsPage() {
   // null tant que les réglages ne sont pas chargés.
@@ -61,7 +63,7 @@ export default function SettingsPage() {
 
   return (
     <section className="space-y-6">
-      <h2 className="text-xl font-semibold">Réglages</h2>
+      <PageHeader kanji={pageKanji("settings")} title="Réglages" />
 
       <form onSubmit={handleSubmit} className="card space-y-4">
         <h3 className="font-medium">Révisions</h3>

@@ -120,6 +120,11 @@ Démarrage après quelques jours d'usage réel de la V1 (D25). Ordre de réalisa
    - Polices embarquées (D96 A) : Zen Kaku Gothic New et Zen Old Mincho par `@fontsource` (hors ligne) ; texte latin en Segoe UI.
    - Pause des sessions dans la base du thème (D97 A).
    - Fenêtre étroite (D98 A) : sous 900 px, la barre latérale se réduit aux kanji, libellés en info-bulle.
+   - Écran Réviser fait le 2026-12-02 (aussi utilisé par l'onglet Kanji).
+   - Furigana (D99 A) : au niveau du mot, lecture posée au-dessus des seuls kanji (balise ruby ; 食べる => た au-dessus de 食). Si le mot ne se découpe pas, la lecture couvre tout le mot. Pas de furigana sur les phrases d'exemple : la base n'a pas leur lecture.
+   - Sceau de grade et compteurs (D100 A) : les cartes envoyées au front portent leur élément et leur état (nouvelle, en apprentissage, en révision) ; le grade affiché est celui du début de session.
+   - Prochaine révision (D101 A) : pas affichée sous le bilan pour l'instant.
+   - Grades en hausse (D102 A) : affichés avec le premier sens du mot.
    - Palette (D80 A) : couleurs des archives gardées pour le décor ; ajout d'un mauve clair #A89BB8 pour le texte secondaire, d'une nuit profonde #14122A pour la navigation et d'un "cuivre texte" #8A4F33 pour le thème clair.
    - Couleurs des grades (D81 A, revue) : reprises de l'application actuelle (種 #D6D3D1, 芽 #A3E635, 葉 #10B981, 花 #F472B6, 桜 #E11D48), toujours avec le kanji et le libellé.
    - Thèmes (D82 A) : sombre par défaut ; choix sombre, clair ou "comme Windows" dans Réglages.

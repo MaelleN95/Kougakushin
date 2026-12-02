@@ -236,7 +236,11 @@ export type Settings = {
   compact_japanese: boolean; // phrases de l'IA affichées sans espaces (D59)
   ollama_model: string;
   translation_model: string; // traducteur dédié japonais => français
+  theme: Theme; // D82
 };
+
+// "system" : suit le mode clair ou sombre de Windows.
+export type Theme = "dark" | "light" | "system";
 
 // --- IA ---
 

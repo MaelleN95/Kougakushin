@@ -10,11 +10,22 @@ import SettingsPage from "./components/SettingsPage";
 import Sidebar from "./components/Sidebar";
 import StatsPage from "./components/StatsPage";
 import TranslationPage from "./components/TranslationPage";
+import { api } from "./api";
 import type { Page } from "./pages";
+import { applyTheme } from "./theme";
 import "./App.css";
 
 export default function App() {
   const [page, setPage] = useState<Page>("review");
+
+  // Thème enregistré (D82), appliqué au démarrage. En cas d'erreur, le thème sombre
+  // par défaut d'App.css reste en place : rien à afficher.
+  useEffect(() => {
+    api
+      .getSettings()
+      .then((s) => applyTheme(s.theme))
+      .catch(() => {});
+  }, []);
 
   // Ctrl N : ajouter un mot depuis n'importe quel écran (D88). Tant que la page d'ajout dédiée
   // (D94) n'existe pas, le formulaire d'ajout est celui de l'écran Éléments.

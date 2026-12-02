@@ -2,7 +2,15 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
-import type { OllamaStatus, Settings } from "../types";
+import { applyTheme } from "../theme";
+import type { OllamaStatus, Settings, Theme } from "../types";
+
+// Choix proposés pour le thème (D82).
+const THEMES: { id: Theme; label: string }[] = [
+  { id: "dark", label: "Sombre" },
+  { id: "light", label: "Clair" },
+  { id: "system", label: "Comme Windows" },
+];
 import BackupSection from "./BackupSection";
 import PageHeader from "./PageHeader";
 import { pageKanji } from "../pages";
@@ -40,7 +48,9 @@ export default function SettingsPage() {
     event.preventDefault();
     if (settings === null) return;
     try {
-      setSettings(await api.updateSettings(settings));
+      const saved = await api.updateSettings(settings);
+      setSettings(saved);
+      applyTheme(saved.theme);
       setError(null);
       setMessage("Réglages enregistrés.");
       testOllama(); // le modèle choisi a pu changer
@@ -66,7 +76,26 @@ export default function SettingsPage() {
       <PageHeader kanji={pageKanji("settings")} title="Réglages" />
 
       <form onSubmit={handleSubmit} className="card space-y-4">
-        <h3 className="font-medium">Révisions</h3>
+        <h3 className="font-medium">Apparence</h3>
+        <fieldset className="space-y-1">
+          <legend className="text-sm font-medium">Thème</legend>
+          <div className="flex flex-wrap gap-1 pt-1">
+            {THEMES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={settings.theme === t.id}
+                className={settings.theme === t.id ? "btn-primary" : "btn"}
+                onClick={() => setSettings({ ...settings, theme: t.id })}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-sm text-muted">Appliqué à l'enregistrement des réglages.</p>
+        </fieldset>
+
+        <h3 className="border-t border-line pt-4 font-medium">Révisions</h3>
         <label className="block space-y-1">
           <span className="text-sm font-medium">Nouvelles cartes par jour (0 à 100)</span>
           <input

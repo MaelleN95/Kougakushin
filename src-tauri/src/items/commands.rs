@@ -1,11 +1,12 @@
 // Commandes Tauri des éléments : valident, appellent le repository, convertissent les lignes en `Item`.
 
+use chrono::Utc;
 use sqlx::SqlitePool;
 use tauri::State;
 
-use super::model::{CreateItemInput, Item, ItemFilter, ItemRow, KanjiWord};
+use super::model::{CreateItemInput, Item, ItemFilter, ItemRow, KanjiWord, SameKanaWord};
 use super::repository;
-use crate::cards;
+use crate::cards::{self, start_of_local_day, to_db_date};
 use crate::error::{AppError, is_foreign_key_violation};
 
 // Refuse un mot déjà présent à l'identique (D21) ; vérifié dans la transaction d'écriture.
@@ -57,6 +58,34 @@ pub(crate) async fn list_kanji_words(
         return Err(AppError::Validation("Un seul caractère attendu"));
     }
     Ok(repository::find_kanji_words(pool.inner(), character).await?)
+}
+
+// JS : invoke("list_same_kana", { kana: "かみ", excludeId: null }) : mots déjà présents avec
+// ces kana (D93). Sert à une alerte qui ne bloque pas l'ajout : les homonymes (紙, 髪) sont
+// légitimes. Le vrai doublon, lui, est refusé à l'enregistrement (D21, reject_duplicate).
+#[tauri::command]
+pub(crate) async fn list_same_kana(
+    pool: State<'_, SqlitePool>,
+    kana: String,
+    exclude_id: Option<i64>,
+) -> Result<Vec<SameKanaWord>, AppError> {
+    let kana = kana.trim();
+    if kana.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(repository::find_same_kana(pool.inner(), kana, exclude_id).await?)
+}
+
+// JS : invoke("list_items_added_today", { lessonId: 3 }) : liste de la page d'ajout (D94).
+// "Aujourd'hui" commence à minuit, heure locale, comme le compteur de nouvelles cartes.
+#[tauri::command]
+pub(crate) async fn list_items_added_today(
+    pool: State<'_, SqlitePool>,
+    lesson_id: i64,
+) -> Result<Vec<Item>, AppError> {
+    let since = to_db_date(start_of_local_day(Utc::now()));
+    let rows = repository::find_created_since(pool.inner(), lesson_id, &since).await?;
+    rows.into_iter().map(ItemRow::into_item).collect()
 }
 
 #[tauri::command]

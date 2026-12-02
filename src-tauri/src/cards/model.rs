@@ -21,7 +21,7 @@ pub(crate) fn from_db_date(text: &str, field: &'static str) -> Result<DateTime<U
 }
 
 // Minuit (heure locale) du jour de `now`, exprimé en UTC : début du "aujourd'hui" de l'utilisatrice.
-pub(super) fn start_of_local_day(now: DateTime<Utc>) -> DateTime<Utc> {
+pub(crate) fn start_of_local_day(now: DateTime<Utc>) -> DateTime<Utc> {
     now.with_timezone(&Local)
         .date_naive()
         .and_hms_opt(0, 0, 0)

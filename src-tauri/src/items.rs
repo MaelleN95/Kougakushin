@@ -7,8 +7,8 @@ mod repository;
 
 // Seules les commandes sortent du module, pour `generate_handler!` dans lib.rs.
 pub(crate) use commands::{
-    create_item, delete_item, delete_items, list_items, list_kanji_words, move_items,
-    set_item_active, set_items_active, update_item,
+    create_item, delete_item, delete_items, list_items, list_items_added_today, list_kanji_words,
+    list_same_kana, move_items, set_item_active, set_items_active, update_item,
 };
 
 // Lus par `cards` pour savoir quelles cartes générer (WordType : aussi par `conjugation`).

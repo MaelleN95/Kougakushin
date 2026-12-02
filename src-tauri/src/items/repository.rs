@@ -2,7 +2,9 @@
 
 use sqlx::{Executor, Sqlite, SqliteConnection, SqlitePool};
 
-use super::model::{CreateItemInput, ItemContent, ItemFilter, ItemRow, KanjiWord, clean_meanings};
+use super::model::{
+    CreateItemInput, ItemContent, ItemFilter, ItemRow, KanjiWord, SameKanaWord, clean_meanings,
+};
 
 // Début commun des lectures d'un ItemRow. `meanings` : sens de la table item_meaning, en
 // tableau JSON dans l'ordre (`[]` pour la grammaire). La colonne item.meaning n'est pas lue :
@@ -373,6 +375,44 @@ pub(super) async fn find_kanji_words(
     .await
 }
 
+// Mots de vocabulaire qui ont ces kana (espaces autour ignorés), sauf `exclude_id` : le mot
+// en cours de modification. Dans l'ordre de saisie.
+pub(super) async fn find_same_kana(
+    pool: &SqlitePool,
+    kana: &str,
+    exclude_id: Option<i64>,
+) -> Result<Vec<SameKanaWord>, sqlx::Error> {
+    sqlx::query_as::<_, SameKanaWord>(
+        "SELECT i.id, i.lesson_id, i.kanji,
+                (SELECT json_group_array(m.meaning ORDER BY m.position)
+                 FROM item_meaning m WHERE m.item_id = i.id) AS meanings
+         FROM item i
+         WHERE i.kind = 'vocab' AND trim(i.kana) = ?1 AND (?2 IS NULL OR i.id <> ?2)
+         ORDER BY i.id",
+    )
+    .bind(kana)
+    .bind(exclude_id)
+    .fetch_all(pool)
+    .await
+}
+
+// Éléments d'une leçon créés depuis `since` (date de la base, en UTC), les plus récents
+// d'abord. Même format de date des deux côtés : la comparaison de textes est chronologique.
+pub(super) async fn find_created_since(
+    pool: &SqlitePool,
+    lesson_id: i64,
+    since: &str,
+) -> Result<Vec<ItemRow>, sqlx::Error> {
+    sqlx::query_as::<_, ItemRow>(concat!(
+        select_item!(),
+        "WHERE lesson_id = ?1 AND created_at >= ?2 ORDER BY created_at DESC, id DESC"
+    ))
+    .bind(lesson_id)
+    .bind(since)
+    .fetch_all(pool)
+    .await
+}
+
 // Supprime un élément ; false si l'id n'existe pas.
 pub(super) async fn delete(pool: &SqlitePool, id: i64) -> Result<bool, sqlx::Error> {
     let result = sqlx::query("DELETE FROM item WHERE id = ?")
@@ -726,6 +766,68 @@ mod tests {
                     .unwrap()
                     .is_empty()
             );
+        });
+    }
+
+    #[test]
+    fn mots_de_memes_kana() {
+        tauri::async_runtime::block_on(async {
+            let pool = test_pool().await;
+            sqlx::raw_sql(
+                "INSERT INTO item (lesson_id, kind, kana, kanji, meaning) VALUES
+                     (1, 'vocab', 'かみ', '紙', 'papier'),
+                     (2, 'vocab', ' かみ ', '髪', 'cheveux'),
+                     (1, 'vocab', 'かみさま', NULL, 'dieu');
+                 INSERT INTO item_meaning (item_id, position, meaning)
+                     VALUES (1, 0, 'papier'), (2, 0, 'cheveux'), (3, 0, 'dieu');",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            // Espaces ignorés, mot plus long non retenu.
+            let words = super::find_same_kana(&pool, "かみ", None).await.unwrap();
+            let found: Vec<(i64, i64)> = words.iter().map(|w| (w.id, w.lesson_id)).collect();
+            assert_eq!(found, [(1, 1), (2, 2)]);
+            assert_eq!(words[1].kanji.as_deref(), Some("髪"));
+            assert_eq!(words[1].meanings, ["cheveux"]);
+            // Le mot en cours de modification n'est pas son propre doublon.
+            let others = super::find_same_kana(&pool, "かみ", Some(1)).await.unwrap();
+            assert_eq!(others.iter().map(|w| w.id).collect::<Vec<_>>(), [2]);
+            assert!(
+                super::find_same_kana(&pool, "みず", None)
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+        });
+    }
+
+    #[test]
+    fn elements_crees_depuis_une_date() {
+        tauri::async_runtime::block_on(async {
+            let pool = test_pool().await;
+            sqlx::raw_sql(
+                "INSERT INTO item (lesson_id, kind, kana, meaning, created_at) VALUES
+                     (1, 'vocab', 'きのう', 'hier', '2026-12-01 22:59:59'),
+                     (1, 'vocab', 'けさ', 'ce matin', '2026-12-01 23:00:00'),
+                     (2, 'vocab', 'いま', 'maintenant', '2026-12-02 10:00:00'),
+                     (1, 'vocab', 'あさって', 'après-demain', '2026-12-02 11:00:00');
+                 INSERT INTO item_meaning (item_id, position, meaning) VALUES
+                     (1, 0, 'hier'), (2, 0, 'ce matin'), (3, 0, 'maintenant'),
+                     (4, 0, 'après-demain');",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            // Borne incluse, autre leçon exclue, plus récents d'abord.
+            let rows = super::find_created_since(&pool, 1, "2026-12-01 23:00:00")
+                .await
+                .unwrap();
+            let ids: Vec<i64> = rows
+                .into_iter()
+                .map(|r| json(r)["id"].as_i64().unwrap())
+                .collect();
+            assert_eq!(ids, [4, 2]);
         });
     }
 

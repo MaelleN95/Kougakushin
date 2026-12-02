@@ -94,6 +94,17 @@ pub(crate) struct KanjiWord {
     pub(super) active: bool,
 }
 
+// Mot déjà présent avec les mêmes kana qu'un mot en cours de saisie (alerte D93).
+// Les kana ne sont pas renvoyés : ce sont ceux qu'on vient de taper.
+#[derive(Debug, serde::Serialize, sqlx::FromRow)]
+pub(crate) struct SameKanaWord {
+    pub(super) id: i64,
+    pub(super) lesson_id: i64,
+    pub(super) kanji: Option<String>,
+    #[sqlx(json)]
+    pub(super) meanings: Vec<String>,
+}
+
 // Élément renvoyé au front.
 #[derive(serde::Serialize)]
 pub(crate) struct Item {

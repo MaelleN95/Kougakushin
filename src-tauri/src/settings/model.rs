@@ -10,6 +10,7 @@ const COMPACT_JAPANESE: &str = "compact_japanese";
 const OLLAMA_MODEL: &str = "ollama_model";
 const TRANSLATION_MODEL: &str = "translation_model";
 const THEME: &str = "theme";
+const TRANSLATION_SERIES_LENGTH: &str = "translation_series_length";
 
 // Modèle retenu après le comparatif du 2026-11-23 (consignes respectées, corrections justes).
 const DEFAULT_OLLAMA_MODEL: &str = "gemma4:e4b-it-q4_K_M";
@@ -18,6 +19,9 @@ const DEFAULT_TRANSLATION_MODEL: &str = "translategemma:4b";
 
 // Bornes du nombre de nouvelles cartes par jour.
 const MAX_NEW_CARDS_PER_DAY: i64 = 100;
+// Bornes du nombre de phrases d'une série de traduction (maquette de lancement).
+const MIN_SERIES_LENGTH: i64 = 3;
+const MAX_SERIES_LENGTH: i64 = 20;
 
 // Thème de l'interface (D82). Sérialisé en minuscules : "dark", "light", "system".
 // System : suit le mode clair ou sombre de Windows, lu par le front.
@@ -62,6 +66,8 @@ pub(crate) struct Settings {
     pub(crate) ollama_model: String,      // lu par `ai`
     pub(crate) translation_model: String, // lu par `ai`
     pub(super) theme: Theme,
+    // Nombre de phrases d'une série de traduction, retenu d'une série à l'autre.
+    pub(super) translation_series_length: i64,
 }
 
 // Valeurs utilisées tant que l'utilisatrice n'a rien modifié.
@@ -75,6 +81,7 @@ impl Default for Settings {
             ollama_model: DEFAULT_OLLAMA_MODEL.to_string(),
             translation_model: DEFAULT_TRANSLATION_MODEL.to_string(),
             theme: Theme::Dark, // sombre par défaut (D82)
+            translation_series_length: 10,
         }
     }
 }
@@ -84,6 +91,11 @@ impl Settings {
         if !(0..=MAX_NEW_CARDS_PER_DAY).contains(&self.new_cards_per_day) {
             return Err(AppError::Validation(
                 "Le nombre de nouvelles cartes par jour doit être entre 0 et 100",
+            ));
+        }
+        if !(MIN_SERIES_LENGTH..=MAX_SERIES_LENGTH).contains(&self.translation_series_length) {
+            return Err(AppError::Validation(
+                "Une série de traduction compte entre 3 et 20 phrases",
             ));
         }
         if self.ollama_model.trim().is_empty() {
@@ -127,6 +139,11 @@ impl Settings {
                 THEME => {
                     settings.theme = Theme::parse(&value).ok_or(AppError::InvalidData("theme"))?;
                 }
+                TRANSLATION_SERIES_LENGTH => {
+                    settings.translation_series_length = value
+                        .parse()
+                        .map_err(|_| AppError::InvalidData("translation_series_length"))?;
+                }
                 _ => {} // clé inconnue : ignorée
             }
         }
@@ -134,7 +151,7 @@ impl Settings {
     }
 
     // Réglages => lignes à enregistrer.
-    pub(super) fn to_pairs(&self) -> [(&'static str, String); 7] {
+    pub(super) fn to_pairs(&self) -> [(&'static str, String); 8] {
         [
             (THEME, self.theme.as_str().to_string()),
             (NEW_CARDS_PER_DAY, self.new_cards_per_day.to_string()),
@@ -143,6 +160,10 @@ impl Settings {
             (COMPACT_JAPANESE, self.compact_japanese.to_string()),
             (OLLAMA_MODEL, self.ollama_model.clone()),
             (TRANSLATION_MODEL, self.translation_model.clone()),
+            (
+                TRANSLATION_SERIES_LENGTH,
+                self.translation_series_length.to_string(),
+            ),
         ]
     }
 }
@@ -161,6 +182,7 @@ mod tests {
             ollama_model: "autre:modele".to_string(),
             translation_model: "autre:traducteur".to_string(),
             theme: Theme::Light,
+            translation_series_length: 15,
         };
         let pairs = settings
             .to_pairs()
@@ -183,6 +205,14 @@ mod tests {
             ..Settings::default()
         };
         assert!(too_many.validate().is_err());
+        // Série de traduction : 3 et 20 acceptés, 2 et 21 refusés.
+        for (length, ok) in [(2, false), (3, true), (20, true), (21, false)] {
+            let settings = Settings {
+                translation_series_length: length,
+                ..Settings::default()
+            };
+            assert_eq!(settings.validate().is_ok(), ok, "{length} phrases");
+        }
     }
 
     #[test]

@@ -119,6 +119,7 @@ Démarrage après quelques jours d'usage réel de la V1 (D25). Ordre de réalisa
    - Un grade redescend honnêtement après un oubli ; la fin de session n'annonce que les montées.
    - Usage : filtre et tri "les plus fragiles d'abord" dans Éléments, annonce en fin de session, barres par leçon et par manuel.
 4. Fiches kanji dédiées (lectures on/kun, vocabulaire lié). **Commencé le 2026-12-01** (D67 à D69) : un kanji est un élément de type `kanji` (caractère, sens, lectures on et kun), avec deux cartes, "kanji => sens" et "kanji => lectures" (si une lecture est saisie). Les mots de la base qui l'utilisent sont calculés à l'affichage.
+   - Onglet Kanji (D70 B) : session de révision limitée aux fiches kanji, et grille de tous les kanji colorée selon leur état (jamais révisé, à revoir aujourd'hui, révisé). Un kanji s'active avec sa leçon (D71 A). Une seule limite de nouvelles cartes par jour, partagée avec les mots (D72 A).
 5. Sauvegarde automatique vers un dossier choisi, par exemple synchronisé (D27).
 6. Peut-être : audio, lecture TTS locale, puis réponse orale (Whisper). À décider plus tard.
 

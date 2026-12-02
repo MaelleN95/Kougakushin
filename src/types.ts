@@ -203,7 +203,24 @@ export type ReviewResult = {
 };
 
 // Cartes d'une session : une leçon, un manuel entier, ou tout ({}).
-export type ReviewScope = { lessonId?: number; bookId?: number; topicId?: number };
+// kanjiOnly : session de l'onglet Kanji (D70 B).
+export type ReviewScope = {
+  lessonId?: number;
+  bookId?: number;
+  topicId?: number;
+  kanjiOnly?: boolean;
+};
+
+// Case de la grille des kanji (list_kanji_progress).
+export type KanjiStatus = "new" | "due" | "learning";
+export type KanjiProgress = {
+  id: number;
+  character: string;
+  active: boolean;
+  lesson_id: number;
+  meanings: string[];
+  status: KanjiStatus;
+};
 
 // Session renvoyée par get_review_session.
 export type ReviewSession = {

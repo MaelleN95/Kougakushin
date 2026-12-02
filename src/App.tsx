@@ -16,6 +16,7 @@ type Page =
   | "conversation"
   | "items"
   | "grammar"
+  | "kanji"
   | "lessons"
   | "settings";
 
@@ -25,6 +26,7 @@ const PAGES: { id: Page; label: string }[] = [
   { id: "conversation", label: "Conversation" },
   { id: "items", label: "Éléments" },
   { id: "grammar", label: "Grammaire" },
+  { id: "kanji", label: "Kanji" },
   { id: "lessons", label: "Leçons" },
   { id: "settings", label: "Réglages" },
 ];
@@ -57,6 +59,8 @@ export default function App() {
         {page === "conversation" && <ConversationPage />}
         {page === "items" && <ItemsPage />}
         {page === "grammar" && <GrammarPage />}
+        {/* Onglet Kanji (D70 B) : même écran de révision, limité aux fiches kanji. */}
+        {page === "kanji" && <ReviewPage kanjiOnly key="kanji" />}
         {page === "lessons" && <LessonsPage />}
         {page === "settings" && <SettingsPage />}
       </main>

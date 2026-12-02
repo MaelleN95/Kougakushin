@@ -19,7 +19,7 @@ use ai::{
 };
 use backup::{export_data, import_data};
 use books::{create_book, delete_book, list_books, update_book};
-use cards::{get_review_session, review_card};
+use cards::{get_review_session, list_kanji_progress, review_card};
 use conjugation::{
     clear_conjugation_override, conjugate_adjective, conjugate_verb, item_conjugation,
     list_conjugation_forms, list_verb_warnings, set_conjugation_form_known,
@@ -94,6 +94,7 @@ pub fn run() {
             delete_items,
             get_review_session,
             review_card,
+            list_kanji_progress,
             conjugate_verb,
             conjugate_adjective,
             list_conjugation_forms,

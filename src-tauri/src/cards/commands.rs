@@ -6,8 +6,8 @@ use sqlx::SqlitePool;
 use tauri::State;
 
 use super::model::{
-    ReviewRating, ReviewResult, ReviewSession, SessionRow, SessionScope, start_of_local_day,
-    to_db_date,
+    KanjiProgress, ReviewRating, ReviewResult, ReviewSession, SessionRow, SessionScope,
+    start_of_local_day, to_db_date,
 };
 use super::repository;
 use crate::error::AppError;
@@ -75,8 +75,10 @@ pub(super) async fn apply_review(
     })
 }
 
-// JS : invoke("get_review_session", { lessonId: 3, bookId: null, topicId: null, extraNew: 10 }) ;
-// tous facultatifs. Plusieurs portées à la fois : refusé, la session porte sur une seule.
+// JS : invoke("get_review_session", { lessonId: 3, bookId: null, topicId: null, extraNew: 10,
+// kanjiOnly: false }) ; tous facultatifs. Plusieurs portées à la fois : refusé, la session porte
+// sur une seule. kanjiOnly : session de l'onglet Kanji (D70 B). La limite de nouvelles cartes
+// par jour reste commune aux mots et aux kanji (D72 A).
 #[tauri::command]
 pub(crate) async fn get_review_session(
     pool: State<'_, SqlitePool>,
@@ -84,6 +86,7 @@ pub(crate) async fn get_review_session(
     book_id: Option<i64>,
     topic_id: Option<i64>,
     extra_new: Option<i64>,
+    kanji_only: Option<bool>,
 ) -> Result<ReviewSession, AppError> {
     let chosen = [lesson_id, book_id, topic_id]
         .iter()
@@ -98,8 +101,18 @@ pub(crate) async fn get_review_session(
         lesson_id,
         book_id,
         topic_id,
+        kanji_only: kanji_only.unwrap_or(false),
     };
     build_session(pool.inner(), scope, extra_new.unwrap_or(0), Utc::now()).await
+}
+
+// JS : invoke("list_kanji_progress") : grille de l'onglet Kanji (D70 B), toutes les fiches.
+#[tauri::command]
+pub(crate) async fn list_kanji_progress(
+    pool: State<'_, SqlitePool>,
+) -> Result<Vec<KanjiProgress>, AppError> {
+    let rows = repository::find_kanji_progress(pool.inner(), &to_db_date(Utc::now())).await?;
+    Ok(rows.into_iter().map(KanjiProgress::from).collect())
 }
 
 // JS : invoke("review_card", { cardId: 12, rating: "good" }).
@@ -118,7 +131,7 @@ mod tests {
     use sqlx::SqlitePool;
     use sqlx::sqlite::SqlitePoolOptions;
 
-    use super::super::model::{ReviewRating, SessionScope};
+    use super::super::model::{KanjiProgress, ReviewRating, SessionScope};
     use super::{apply_review, build_session};
     use crate::error::AppError;
 
@@ -311,6 +324,66 @@ mod tests {
             };
             assert_eq!(count(topic(1)).await, 2);
             assert_eq!(count(topic(2)).await, 0);
+        });
+    }
+
+    #[test]
+    fn session_kanji_seulement_et_etat_de_la_grille() {
+        tauri::async_runtime::block_on(async {
+            let pool = pool_with_words(1).await; // un mot actif : 2 cartes nouvelles
+            sqlx::raw_sql(
+                "INSERT INTO item (lesson_id, kind, kanji, meaning, on_readings)
+                     VALUES (1, 'kanji', '食', 'manger', 'ショク');
+                 INSERT INTO item_meaning (item_id, position, meaning) VALUES (3, 0, 'manger');
+                 INSERT INTO card (item_id, direction)
+                     VALUES (3, 'kanji_meaning'), (3, 'kanji_readings');",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            // Session de l'onglet Kanji : seulement les 2 cartes du kanji.
+            let kanji_only = SessionScope {
+                kanji_only: true,
+                ..SessionScope::default()
+            };
+            let session = build_session(&pool, kanji_only, 0, noon()).await.unwrap();
+            assert_eq!(session.cards.len(), 2);
+            let json = serde_json::to_value(&session.cards).unwrap();
+            assert!(json.as_array().unwrap().iter().all(|c| {
+                c["direction"].as_str().unwrap().starts_with("kanji_") && c["kanji"] == "食"
+            }));
+            // Session de l'onglet Réviser : mots et kanji mêlés.
+            let all = build_session(&pool, SessionScope::default(), 0, noon())
+                .await
+                .unwrap();
+            assert_eq!(all.cards.len(), 4);
+
+            // Grille : nouveau, puis en cours après une révision, puis dû plus tard.
+            let status = |now: DateTime<Utc>| {
+                let pool = pool.clone();
+                async move {
+                    let rows = super::super::repository::find_kanji_progress(
+                        &pool,
+                        &super::super::model::to_db_date(now),
+                    )
+                    .await
+                    .unwrap();
+                    let progress: Vec<KanjiProgress> = rows.into_iter().map(Into::into).collect();
+                    serde_json::to_value(&progress).unwrap()[0]["status"].clone()
+                }
+            };
+            assert_eq!(status(noon()).await, "new");
+            let card_id: i64 =
+                sqlx::query_scalar("SELECT id FROM card WHERE direction = 'kanji_meaning'")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            apply_review(&pool, card_id, ReviewRating::Good, noon())
+                .await
+                .unwrap();
+            assert_eq!(status(noon()).await, "learning");
+            assert_eq!(status(noon() + Duration::days(60)).await, "due");
         });
     }
 

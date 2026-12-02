@@ -237,6 +237,8 @@ pub(super) struct SessionScope {
     pub(super) lesson_id: Option<i64>,
     pub(super) book_id: Option<i64>,
     pub(super) topic_id: Option<i64>,
+    // Session de l'onglet Kanji (D70 B) : seulement les cartes des fiches kanji.
+    pub(super) kanji_only: bool,
 }
 
 // Ligne brute : carte + champs utiles de son élément (toujours du vocabulaire).
@@ -376,6 +378,61 @@ impl SessionRow {
             example_jp: self.example_jp,
             example_fr: self.example_fr,
         }))
+    }
+}
+
+// --- Progression des fiches kanji (onglet Kanji, D70 B) ---
+
+// Où en est un kanji : jamais révisé, à revoir aujourd'hui, ou appris et pas encore dû.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum KanjiStatus {
+    New,      // aucune de ses cartes n'a été révisée
+    Due,      // au moins une carte vue est à réviser maintenant
+    Learning, // cartes vues, aucune due pour l'instant
+}
+
+// Ligne brute : une fiche kanji et le résumé de ses cartes.
+#[derive(Debug, sqlx::FromRow)]
+pub(super) struct KanjiProgressRow {
+    pub(super) id: i64,
+    pub(super) character: String,
+    pub(super) active: bool,
+    pub(super) lesson_id: i64,
+    #[sqlx(json)]
+    pub(super) meanings: Vec<String>,
+    pub(super) seen: i64, // cartes déjà révisées
+    pub(super) due: i64,  // cartes révisées et dues maintenant
+}
+
+// Case de la grille des kanji, envoyée au front.
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct KanjiProgress {
+    id: i64,
+    character: String,
+    active: bool,
+    lesson_id: i64,
+    meanings: Vec<String>,
+    status: KanjiStatus,
+}
+
+impl From<KanjiProgressRow> for KanjiProgress {
+    fn from(row: KanjiProgressRow) -> Self {
+        let status = if row.seen == 0 {
+            KanjiStatus::New
+        } else if row.due > 0 {
+            KanjiStatus::Due
+        } else {
+            KanjiStatus::Learning
+        };
+        KanjiProgress {
+            id: row.id,
+            character: row.character,
+            active: row.active,
+            lesson_id: row.lesson_id,
+            meanings: row.meanings,
+            status,
+        }
     }
 }
 

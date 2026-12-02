@@ -3,7 +3,8 @@
 use sqlx::{SqliteConnection, SqlitePool};
 
 use super::model::{
-    CardKey, Direction, FsrsRow, SessionRow, SessionScope, state_to_db, to_db_date, wanted_cards,
+    CardKey, Direction, FsrsRow, KanjiProgressRow, SessionRow, SessionScope, state_to_db,
+    to_db_date, wanted_cards,
 };
 use crate::conjugation::{self, VerbForm, VerbType};
 use crate::items::ItemContent;
@@ -33,6 +34,7 @@ pub(super) async fn find_to_review(
           AND (?1 IS NULL OR i.lesson_id = ?1)
           AND (?3 IS NULL OR i.lesson_id IN (SELECT id FROM lesson WHERE book_id = ?3))
           AND (?4 IS NULL OR i.lesson_id IN (SELECT id FROM lesson WHERE topic_id = ?4))
+          AND (?5 = 0 OR i.kind = 'kanji')
           AND c.state <> 0
           AND c.next_review_at <= ?2
         ORDER BY c.next_review_at, c.id
@@ -42,6 +44,7 @@ pub(super) async fn find_to_review(
     .bind(now)
     .bind(scope.book_id)
     .bind(scope.topic_id)
+    .bind(scope.kanji_only)
     .fetch_all(pool)
     .await
 }
@@ -67,6 +70,7 @@ pub(super) async fn find_new(
           AND (?1 IS NULL OR i.lesson_id = ?1)
           AND (?3 IS NULL OR i.lesson_id IN (SELECT id FROM lesson WHERE book_id = ?3))
           AND (?4 IS NULL OR i.lesson_id IN (SELECT id FROM lesson WHERE topic_id = ?4))
+          AND (?5 = 0 OR i.kind = 'kanji')
           AND c.state = 0
         ORDER BY i.id, c.id
         LIMIT ?2
@@ -76,6 +80,32 @@ pub(super) async fn find_new(
     .bind(limit)
     .bind(scope.book_id)
     .bind(scope.topic_id)
+    .bind(scope.kanji_only)
+    .fetch_all(pool)
+    .await
+}
+
+// Fiches kanji (actives ou non) avec le résumé de leurs cartes, dans l'ordre des leçons puis de
+// saisie. `now` au format de la base.
+pub(super) async fn find_kanji_progress(
+    pool: &SqlitePool,
+    now: &str,
+) -> Result<Vec<KanjiProgressRow>, sqlx::Error> {
+    sqlx::query_as::<_, KanjiProgressRow>(
+        r#"
+        SELECT i.id, i.kanji AS character, i.active, i.lesson_id,
+               (SELECT json_group_array(m.meaning ORDER BY m.position)
+                FROM item_meaning m WHERE m.item_id = i.id) AS meanings,
+               COUNT(CASE WHEN c.state <> 0 THEN 1 END) AS seen,
+               COUNT(CASE WHEN c.state <> 0 AND c.next_review_at <= ?1 THEN 1 END) AS due
+        FROM item i
+        LEFT JOIN card c ON c.item_id = i.id
+        WHERE i.kind = 'kanji'
+        GROUP BY i.id
+        ORDER BY i.lesson_id, i.id
+        "#,
+    )
+    .bind(now)
     .fetch_all(pool)
     .await
 }
@@ -91,11 +121,13 @@ pub(super) async fn count_new(pool: &SqlitePool, scope: SessionScope) -> Result<
           AND (?1 IS NULL OR i.lesson_id = ?1)
           AND (?2 IS NULL OR i.lesson_id IN (SELECT id FROM lesson WHERE book_id = ?2))
           AND (?3 IS NULL OR i.lesson_id IN (SELECT id FROM lesson WHERE topic_id = ?3))
+          AND (?4 = 0 OR i.kind = 'kanji')
         "#,
     )
     .bind(scope.lesson_id)
     .bind(scope.book_id)
     .bind(scope.topic_id)
+    .bind(scope.kanji_only)
     .fetch_one(pool)
     .await
 }

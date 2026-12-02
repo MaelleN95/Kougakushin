@@ -17,6 +17,7 @@ import type {
   Item,
   ItemFilter,
   ItemInput,
+  KanjiProgress,
   KanjiWord,
   Lesson,
   LessonInput,
@@ -74,6 +75,9 @@ export const api = {
   deleteItems: (ids: number[]) => invoke<number>("delete_items", { ids }),
 
   // scope vide => toutes les leçons ; extraNew : nouvelles cartes au-delà de la limite.
+  // Grille de l'onglet Kanji : toutes les fiches et leur état (D70 B).
+  listKanjiProgress: () => invoke<KanjiProgress[]>("list_kanji_progress"),
+
   getReviewSession: (scope: ReviewScope, extraNew = 0) =>
     invoke<ReviewSession>("get_review_session", { ...scope, extraNew }),
   reviewCard: (cardId: number, rating: ReviewRating) =>

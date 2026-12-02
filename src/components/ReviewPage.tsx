@@ -6,6 +6,7 @@ import { api, errorMessage } from "../api";
 import { groupLessons } from "../lessonGroups";
 import type { Book, Lesson, ReviewCard, ReviewRating, ReviewScope, Topic } from "../types";
 import { VERB_FORM_LABELS } from "./ConjugationTable";
+import KanjiGrid from "./KanjiGrid";
 import KanjiWords from "./KanjiWords";
 import LessonOptions from "./LessonOptions";
 import MeaningTags from "./MeaningTags";
@@ -140,7 +141,13 @@ function toScope(choice: string): ReviewScope {
   return { lessonId: Number(choice) };
 }
 
-export default function ReviewPage() {
+type Props = {
+  // Onglet Kanji (D70 B) : seulement les cartes des fiches kanji, et la grille des kanji.
+  kanjiOnly?: boolean;
+};
+
+export default function ReviewPage({ kanjiOnly = false }: Props) {
+  const title = kanjiOnly ? "Kanji" : "Réviser";
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [books, setBooks] = useState<Book[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]); // D62
@@ -177,7 +184,7 @@ export default function ReviewPage() {
 
   async function startSession(extra: number) {
     try {
-      const session = await api.getReviewSession(toScope(choice), extra);
+      const session = await api.getReviewSession({ ...toScope(choice), kanjiOnly }, extra);
       setQueue(shuffled(session.cards));
       setMoreNewAvailable(session.more_new_available);
       setExtraNew(extra);
@@ -227,7 +234,7 @@ export default function ReviewPage() {
   if (queue === null) {
     return (
       <section className="space-y-6">
-        <h2 className="text-xl font-semibold">Réviser</h2>
+        <h2 className="text-xl font-semibold">{title}</h2>
         <div className="card flex flex-wrap items-center gap-3">
           <select
             className="field w-auto"
@@ -238,10 +245,11 @@ export default function ReviewPage() {
             <LessonOptions groups={groupLessons(lessons, books, topics)} withScopes />
           </select>
           <button className="btn-primary" onClick={() => startSession(extraNew)}>
-            Commencer
+            {kanjiOnly ? "Réviser mes kanji" : "Commencer"}
           </button>
         </div>
         {error && <p className="error">{error}</p>}
+        {kanjiOnly && <KanjiGrid />}
       </section>
     );
   }
@@ -251,7 +259,7 @@ export default function ReviewPage() {
     const total = Object.values(tally).reduce((sum, n) => sum + n, 0);
     return (
       <section className="space-y-6">
-        <h2 className="text-xl font-semibold">Réviser</h2>
+        <h2 className="text-xl font-semibold">{title}</h2>
         <div className="card space-y-3">
           {total === 0 ? (
             <p>Aucune carte à réviser pour l'instant.</p>
@@ -290,7 +298,7 @@ export default function ReviewPage() {
   return (
     <section className="space-y-6">
       <div className="flex items-baseline justify-between">
-        <h2 className="text-xl font-semibold">Réviser</h2>
+        <h2 className="text-xl font-semibold">{title}</h2>
         <p className="text-sm text-stone-500">
           {index + 1} / {queue.length}
         </p>

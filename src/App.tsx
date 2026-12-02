@@ -1,6 +1,7 @@
 // Coque de l'application : barre latérale (D83) et écran courant.
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import AddPage from "./components/AddPage";
 import ConversationPage from "./components/ConversationPage";
 import ItemsPage from "./components/ItemsPage";
 import LessonsPage from "./components/LessonsPage";
@@ -11,18 +12,28 @@ import Sidebar from "./components/Sidebar";
 import StatsPage from "./components/StatsPage";
 import TranslationPage from "./components/TranslationPage";
 import { api } from "./api";
-import type { Page } from "./pages";
+import type { Page, SessionPage } from "./pages";
 import { applyTheme } from "./theme";
 import "./App.css";
 
 // Écrans à session (D95) : quittés en pleine session, ils restent montés mais cachés,
 // et on les retrouve tels quels. Hors session, ils se démontent comme les autres.
-type SessionPage = "review" | "kanji" | "translation";
 const NO_SESSION: Record<SessionPage, boolean> = { review: false, kanji: false, translation: false };
 
 export default function App() {
   const [page, setPage] = useState<Page>("review");
   const [running, setRunning] = useState<Record<SessionPage, boolean>>(NO_SESSION);
+  // Écran courant lu par Ctrl N (écouteur posé une seule fois) et écran où revenir après
+  // l'ajout. Des refs : les changer ne doit pas redessiner l'application.
+  const currentPage = useRef<Page>(page);
+  currentPage.current = page;
+  const returnTo = useRef<Page>("review");
+
+  const openAdd = useCallback(() => {
+    if (currentPage.current !== "add") returnTo.current = currentPage.current;
+    setPage("add");
+  }, []);
+  const closeAdd = useCallback(() => setPage(returnTo.current), []);
 
   // Thème enregistré (D82), appliqué au démarrage. En cas d'erreur, le thème sombre
   // par défaut d'App.css reste en place : rien à afficher.
@@ -33,19 +44,18 @@ export default function App() {
       .catch(() => {});
   }, []);
 
-  // Ctrl N : ajouter un mot depuis n'importe quel écran, même en pleine session (D88, D95).
-  // Tant que la page d'ajout dédiée (D94) n'existe pas, le formulaire est celui d'Éléments.
+  // Ctrl N : page d'ajout (D94) depuis n'importe quel écran, même en pleine session (D88, D95).
   // preventDefault : sinon WebView2 ouvrirait une nouvelle fenêtre.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "n") {
         e.preventDefault();
-        setPage("items");
+        openAdd();
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [openAdd]);
 
   // Un écran à session est rendu s'il est affiché, ou si sa session tourne (alors caché).
   const mounted = (id: SessionPage) => page === id || running[id];
@@ -58,7 +68,7 @@ export default function App() {
       <Sidebar
         page={page}
         onNavigate={setPage}
-        onAdd={() => setPage("items")}
+        onAdd={openAdd}
         paused={paused}
       />
       {/* Les autres écrans rechargent leurs données à chaque ouverture. */}
@@ -93,8 +103,9 @@ export default function App() {
               />
             </div>
           )}
+          {page === "add" && <AddPage paused={paused} onResume={setPage} onClose={closeAdd} />}
           {page === "conversation" && <ConversationPage />}
-          {page === "items" && <ItemsPage />}
+          {page === "items" && <ItemsPage onAdd={openAdd} />}
           {page === "grammar" && <GrammarPage />}
           {page === "stats" && <StatsPage />}
           {page === "lessons" && <LessonsPage />}

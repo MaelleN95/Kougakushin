@@ -19,7 +19,7 @@ import type {
 import { ItemConjugation } from "./ConjugationTable";
 import GradeBadge from "./GradeBadge";
 import KanjiWords from "./KanjiWords";
-import ItemForm, { type FormKind, WORD_TYPE_LABELS } from "./ItemForm";
+import ItemForm, { WORD_TYPE_LABELS } from "./ItemForm";
 import LessonOptions from "./LessonOptions";
 import MeaningTags from "./MeaningTags";
 import SelectionBar from "./SelectionBar";
@@ -35,17 +35,18 @@ const VERB_WARNING_LABELS = {
   invalid_ending: "Type de verbe incompatible avec la terminaison : pas de conjugaison",
 } as const;
 
-export default function ItemsPage() {
+type Props = {
+  onAdd: () => void; // ouvre la page d'ajout (D94)
+};
+
+export default function ItemsPage({ onAdd }: Props) {
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [books, setBooks] = useState<Book[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]); // D62
   const [items, setItems] = useState<Item[]>([]);
   const [filter, setFilter] = useState<ItemFilter>({ active: true });
+  // Élément en cours de modification ; l'ajout se fait sur sa propre page (D94).
   const [editing, setEditing] = useState<Item | null>(null);
-  // Leçon et mode du formulaire d'ajout, gardés quand il est recréé après une modification.
-  const [createContext, setCreateContext] = useState<{ lessonId: number; kind: FormKind } | null>(
-    null,
-  );
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
   const [showRomaji, setShowRomaji] = useState(true); // réglage
   const [error, setError] = useState<string | null>(null);
@@ -174,12 +175,6 @@ export default function ItemsPage() {
     return <p className="text-muted">Crée d'abord une leçon dans l'onglet "Leçons".</p>;
   }
 
-  // Leçon proposée à l'ajout : la dernière choisie dans le formulaire (si elle existe encore),
-  // sinon celle du filtre, sinon la plus récente (liste triée par date).
-  const rememberedLessonId = lessons.some((l) => l.id === createContext?.lessonId)
-    ? createContext?.lessonId
-    : undefined;
-  const defaultLessonId = rememberedLessonId ?? filter.lesson_id ?? lessons[0].id;
   const lessonGroups = groupLessons(lessons, books, topics);
   // Leçon affichée sous un élément, précédée de son manuel et de son topic (D62).
   const lessonTitle = (id: number) => {
@@ -195,23 +190,30 @@ export default function ItemsPage() {
 
   return (
     <section className="space-y-6">
-      <PageHeader kanji={pageKanji("items")} title="Éléments" />
-
-      <ItemForm
-        // key change => formulaire recréé : à chaque élément édité, ou si le filtre de leçon
-        // change. Pas à chaque leçon choisie dans le formulaire : la saisie en cours serait perdue.
-        key={editing ? `edit-${editing.id}` : `new-${filter.lesson_id ?? "all"}`}
-        lessonGroups={lessonGroups}
-        defaultLessonId={defaultLessonId}
-        defaultKind={createContext?.kind}
-        editing={editing}
-        onCreateContextChange={(lessonId, kind) => setCreateContext({ lessonId, kind })}
-        onSaved={() => {
-          setEditing(null);
-          reloadItems();
-        }}
-        onCancel={() => setEditing(null)}
+      <PageHeader
+        kanji={pageKanji("items")}
+        title="Éléments"
+        actions={
+          <button type="button" onClick={onAdd} className="btn-primary inline-flex min-h-10 items-center gap-2.5">
+            Ajouter un mot <kbd className="text-[11px] font-medium opacity-75">Ctrl N</kbd>
+          </button>
+        }
       />
+
+      {editing && (
+        <ItemForm
+          // key : formulaire recréé à chaque élément modifié.
+          key={`edit-${editing.id}`}
+          lessonGroups={lessonGroups}
+          defaultLessonId={editing.lesson_id}
+          editing={editing}
+          onSaved={() => {
+            setEditing(null);
+            reloadItems();
+          }}
+          onCancel={() => setEditing(null)}
+        />
+      )}
 
       <div className="flex flex-wrap gap-3">
         <input
@@ -223,14 +225,9 @@ export default function ItemsPage() {
         <select
           className="field w-auto"
           value={filter.lesson_id ?? ""}
-          onChange={(e) => {
-            const lessonId = e.target.value ? Number(e.target.value) : undefined;
-            updateFilter({ lesson_id: lessonId });
-            // Filtrer sur une leçon y place aussi le formulaire d'ajout (comportement d'avant).
-            if (lessonId !== undefined) {
-              setCreateContext((c) => ({ lessonId, kind: c?.kind ?? "vocab" }));
-            }
-          }}
+          onChange={(e) =>
+            updateFilter({ lesson_id: e.target.value ? Number(e.target.value) : undefined })
+          }
         >
           <option value="">Toutes les leçons</option>
           <LessonOptions groups={lessonGroups} />

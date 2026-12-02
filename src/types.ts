@@ -98,6 +98,14 @@ export type KanjiWord = {
   active: boolean;
 };
 
+// Mot déjà présent avec les mêmes kana (alerte D93, list_same_kana).
+export type SameKanaWord = {
+  id: number;
+  lesson_id: number;
+  kanji: string | null;
+  meanings: string[];
+};
+
 export type Item = {
   id: number;
   lesson_id: number;

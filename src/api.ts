@@ -23,6 +23,7 @@ import type {
   ItemGrade,
   GradeUp,
   KanjiWord,
+  SameKanaWord,
   Lesson,
   LessonInput,
   OllamaStatus,
@@ -67,6 +68,11 @@ export const api = {
   // Mots de la base écrits avec ce kanji (fiche kanji, D67 A).
   listKanjiWords: (character: string) =>
     invoke<KanjiWord[]>("list_kanji_words", { character }),
+  // excludeId : le mot en cours de modification, qui n'est pas son propre doublon.
+  listSameKana: (kana: string, excludeId: number | null) =>
+    invoke<SameKanaWord[]>("list_same_kana", { kana, excludeId }),
+  listItemsAddedToday: (lessonId: number) =>
+    invoke<Item[]>("list_items_added_today", { lessonId }),
   updateItem: (id: number, input: ItemInput) => invoke<Item>("update_item", { id, input }),
   setItemActive: (id: number, active: boolean) =>
     invoke<Item>("set_item_active", { id, active }),

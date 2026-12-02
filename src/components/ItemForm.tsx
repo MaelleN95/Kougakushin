@@ -1,11 +1,12 @@
-// Formulaire d'ajout rapide (Entrée = ajouter et rester) et de modification d'un élément.
+// Formulaire d'ajout (page d'ajout, D94) et de modification d'un élément (onglet Éléments).
+// Entrée = ajouter et rester (saisie en rafale) ; Ctrl Entrée = ajouter et fermer la page.
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { toKana } from "wanakana";
 import { toRomaji } from "../romaji";
 import { api, errorMessage } from "../api";
-import type { LessonGroup } from "../lessonGroups";
-import type { Item, ItemContent, ItemInput, ItemKind, WordType } from "../types";
+import { lessonPath, type LessonGroup } from "../lessonGroups";
+import type { Item, ItemContent, ItemInput, ItemKind, SameKanaWord, WordType } from "../types";
 import { emptyToNull } from "../utils";
 import LessonOptions from "./LessonOptions";
 import MeaningsField from "./MeaningsField";
@@ -31,16 +32,50 @@ export const WORD_TYPE_LABELS: Record<WordType, string> = {
 // Mode du formulaire : "verb" est un mode d'affichage, enregistré comme du vocabulaire (D42).
 export type FormKind = ItemKind | "verb";
 
+const KIND_LABELS: Record<FormKind, string> = {
+  vocab: "Mot",
+  verb: "Verbe",
+  kanji: "Kanji",
+  grammar: "Grammaire",
+};
+const KINDS: FormKind[] = ["vocab", "verb", "kanji", "grammar"];
+
+// Types proposés en mode Mot : les verbes ont leur propre mode (D42), où le type est obligatoire.
+const VOCAB_TYPES = (Object.keys(WORD_TYPE_LABELS) as WordType[]).filter((t) => !isVerbType(t));
+
+// Styles du formulaire, repris de la maquette de la page d'ajout.
+const LABEL = "flex flex-col gap-1.5 text-[13px] font-semibold";
+// Kana et romaji : champs principaux, soulignés de cuivre.
+const MAIN_FIELD =
+  "min-h-12 w-full rounded-t-xs border-0 border-b-2 border-copper bg-sheet px-3 text-ink outline-none placeholder:font-normal placeholder:text-muted";
+const KBD = "text-[11px] font-medium opacity-75";
+
+// Bouton d'un groupe à choix unique : aria-pressed dit aux lecteurs d'écran lequel est choisi.
+function segmentClass(pressed: boolean): string {
+  return `min-h-9 px-3 text-[13px] font-medium ${
+    pressed ? "bg-ink text-night" : "text-muted hover:bg-raised hover:text-ink"
+  }`;
+}
+function chipClass(pressed: boolean): string {
+  return `min-h-9 rounded-xs border px-3 text-[13px] font-medium ${
+    pressed
+      ? "border-primary bg-primary text-on-primary"
+      : "border-line text-ink hover:bg-raised"
+  }`;
+}
+
 type Props = {
   lessonGroups: LessonGroup[];
   defaultLessonId: number;
-  defaultKind?: FormKind; // mode proposé à la création (vocabulaire par défaut)
+  defaultKind?: FormKind; // mode proposé à la création (Mot par défaut)
   editing: Item | null; // null = création
   // Création : leçon et mode choisis, gardés par le parent pour les retrouver après une
   // modification (le formulaire est alors recréé).
   onCreateContextChange?: (lessonId: number, kind: FormKind) => void;
   onSaved: () => void;
   onCancel: () => void;
+  // Page d'ajout : ajoute le bouton "Ajouter et fermer" (Ctrl Entrée).
+  onClose?: () => void;
 };
 
 export default function ItemForm({
@@ -51,6 +86,7 @@ export default function ItemForm({
   onCreateContextChange,
   onSaved,
   onCancel,
+  onClose,
 }: Props) {
   // Valeurs de départ : celles de l'élément modifié, sinon vides.
   // Le parent change la `key` du formulaire à chaque élément édité, ce qui le recrée.
@@ -82,6 +118,13 @@ export default function ItemForm({
   const [explanation, setExplanation] = useState(grammar?.explanation ?? "");
   const [exampleJp, setExampleJp] = useState(editing?.example_jp ?? "");
   const [exampleFr, setExampleFr] = useState(editing?.example_fr ?? "");
+  // Exemple replié par défaut ; déplié d'office si l'élément modifié en a un.
+  const [exampleOpen, setExampleOpen] = useState(
+    Boolean(editing?.example_jp || editing?.example_fr),
+  );
+  const [helpOpen, setHelpOpen] = useState(false);
+  // Mots déjà présents avec les mêmes kana (D93) : alerte seulement, l'ajout reste possible.
+  const [sameKana, setSameKana] = useState<SameKanaWord[]>([]);
   // Forme négative d'un adjectif saisie à la main (D58) ; null = forme calculée par Rust.
   const [negative, setNegative] = useState<string | null>(null);
   // En modification, la correction déjà enregistrée doit être lue avant d'être renvoyée :
@@ -113,8 +156,38 @@ export default function ItemForm({
     if (editing === null) onCreateContextChange?.(lessonId, kind);
   }, [lessonId, kind]);
 
+  // Alerte de doublon (D93), cherchée par Rust 250 ms après la dernière frappe : pas une
+  // requête par touche. `cancelled` écarte une réponse arrivée après une frappe plus récente.
+  // Une erreur ici est ignorée : l'alerte est une aide, et le vrai doublon (mêmes kana,
+  // kanji et sens) est de toute façon refusé à l'enregistrement (D21).
+  const isWord = kind === "vocab" || kind === "verb";
+  useEffect(() => {
+    const value = kana.trim();
+    if (!isWord || value === "") {
+      setSameKana([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      api
+        .listSameKana(value, editingId)
+        .then((words) => {
+          if (!cancelled) setSameKana(words);
+        })
+        .catch(() => {
+          if (!cancelled) setSameKana([]);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [kana, isWord, editingId]);
+
   // Pour remettre le curseur dans le premier champ après un ajout.
   const firstField = useRef<HTMLInputElement>(null);
+  // Vrai quand l'envoi en cours doit fermer la page (Ctrl Entrée ou "Ajouter et fermer").
+  const closeAfterSave = useRef(false);
 
   // D32 : le champ dans lequel on tape remplit l'autre, sans IA (wanakana).
   // Toute la saisie est reconvertie à chaque frappe : un "n" final devient ん, puis redevient
@@ -189,6 +262,7 @@ export default function ItemForm({
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    const close = closeAfterSave.current; // lu avant le premier await (voir submitAndClose)
     if (kind === "verb" && !isVerbType(wordType)) {
       setError("Choisis le type du verbe : en -ru, en -u ou irrégulier.");
       return;
@@ -202,256 +276,391 @@ export default function ItemForm({
       }
       setError(null);
       onSaved();
+      if (close) onClose?.();
     } catch (e) {
       setError(errorMessage(e));
     }
   }
 
+  // Envoi puis fermeture (Ctrl Entrée ou bouton "Ajouter et fermer"). requestSubmit passe
+  // par la validation du navigateur (type de verbe `required`), puis appelle onSubmit tout de
+  // suite : handleSubmit lit le drapeau avant son premier await. Le drapeau est donc baissé
+  // juste après, même si le navigateur a bloqué l'envoi : sinon l'envoi suivant fermerait.
+  function submitAndClose(form: HTMLFormElement | null) {
+    closeAfterSave.current = true;
+    form?.requestSubmit();
+    closeAfterSave.current = false;
+  }
+
+  function handleKeyDown(e: KeyboardEvent<HTMLFormElement>) {
+    if (e.key === "Enter" && e.ctrlKey && onClose && editing === null) {
+      e.preventDefault();
+      submitAndClose(e.currentTarget);
+    }
+  }
+
   return (
-    <form onSubmit={handleSubmit} className="card space-y-3">
-      <div className="flex flex-wrap gap-3">
-        <select
-          className="field w-auto"
-          value={lessonId}
-          onChange={(e) => setLessonId(Number(e.target.value))}
-        >
-          <LessonOptions groups={lessonGroups} />
-        </select>
-        <div className="flex gap-1">
-          {(["vocab", "verb", "grammar", "kanji"] as const).map((k) => (
+    <form onSubmit={handleSubmit} onKeyDown={handleKeyDown} className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div role="group" aria-label="Type d'entrée" className="inline-flex rounded-xs border border-line">
+          {KINDS.map((k) => (
             <button
               key={k}
               type="button"
-              className={kind === k ? "btn-primary" : "btn"}
+              aria-pressed={kind === k}
+              className={segmentClass(kind === k)}
               onClick={() => {
                 setKind(k);
-                // Passage en mode Verbe : un type "nom" ou "adjectif" n'a plus de sens.
+                // Passage en mode Verbe : un type "nom" ou "adjectif" n'a plus de sens ;
+                // retour en mode Mot : un type de verbe non plus.
                 if (k === "verb" && !isVerbType(wordType)) setWordType("");
+                if (k === "vocab" && isVerbType(wordType)) setWordType("");
               }}
             >
-              {k === "vocab"
-                ? "Vocabulaire"
-                : k === "verb"
-                  ? "Verbe"
-                  : k === "grammar"
-                    ? "Grammaire"
-                    : "Kanji"}
+              {KIND_LABELS[k]}
             </button>
           ))}
         </div>
+        <label className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xs border border-line px-2.5 text-[13px] text-muted">
+          Leçon
+          <select
+            className="bg-night text-[13px] font-semibold text-ink outline-none"
+            value={lessonId}
+            onChange={(e) => setLessonId(Number(e.target.value))}
+          >
+            <LessonOptions groups={lessonGroups} />
+          </select>
+        </label>
       </div>
 
-      {kind === "kanji" ? (
-        <div className="space-y-2">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <input
-              ref={firstField}
-              className="field text-2xl"
-              placeholder="Kanji (un caractère, ex. 食)"
-              value={character}
-              onChange={(e) => setCharacter(e.target.value)}
-            />
-            <MeaningsField meanings={meanings} onChange={setMeanings} />
-            <input
-              className="field"
-              placeholder="Lectures on, en katakana (ex. ショク、ジキ)"
-              value={onReadings}
-              onChange={(e) => setOnReadings(e.target.value)}
-            />
-            <input
-              className="field"
-              placeholder="Lectures kun, en hiragana (ex. た.べる、く.う)"
-              value={kunReadings}
-              onChange={(e) => setKunReadings(e.target.value)}
-            />
-          </div>
-          <p className="text-sm text-muted">
-            Le point sépare la partie lue du kanji des kana qui suivent (た.べる : 食べる). Les
-            mots de ta base qui utilisent ce kanji s'affichent dans la liste, sous la fiche.
-          </p>
+      <section
+        aria-label={editing === null ? "Nouvel élément" : "Modifier l'élément"}
+        className="rounded-[3px] border border-line bg-raised"
+      >
+        <div className="flex flex-col gap-5 px-7 py-5 max-[900px]:px-4">
+          {kind === "kanji" ? (
+            <>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <label className={LABEL}>
+                  Kanji
+                  <input
+                    ref={firstField}
+                    className={`${MAIN_FIELD} font-jp text-2xl`}
+                    placeholder="un caractère, ex. 食"
+                    value={character}
+                    onChange={(e) => setCharacter(e.target.value)}
+                  />
+                </label>
+                <div className={LABEL}>
+                  Sens
+                  <MeaningsField meanings={meanings} onChange={setMeanings} />
+                </div>
+                <label className={LABEL}>
+                  Lectures on <span className="font-normal text-muted">(en katakana)</span>
+                  <input
+                    className="field font-jp"
+                    placeholder="ex. ショク、ジキ"
+                    value={onReadings}
+                    onChange={(e) => setOnReadings(e.target.value)}
+                  />
+                </label>
+                <label className={LABEL}>
+                  Lectures kun <span className="font-normal text-muted">(en hiragana)</span>
+                  <input
+                    className="field font-jp"
+                    placeholder="ex. た.べる、く.う"
+                    value={kunReadings}
+                    onChange={(e) => setKunReadings(e.target.value)}
+                  />
+                </label>
+              </div>
+              <p className="text-xs text-muted">
+                Le point sépare la partie lue du kanji des kana qui suivent (た.べる : 食べる). Les
+                mots de ta base qui utilisent ce kanji s'affichent dans l'onglet Éléments, sous la
+                fiche.
+              </p>
+            </>
+          ) : kind === "grammar" ? (
+            <>
+              <label className={LABEL}>
+                Titre
+                <input
+                  ref={firstField}
+                  className="field font-jp"
+                  placeholder="ex. 〜ています"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              </label>
+              <label className={LABEL}>
+                Explication
+                <textarea
+                  className="field"
+                  rows={3}
+                  value={explanation}
+                  onChange={(e) => setExplanation(e.target.value)}
+                />
+              </label>
+            </>
+          ) : (
+            <>
+              <div className="flex flex-col gap-1.5">
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <label className={LABEL}>
+                    Kana
+                    <input
+                      ref={firstField}
+                      autoComplete="off"
+                      className={`${MAIN_FIELD} font-jp text-xl`}
+                      placeholder="ex. たべる"
+                      value={kana}
+                      onChange={(e) => handleKanaChange(e.target.value)}
+                    />
+                  </label>
+                  <label className={LABEL}>
+                    Romaji
+                    <input
+                      autoComplete="off"
+                      className={`${MAIN_FIELD} text-[17px]`}
+                      placeholder="ex. taberu, KO-HI-"
+                      value={romaji}
+                      onChange={(e) => handleRomajiChange(e.target.value)}
+                    />
+                  </label>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs text-muted">
+                    Remplis l'un des deux : l'autre se complète tout seul.
+                  </span>
+                  <button
+                    type="button"
+                    aria-expanded={helpOpen}
+                    aria-controls="romaji-help"
+                    onClick={() => setHelpOpen(!helpOpen)}
+                    className="inline-flex min-h-8 items-center gap-1.5 rounded-xs border border-line px-2.5 text-[13px] font-medium text-copper hover:bg-sheet"
+                  >
+                    <span aria-hidden="true" className="font-mincho font-bold">
+                      字
+                    </span>
+                    {helpOpen ? "Masquer les règles" : "Règles du romaji"}
+                  </button>
+                </div>
+                {helpOpen && <RomajiRules />}
+                {unconverted && (
+                  <p role="status" className="rounded-xs border border-warn px-3 py-2 text-[13px]">
+                    Les kana contiennent encore des lettres latines : vérifie le romaji.
+                  </p>
+                )}
+                {sameKana.length > 0 && (
+                  <SameKanaAlert kana={kana.trim()} words={sameKana} lessonGroups={lessonGroups} />
+                )}
+              </div>
+
+              <label className={LABEL}>
+                <span>
+                  Kanji <span className="font-normal text-muted">(facultatif)</span>
+                </span>
+                <input
+                  className="field font-jp text-lg"
+                  value={kanji}
+                  onChange={(e) => setKanji(e.target.value)}
+                />
+              </label>
+
+              <div className={LABEL}>
+                Sens
+                <MeaningsField meanings={meanings} onChange={setMeanings} />
+              </div>
+
+              {kind === "vocab" ? (
+                <div className="flex flex-col gap-2">
+                  <span id="type-label" className="text-[13px] font-semibold">
+                    Type de mot <span className="font-normal text-muted">(facultatif)</span>
+                  </span>
+                  <div role="group" aria-labelledby="type-label" className="flex flex-wrap gap-1.5">
+                    {VOCAB_TYPES.map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        aria-pressed={wordType === t}
+                        className={chipClass(wordType === t)}
+                        // Un second clic retire le type : il est facultatif.
+                        onClick={() => setWordType(wordType === t ? "" : t)}
+                      >
+                        {WORD_TYPE_LABELS[t]}
+                      </button>
+                    ))}
+                  </div>
+                  {isAdjectiveType(wordType) && (
+                    <AdjectiveNegativeField
+                      kana={kana}
+                      kanji={kanji}
+                      adjectiveType={wordType}
+                      value={negative}
+                      onChange={setNegative}
+                    />
+                  )}
+                </div>
+              ) : (
+                <VerbFields
+                  kana={kana}
+                  kanji={kanji}
+                  wordType={wordType}
+                  onWordTypeChange={setWordType}
+                />
+              )}
+            </>
+          )}
+
+          {exampleOpen ? (
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <label className={LABEL}>
+                Exemple en japonais
+                <input
+                  className="field font-jp"
+                  value={exampleJp}
+                  onChange={(e) => setExampleJp(e.target.value)}
+                />
+              </label>
+              <label className={LABEL}>
+                Traduction
+                <input
+                  className="field"
+                  value={exampleFr}
+                  onChange={(e) => setExampleFr(e.target.value)}
+                />
+              </label>
+            </div>
+          ) : (
+            <button
+              type="button"
+              aria-expanded={false}
+              onClick={() => setExampleOpen(true)}
+              className="inline-flex items-center gap-1.5 self-start text-sm font-medium text-copper hover:underline"
+            >
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" stroke="currentColor" strokeWidth="1.6">
+                <line x1="6" y1="1" x2="6" y2="11" />
+                <line x1="1" y1="6" x2="11" y2="6" />
+              </svg>
+              Ajouter un exemple
+            </button>
+          )}
+
+          {error && <p className="error">{error}</p>}
         </div>
-      ) : kind !== "grammar" ? (
-        <div className="space-y-2">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <input
-              ref={firstField}
-              className="field"
-              placeholder="Kana (ex. たべる)"
-              value={kana}
-              onChange={(e) => handleKanaChange(e.target.value)}
-            />
-            <MeaningsField meanings={meanings} onChange={setMeanings} />
-            <input
-              className="field"
-              placeholder="Saisie en romaji (remplit les kana)"
-              value={romaji}
-              onChange={(e) => handleRomajiChange(e.target.value)}
-            />
-            <input
-              className="field"
-              placeholder="Kanji (facultatif)"
-              value={kanji}
-              onChange={(e) => setKanji(e.target.value)}
-            />
-            {kind === "vocab" && (
-              <select
-                className="field"
-                value={wordType}
-                // `as` : on affirme à TS que la valeur est bien un WordType ou "",
-                // ce que garantissent les <option> ci-dessous.
-                onChange={(e) => setWordType(e.target.value as WordType | "")}
+
+        <div className="flex flex-wrap items-center gap-2 border-t border-line px-7 py-4 max-[900px]:px-4">
+          {editing === null ? (
+            <>
+              <button
+                type="submit"
+                className="inline-flex min-h-[46px] items-center gap-2.5 rounded-xs bg-primary px-4 font-semibold text-on-primary hover:brightness-110"
               >
-                <option value="">Type de mot (facultatif)</option>
-                {Object.entries(WORD_TYPE_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-          {kind === "vocab" && isAdjectiveType(wordType) && (
-            <AdjectiveNegativeField
-              kana={kana}
-              kanji={kanji}
-              adjectiveType={wordType}
-              value={negative}
-              onChange={setNegative}
-            />
+                Ajouter et continuer <kbd className={KBD}>Entrée</kbd>
+              </button>
+              {onClose && (
+                <button
+                  type="button"
+                  onClick={(e) => submitAndClose(e.currentTarget.form)}
+                  className="inline-flex min-h-[46px] items-center gap-2.5 rounded-xs border border-line px-3.5 text-sm hover:bg-sheet"
+                >
+                  Ajouter et fermer <kbd className={KBD}>Ctrl Entrée</kbd>
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <button type="submit" className="btn-primary min-h-10 px-4">
+                Enregistrer
+              </button>
+              <button type="button" className="btn min-h-10" onClick={onCancel}>
+                Annuler
+              </button>
+            </>
           )}
-          {kind === "verb" && (
-            <VerbFields
-              kana={kana}
-              kanji={kanji}
-              wordType={wordType}
-              onWordTypeChange={setWordType}
-            />
-          )}
-          {unconverted && (
-            <p className="text-sm text-warn">
-              Les kana contiennent encore des lettres latines : vérifie le romaji
-              (règles ci-dessous).
-            </p>
-          )}
-          <RomajiRules />
         </div>
-      ) : (
-        <div className="space-y-3">
-          <input
-            ref={firstField}
-            className="field"
-            placeholder="Titre (ex. 〜ています)"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-          <textarea
-            className="field"
-            rows={3}
-            placeholder="Explication"
-            value={explanation}
-            onChange={(e) => setExplanation(e.target.value)}
-          />
-        </div>
-      )}
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <input
-          className="field"
-          placeholder="Exemple en japonais (facultatif)"
-          value={exampleJp}
-          onChange={(e) => setExampleJp(e.target.value)}
-        />
-        <input
-          className="field"
-          placeholder="Traduction de l'exemple (facultatif)"
-          value={exampleFr}
-          onChange={(e) => setExampleFr(e.target.value)}
-        />
-      </div>
-
-      {error && <p className="error">{error}</p>}
-
-      <div className="flex gap-2">
-        <button type="submit" className="btn-primary">
-          {editing === null ? "Ajouter (Entrée)" : "Enregistrer"}
-        </button>
-        {editing !== null && (
-          <button type="button" className="btn" onClick={onCancel}>
-            Annuler
-          </button>
-        )}
-      </div>
+      </section>
     </form>
   );
 }
 
-// Aide repliable : comment écrire le romaji pour que les kana soient justes (D32).
-// Exemples vérifiés avec wanakana 5.3.1.
-function RomajiRules() {
-  const rules: [string, string][] = [
-    [
-      "Écris comme les kana, pas comme la prononciation",
-      "toukyou = とうきょう (tokyo = ときょ), ookii = おおきい, sensei = せんせい, konnichiha = こんにちは",
-    ],
-    [
-      "ん devant une voyelle ou y : n'",
-      "kin'en = きんえん (kinen = きねん), kan'you = かんよう (kanyou = かにょう)",
-    ],
-    [
-      "ん en fin de mot : un seul n",
-      "hon = ほん (honn = ほんん)",
-    ],
-    [
-      "ん devant b, p, m : n, jamais m",
-      "shinbun = しんぶん (shimbun = しmぶん)",
-    ],
-    [
-      "Petit っ : double la consonne",
-      "kitte = きって, gakkou = がっこう",
-    ],
-    [
-      "Petits ゃ ゅ ょ",
-      "kyou = きょう, sha = しゃ, cho = ちょ",
-    ],
-    [
-      "を, づ, ぢ",
-      "wo = を, du = づ, di = ぢ",
-    ],
-    [
-      "Katakana : tout le mot en MAJUSCULES, - pour allonger",
-      "KO-HI- = コーヒー, SE-TA- = セーター",
-    ],
-    [
-      "Sons étrangers",
-      "DHI = ディ, THI = ティ, DHU = デュ, DWU = ドゥ, FA FI FE FO = ファ フィ フェ フォ, " +
-        "VA = ヴァ, WI = ウィ, WE = ウェ, JE = ジェ, CHE = チェ, SHE = シェ",
-    ],
-    [
-      "Petite voyelle seule : x ou l devant",
-      "DEXI = DELI = ディ, XA = ァ, XYA = ャ (DI seul donne ヂ, TI donne チ)",
-    ],
-    [
-      "Pas d'accents",
-      "tōkyō n'est pas converti : écris toukyou",
-    ],
-  ];
+// Alerte de doublon (D93) : les mots de mêmes kana et leur leçon. N'empêche pas l'ajout :
+// かみ peut être 紙 (papier) ou 髪 (cheveux).
+function SameKanaAlert({
+  kana,
+  words,
+  lessonGroups,
+}: {
+  kana: string;
+  words: SameKanaWord[];
+  lessonGroups: LessonGroup[];
+}) {
   return (
-    <details className="text-sm text-muted">
-      <summary className="cursor-pointer">Règles pour taper en romaji</summary>
-      <ul className="mt-2 space-y-1">
-        {rules.map(([rule, example]) => (
-          <li key={rule}>
-            <span className="font-medium">{rule}</span> : {example}
-          </li>
+    <div role="status" className="flex gap-2.5 rounded-xs border border-warn px-3 py-2 text-[13px]">
+      <span aria-hidden="true" className="font-mincho text-base font-bold text-warn">
+        既
+      </span>
+      <div className="flex flex-col gap-0.5">
+        <span>Déjà dans ta base :</span>
+        <ul>
+          {words.map((w) => (
+            <li key={w.id}>
+              <span className="font-jp">{w.kanji ?? kana}</span>
+              {w.meanings.length > 0 && <> ({w.meanings.join(", ")})</>}
+              <span className="text-muted"> - {lessonPath(lessonGroups, w.lesson_id) ?? "leçon inconnue"}</span>
+            </li>
+          ))}
+        </ul>
+        <span className="text-muted">Si c'est un autre mot, tu peux l'ajouter quand même.</span>
+      </div>
+    </div>
+  );
+}
+
+// Règles pour que les kana soient justes (D32), dépliées par le bouton 字.
+// Exemples vérifiés avec wanakana 5.3.1.
+const ROMAJI_RULES: [string, string][] = [
+  [
+    "Écris comme les kana, pas comme la prononciation",
+    "toukyou = とうきょう (tokyo = ときょ), ookii = おおきい, sensei = せんせい, konnichiha = こんにちは",
+  ],
+  ["ん devant une voyelle ou y : n'", "kin'en = きんえん (kinen = きねん), kan'you = かんよう (kanyou = かにょう)"],
+  ["ん en fin de mot : un seul n", "hon = ほん (honn = ほんん)"],
+  ["ん devant b, p, m : n, jamais m", "shinbun = しんぶん (shimbun = しmぶん)"],
+  ["Petit っ : double la consonne", "kitte = きって, gakkou = がっこう"],
+  ["Petits ゃ ゅ ょ", "kyou = きょう, sha = しゃ, cho = ちょ"],
+  ["を, づ, ぢ", "wo = を, du = づ, di = ぢ"],
+  ["Katakana : tout le mot en MAJUSCULES, - pour allonger", "KO-HI- = コーヒー, SE-TA- = セーター"],
+  [
+    "Sons étrangers",
+    "DHI = ディ, THI = ティ, DHU = デュ, DWU = ドゥ, FA FI FE FO = ファ フィ フェ フォ, " +
+      "VA = ヴァ, WI = ウィ, WE = ウェ, JE = ジェ, CHE = チェ, SHE = シェ",
+  ],
+  ["Petite voyelle seule : x ou l devant", "DEXI = DELI = ディ, XA = ァ, XYA = ャ (DI seul donne ヂ, TI donne チ)"],
+  ["Pas d'accents", "tōkyō n'est pas converti : écris toukyou"],
+];
+
+function RomajiRules() {
+  return (
+    <div id="romaji-help" className="flex flex-col gap-2 rounded-xs border border-line bg-sheet px-4 py-3.5">
+      <dl className="grid grid-cols-2 gap-x-4 text-[13px] max-[700px]:grid-cols-1">
+        {ROMAJI_RULES.map(([rule, example]) => (
+          // div en display: contents (permis dans un dl) : dt et dd se placent dans la grille.
+          <div key={rule} className="contents">
+            <dt className="border-b border-dashed border-line py-1.5 font-semibold">{rule}</dt>
+            <dd className="border-b border-dashed border-line py-1.5 font-jp text-muted max-[700px]:pt-0">
+              {example}
+            </dd>
+          </div>
         ))}
-      </ul>
-      <p className="mt-2">
+      </dl>
+      <p className="text-xs leading-relaxed text-muted">
         Mots mêlant alphabet et kana (Tシャツ) et kanji : tape-les avec le clavier japonais de
         Windows. Le champ dans lequel tu tapes remplit l'autre : retoucher le romaji d'un mot en
         katakana le repasse en hiragana, sauf si tu le tapes en majuscules. Le romaji enregistré
         est toujours recalculé à partir des kana, en minuscules (TESUTO donne テスト, enregistré
         "tesuto").
       </p>
-    </details>
+    </div>
   );
 }

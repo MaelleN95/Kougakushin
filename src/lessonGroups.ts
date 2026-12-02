@@ -70,3 +70,19 @@ export function topicLabel(topic: Topic): string {
 export function sectionLabel(section: TopicSection): string {
   return section.topic ? topicLabel(section.topic) : "Hors topic";
 }
+
+// "Marugoto A1 - Topic 2 - Leçon 3" : une leçon précédée de son manuel et de son topic ;
+// null si elle n'est dans aucun groupe.
+export function lessonPath(groups: LessonGroup[], lessonId: number): string | null {
+  for (const group of groups) {
+    for (const section of group.sections) {
+      const lesson = section.lessons.find((l) => l.id === lessonId);
+      if (lesson) {
+        return [group.book?.title, section.topic && `Topic ${section.topic.number}`, lesson.title]
+          .filter((part) => part)
+          .join(" - ");
+      }
+    }
+  }
+  return null;
+}

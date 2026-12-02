@@ -1,6 +1,9 @@
 // Liste des écrans de l'application, partagée par la coque (App) et la barre latérale (D83).
 
+// "add" : page d'ajout (D94), ouverte par Ctrl N ou le bouton de la barre latérale ;
+// ce n'est pas un onglet, elle n'est donc pas dans PAGES.
 export type Page =
+  | "add"
   | "review"
   | "translation"
   | "conversation"
@@ -10,6 +13,9 @@ export type Page =
   | "stats"
   | "lessons"
   | "settings";
+
+// Écrans à session (D95) : quittés en pleine session, ils restent montés mais cachés.
+export type SessionPage = "review" | "kanji" | "translation";
 
 // kanji : un caractère par onglet dans la barre latérale ; title : celui de l'en-tête de l'écran.
 export const PAGES: { id: Page; label: string; kanji: string; title: string }[] = [

@@ -68,7 +68,8 @@ export default function Sidebar({ page, onNavigate, onAdd, paused }: Props) {
         type="button"
         onClick={onAdd}
         title="Ajouter un mot (Ctrl N)"
-        className="flex min-h-11 items-center justify-between gap-2 rounded-xs bg-primary px-3 text-sm font-semibold text-on-primary hover:brightness-110 max-[900px]:justify-center max-[900px]:px-0"
+        aria-current={page === "add" ? "page" : undefined}
+        className="flex min-h-11 items-center justify-between gap-2 rounded-xs bg-primary px-3 aria-[current=page]:ring-2 aria-[current=page]:ring-copper aria-[current=page]:ring-offset-2 aria-[current=page]:ring-offset-deep text-sm font-semibold text-on-primary hover:brightness-110 max-[900px]:justify-center max-[900px]:px-0"
       >
         <span className="inline-flex items-center gap-2">
           <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" stroke="currentColor" strokeWidth="1.8">

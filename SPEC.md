@@ -117,6 +117,17 @@ La conversation n'est pas sauvegardée en base ; elle est écrite dans le journa
 Démarrage après quelques jours d'usage réel de la V1 (D25). Ordre de réalisation (D26) :
 
 1. Thème "Nuit japonaise" soigné (palette et typos de `docs/archive/`), furigana. **Maquette en cours** (décidé le 2026-12-02) :
+   - Palette (D80 A) : couleurs des archives gardées pour le décor ; ajout d'un mauve clair #A89BB8 pour le texte secondaire, d'une nuit profonde #14122A pour la navigation et d'un "cuivre texte" #8A4F33 pour le thème clair.
+   - Couleurs des grades (D81 A, revue) : reprises de l'application actuelle (種 #D6D3D1, 芽 #A3E635, 葉 #10B981, 花 #F472B6, 桜 #E11D48), toujours avec le kanji et le libellé.
+   - Thèmes (D82 A) : sombre par défaut ; choix sombre, clair ou "comme Windows" dans Réglages.
+   - Navigation (D83 A) : barre latérale permanente, un kanji par onglet.
+   - Furigana et romaji (D84 A) : boutons dans l'en-tête de Réviser, raccourcis F et R, choix mémorisé dans Réglages ; par défaut furigana affichés, romaji masqué.
+   - Feuille d'étude (D85 A, revue) : la carte, la phrase à traduire et les détails sont des "feuilles de nuit" (#2A2233, cadre intérieur et coins cuivre), un peu plus claires que le fond ; le thème clair garde des feuilles crème.
+   - Polices (D86 A) : Zen Old Mincho en plus, seulement pour les kanji de décor (titres, sceaux) ; le japonais à étudier reste en Zen Kaku Gothic New.
+   - Sceaux (D87 A) : vermillon #A63A28, réservé aux sceaux.
+   - Raccourci d'ajout (D88 A, revue par D95) : Ctrl N ouvre l'ajout de mot depuis n'importe quel écran, y compris pendant une session.
+   - Session quittée (D95 A) : changer d'écran pendant une session de révision, de kanji ou de traduction la met en pause au lieu de la perdre (page gardée montée mais cachée). Au retour, on reprend à la même carte, avec le même instantané des grades et la même série de phrases. La navigation affiche "En pause · Reprendre" sur l'onglet. Un mot ajouté pendant la pause n'entre que dans la session suivante.
+   - Ajout de mot (D94) : une page à part entière dans la zone principale, et non un volet latéral. Le formulaire et la liste des mots ajoutés aujourd'hui sont côte à côte, ou l'un sous l'autre sur un écran étroit.
    - Colonne "À revoir" (D89 A) : retirée de la liste des Éléments ; le détail du mot affiche "Oublié N fois depuis le début".
    - Régularité (D90 A) : calendrier depuis la première révision, sans limite de jours, avec le record de jours d'affilée (aujourd'hui limité à 84 jours côté Rust).
    - Carnet de sceaux (D91 A) : 8 paliers définitifs, calculés depuis `review_log` sans rien stocker : 初 première révision, 三 3 jours d'affilée, 七 7 jours d'affilée, 月 30 jours de révision, 百 100 révisions, 千 1 000 révisions, 葉 premier mot en feuille, 花 premier mot en fleur.

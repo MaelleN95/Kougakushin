@@ -8,9 +8,10 @@ use crate::error::AppError;
 pub(super) const FORMAT: &str = "kougakushin";
 // 2 : manuels (book) ajoutés ; 3 : sens des mots en liste (item_meaning, D43), état "je
 // connais" des emplois de particules et formes de conjugaison (card.form, conjugation_form) ;
-// 4 : topics (D62) ; 5 : fiches kanji (lectures on et kun, D67 A). Les fichiers v3 et v4
-// restent importables (sans topic, sans fiche kanji).
-pub(super) const VERSION: u32 = 5;
+// 4 : topics (D62) ; 5 : fiches kanji (lectures on et kun, D67 A) ; 6 : phrases des cartes
+// "utilisation" (usage_context, D114 A). Les fichiers v3 à v5 restent importables (sans topic,
+// sans fiche kanji, sans phrases).
+pub(super) const VERSION: u32 = 6;
 const OLDEST_SUPPORTED_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, sqlx::FromRow)]
@@ -110,6 +111,17 @@ pub(super) struct ReviewLogRecord {
     pub(super) reviewed_at: String,
 }
 
+// Phrase d'une note de carte "utilisation" (D114 A).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, sqlx::FromRow)]
+#[serde(deny_unknown_fields)]
+pub(super) struct UsageContextRecord {
+    pub(super) review_log_id: i64,
+    pub(super) french: String,
+    pub(super) answer: String,
+    pub(super) correction: String,
+    pub(super) verdict: String,
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, sqlx::FromRow)]
 #[serde(deny_unknown_fields)]
 pub(super) struct SettingRecord {
@@ -184,6 +196,9 @@ pub(super) struct Backup {
     pub(super) item_meanings: Vec<ItemMeaningRecord>,
     pub(super) cards: Vec<CardRecord>,
     pub(super) review_logs: Vec<ReviewLogRecord>,
+    // Absent des fichiers v3 à v5 : aucune phrase.
+    #[serde(default)]
+    pub(super) usage_contexts: Vec<UsageContextRecord>,
     pub(super) settings: Vec<SettingRecord>,
     pub(super) particle_usages: Vec<ParticleUsageRecord>,
     pub(super) conjugation_forms: Vec<ConjugationFormRecord>,

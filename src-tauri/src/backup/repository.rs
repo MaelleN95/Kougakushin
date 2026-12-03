@@ -5,7 +5,7 @@ use sqlx::SqlitePool;
 use super::model::{
     Backup, BookRecord, CardRecord, ConjugationFormRecord, ConjugationOverrideRecord, FORMAT,
     ItemMeaningRecord, ItemRecord, LessonRecord, ParticleUsageRecord, ReviewLogRecord,
-    SettingRecord, TopicRecord, VERSION,
+    SettingRecord, TopicRecord, UsageContextRecord, VERSION,
 };
 
 // Toutes les données, dans l'ordre des id.
@@ -58,6 +58,12 @@ pub(super) async fn snapshot(
         )
         .fetch_all(pool)
         .await?,
+        usage_contexts: sqlx::query_as::<_, UsageContextRecord>(
+            "SELECT review_log_id, french, answer, correction, verdict
+             FROM usage_context ORDER BY review_log_id",
+        )
+        .fetch_all(pool)
+        .await?,
         settings: sqlx::query_as::<_, SettingRecord>("SELECT key, value FROM setting ORDER BY key")
             .fetch_all(pool)
             .await?,
@@ -89,6 +95,7 @@ pub(super) async fn replace_all(pool: &SqlitePool, backup: &Backup) -> Result<()
     // Enfants d'abord, à cause des clés étrangères.
     // Requêtes écrites en entier (pas de nom de table assemblé) : sqlx n'accepte que du SQL fixe.
     for delete in [
+        "DELETE FROM usage_context",
         "DELETE FROM review_log",
         "DELETE FROM card",
         "DELETE FROM conjugation_override",
@@ -213,6 +220,29 @@ pub(super) async fn replace_all(pool: &SqlitePool, backup: &Backup) -> Result<()
         .execute(&mut *tx)
         .await?;
     }
+    for u in &backup.usage_contexts {
+        sqlx::query(
+            "INSERT INTO usage_context (review_log_id, french, answer, correction, verdict)
+             VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(u.review_log_id)
+        .bind(&u.french)
+        .bind(&u.answer)
+        .bind(&u.correction)
+        .bind(&u.verdict)
+        .execute(&mut *tx)
+        .await?;
+    }
+    // Fichier d'avant la carte "utilisation" (v5 ou moins) : ses mots n'ont pas cette carte.
+    // On la crée, comme la migration 20261203000100 l'a fait pour les mots déjà en base.
+    sqlx::query(
+        "INSERT INTO card (item_id, direction)
+         SELECT id, 'usage' FROM item
+         WHERE kind = 'vocab' AND trim(kana) NOT IN ('です', 'だ')
+         ON CONFLICT DO NOTHING",
+    )
+    .execute(&mut *tx)
+    .await?;
     for s in &backup.settings {
         sqlx::query("INSERT INTO setting (key, value) VALUES (?, ?)")
             .bind(&s.key)

@@ -144,6 +144,11 @@ mod tests {
              UPDATE card SET state = 2, reps = 3, stability = 4.5 WHERE id = 1;
              INSERT INTO review_log (card_id, rating, state, elapsed_days, scheduled_days, reviewed_at)
                  VALUES (1, 3, 0, 0, 1, '2026-11-20 10:00:00');
+             INSERT INTO card (item_id, direction, state) VALUES (1, 'usage', 1);
+             INSERT INTO review_log (card_id, rating, state, elapsed_days, scheduled_days, reviewed_at)
+                 VALUES (4, 1, 0, 0, 0, '2026-11-21 10:00:00');
+             INSERT INTO usage_context (review_log_id, french, answer, correction, verdict)
+                 VALUES (2, 'Je mange.', 'たべるます', 'たべます', 'wrong');
              INSERT INTO setting (key, value) VALUES ('new_cards_per_day', '15');
              UPDATE particle_usage SET active = 1 WHERE id IN (1, 11);
              UPDATE particle_usage SET explanation = 'Explication corrigée' WHERE id = 2;
@@ -190,7 +195,7 @@ mod tests {
                     report.cards,
                     report.review_logs
                 ),
-                (1, 1, 1, 2, 3, 1)
+                (1, 1, 1, 2, 4, 2)
             );
 
             let before = repository::snapshot(&source, "t".into()).await.unwrap();
@@ -224,6 +229,8 @@ mod tests {
                 Some("Explication corrigée")
             );
             assert_eq!(after.conjugation_overrides.len(), 1);
+            // Phrase de la carte "utilisation" restituée (D114 A).
+            assert_eq!(after.usage_contexts.len(), 1);
         });
     }
 
@@ -281,11 +288,13 @@ mod tests {
             Backup::from_json(&valid.replace(r#""settings":[]"#, r#""settings":[],"pirate":true"#))
                 .is_err()
         );
-        // Versions 4 (topics) et 5 (fiches kanji) acceptées ; trop ancienne ou future : refusée.
-        assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":4"#)).is_ok());
-        assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":5"#)).is_ok());
+        // Versions 4 à 6 acceptées ; trop ancienne ou future : refusée.
+        for version in [4, 5, 6] {
+            let text = valid.replace(r#""version":3"#, &format!(r#""version":{version}"#));
+            assert!(Backup::from_json(&text).is_ok());
+        }
         assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":2"#)).is_err());
-        assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":6"#)).is_err());
+        assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":7"#)).is_err());
     }
 
     // Fichier exporté le 2026-11-25 : emplois réduits à id + état, pas de corrections.
@@ -309,6 +318,30 @@ mod tests {
                 .collect();
             assert_eq!(active, [3]);
             assert!(after.conjugation_overrides.is_empty());
+        });
+    }
+
+    // Fichier v5 (d'avant la carte "utilisation") : la carte est créée pour chaque mot.
+    #[test]
+    fn fichier_v5_recoit_les_cartes_utilisation() {
+        tauri::async_runtime::block_on(async {
+            let source = seeded_pool().await;
+            let mut old = repository::snapshot(&source, "t".into()).await.unwrap();
+            old.version = 5;
+            old.usage_contexts.clear();
+            old.review_logs.retain(|r| r.card_id != 4);
+            old.cards.retain(|c| c.direction != "usage");
+            let path = temp_file("v5", &serde_json::to_string(&old).unwrap());
+            let target = empty_pool().await;
+            import_file(&target, &path, "x".into()).await.unwrap();
+            let after = repository::snapshot(&target, "t".into()).await.unwrap();
+            let usage: Vec<i64> = after
+                .cards
+                .iter()
+                .filter(|c| c.direction == "usage")
+                .map(|c| c.item_id)
+                .collect();
+            assert_eq!(usage, [1]); // たべる ; la fiche kanji n'en a pas
         });
     }
 }

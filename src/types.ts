@@ -414,6 +414,14 @@ export type UsageSentence = {
   verdict: Verdict; // verdict de toute la phrase
 };
 
+// Un sceau du carnet (D91 A).
+export type SealStatus = {
+  kanji: string;
+  label: string;
+  earned: boolean;
+  remaining: string | null; // "encore 5 jours" ; null si obtenu ou non chiffrable
+};
+
 // Bloc "Prochaine étape" des statistiques (D113 A).
 export type UsageStep = {
   waiting_usage: number; // n'attendent qu'une phrase juste pour passer à 花
@@ -427,9 +435,13 @@ export type StatsOverview = {
   active_words: number;
   reviews_today: number;
   due_now: number;
-  streak_days: number;
+  streak_days: number; // série en cours, un jour de repos par semaine toléré (D92 A)
+  record_days: number; // plus longue série depuis le début (D90 A)
+  review_days: number; // jours avec au moins une révision
+  total_reviews: number;
   success_rate: number | null; // 0 à 1, sur 30 jours
-  days: DayCount[]; // 84 jours, le plus ancien d'abord
+  days: DayCount[]; // du premier jour de révision à aujourd'hui (D90 A) ; vide sans révision
+  seals: SealStatus[]; // carnet de sceaux (D91 A), dans l'ordre d'affichage
   word_grades: GradeCounts;
   kanji_grades: GradeCounts;
   lessons: { lesson_id: number; grades: GradeCounts }[];

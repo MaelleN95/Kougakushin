@@ -4,6 +4,7 @@
 
 import { useState } from "react";
 import { api, errorMessage } from "../api";
+import SettingRow, { SettingSection } from "./SettingRow";
 
 type Props = {
   onImported: () => void; // pour recharger les réglages affichés
@@ -58,31 +59,31 @@ export default function BackupSection({ onImported }: Props) {
   }
 
   return (
-    <div className="card space-y-3">
-      <h3 className="font-medium">Sauvegarde</h3>
-      <p className="text-sm text-muted">
-        L'export crée un fichier avec toutes tes données (manuels, leçons, éléments, progression des
-        cartes, historique, réglages). Garde-le ailleurs que sur ce PC.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <button className="btn" disabled={busy} onClick={exportData}>
-          Exporter mes données
+    <SettingSection title="Sauvegarde">
+      <SettingRow
+        label="Exporter mes données"
+        help="Un fichier avec tout : manuels, leçons, éléments, progression des cartes, historique, réglages. À garder ailleurs que sur ce PC."
+      >
+        <button type="button" className="btn min-h-[42px] px-4 max-sm:flex-auto" disabled={busy} onClick={exportData}>
+          Exporter…
         </button>
+      </SettingRow>
+      <SettingRow
+        label="Importer une sauvegarde"
+        help="Remplace toutes les données actuelles. Une copie de l'état actuel est enregistrée automatiquement juste avant."
+      >
         <button
-          className={confirmImport ? "btn-primary" : "btn-danger"}
+          type="button"
+          className={`min-h-[42px] px-4 max-sm:flex-auto ${confirmImport ? "rounded-[2px] bg-danger text-sm font-semibold text-night" : "btn-danger"}`}
           disabled={busy}
           onClick={importData}
           onBlur={() => setConfirmImport(false)} // clic ailleurs : on désarme
         >
-          {confirmImport ? "Confirmer : remplacer toutes mes données ?" : "Importer une sauvegarde"}
+          {confirmImport ? "Confirmer : tout remplacer ?" : "Importer…"}
         </button>
-      </div>
-      <p className="text-xs text-muted">
-        L'import remplace toutes les données actuelles. Une copie de l'état actuel est enregistrée
-        automatiquement juste avant.
-      </p>
-      {message && <p className="text-sm text-muted break-all">{message}</p>}
+      </SettingRow>
+      {message && <p className="break-all text-sm text-muted">{message}</p>}
       {error && <p className="error">{error}</p>}
-    </div>
+    </SettingSection>
   );
 }

@@ -1,7 +1,10 @@
 // Écran de conversation (SPEC.md 3.5) : l'IA joue un personnage en japonais, je réponds,
 // je peux demander la traduction ou un indice ; "Terminer" affiche le bilan en français.
+// Maquette Nuit japonaise : bulles Partenaire / Toi dans une colonne centrée, aides dans
+// l'en-tête (D123 A), champ de réponse collé en bas de la fenêtre (D124 A) ; départ et bilan
+// au même style (D125 A).
 
-import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, errorMessage } from "../api";
 import { useJapaneseDisplay } from "../japaneseDisplay";
 import { groupLessons } from "../lessonGroups";
@@ -18,17 +21,17 @@ import type {
   Topic,
 } from "../types";
 import PageHeader from "./PageHeader";
+import Seal from "./Seal";
+import Sheet from "./Sheet";
 import { Loading, Skeleton, SkeletonLines } from "./Skeleton";
 import { pageKanji } from "../pages";
 
-// Message affiché : celui de l'IA garde ses aides (traduction, indice) et leur état d'affichage.
+// Message affiché : celui de l'IA garde sa traduction, chargée à la première demande.
 type Entry =
   | {
       role: "assistant";
       message: AssistantMessage;
-      french: string | null; // traduction, chargée au premier clic puis gardée
-      showFrench: boolean;
-      showHint: boolean;
+      french: string | null;
     }
   // unknownKanji : kanji hors de ma base, signalés dès l'envoi (D35).
   | { role: "user"; text: string; unknownKanji: string[] };
@@ -58,8 +61,14 @@ export default function ConversationPage() {
   const [summary, setSummary] = useState<ConversationSummary | null>(null);
   const [waiting, setWaiting] = useState<"start" | "reply" | "end" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Message de l'IA dont la traduction est demandée (squelette à sa place en attendant).
-  const [translatingIndex, setTranslatingIndex] = useState<number | null>(null);
+  // Aides de l'en-tête (D123 A) : traductions de tous les messages du partenaire,
+  // indice du dernier seulement (le seul utile pour répondre).
+  const [showFrench, setShowFrench] = useState(false);
+  const [showHint, setShowHint] = useState(false);
+  // Messages dont la traduction est en cours (squelette à sa place en attendant). La ref
+  // évite de lancer deux fois la même demande entre deux rendus.
+  const [translating, setTranslating] = useState<Set<number>>(new Set());
+  const pendingFrench = useRef<Set<number>>(new Set());
   const bottom = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   // Corrections de mes messages, lancées en arrière-plan à chaque envoi (D34) ; attendues
@@ -73,18 +82,45 @@ export default function ConversationPage() {
     api.listConversationThemes().then(setThemes).catch((e) => setError(errorMessage(e)));
   }, []);
 
-  // Garde le dernier message visible.
+  // Garde le dernier message visible, y compris quand son indice s'affiche dessous.
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth" });
-  }, [entries, waiting]);
+  }, [entries, waiting, showHint]);
 
   // Curseur dans le champ de réponse dès que l'IA a répondu : on enchaîne au clavier.
   useEffect(() => {
     if (start !== null && summary === null && waiting === null) input.current?.focus();
   }, [start, summary, waiting]);
 
+  // Traductions affichées : chaque message du partenaire encore sans traduction la demande au
+  // traducteur dédié (environ 1 à 2 s), y compris ceux qui arrivent ensuite. Gardée ensuite.
+  useEffect(() => {
+    if (!showFrench) return;
+    entries.forEach((entry, index) => {
+      if (entry.role !== "assistant" || entry.french !== null || pendingFrench.current.has(index)) return;
+      pendingFrench.current.add(index);
+      setTranslating((set) => new Set(set).add(index));
+      api
+        .translateMessage(entry.message.japanese)
+        .then((french) =>
+          setEntries((list) =>
+            list.map((e, i) => (i === index && e.role === "assistant" ? { ...e, french } : e)),
+          ),
+        )
+        .catch((e) => setError(errorMessage(e)))
+        .finally(() => {
+          pendingFrench.current.delete(index);
+          setTranslating((set) => {
+            const next = new Set(set);
+            next.delete(index);
+            return next;
+          });
+        });
+    });
+  }, [showFrench, entries]);
+
   function assistantEntry(message: AssistantMessage): Entry {
-    return { role: "assistant", message, french: null, showFrench: false, showHint: false };
+    return { role: "assistant", message, french: null };
   }
 
   async function startConversation() {
@@ -95,6 +131,8 @@ export default function ConversationPage() {
       setStart(started);
       setEntries([assistantEntry(started.message)]);
       reviews.current = [];
+      pendingFrench.current = new Set();
+      setShowHint(false);
       setSummary(null);
       setAnswer("");
     } catch (e) {
@@ -138,6 +176,7 @@ export default function ConversationPage() {
       );
       const reply = await replyCall;
       setEntries((list) => [...list, assistantEntry(reply)]);
+      setShowHint(false); // l'indice suit le dernier message : nouveau message, indice replié
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -164,50 +203,29 @@ export default function ConversationPage() {
     }
   }
 
-  // Bouton "Traduction" : au premier clic, on demande la traduction au traducteur dédié
-  // (environ 1 à 2 s), puis on la garde pour les clics suivants.
-  async function toggleFrench(index: number) {
-    const entry = entries[index];
-    if (entry.role !== "assistant") return;
-    if (entry.french === null) {
-      setTranslatingIndex(index);
-      try {
-        const french = await api.translateMessage(entry.message.japanese);
-        setEntries((list) =>
-          list.map((e, i) =>
-            i === index && e.role === "assistant" ? { ...e, french, showFrench: true } : e,
-          ),
-        );
-      } catch (e) {
-        setError(errorMessage(e));
-      } finally {
-        setTranslatingIndex(null);
-      }
-      return;
-    }
-    toggle(index, "showFrench");
-  }
-
-  // Affiche ou masque une aide d'un message de l'IA.
-  function toggle(index: number, field: "showFrench" | "showHint") {
-    setEntries((list) =>
-      list.map((e, i) => (i === index && e.role === "assistant" ? { ...e, [field]: !e[field] } : e)),
-    );
-  }
 
   // Entrée envoie, sauf pendant la conversion des kana (clavier japonais).
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault();
   }
 
+  // "toutes les leçons", "Leçon 3" ou "4 leçons" : les leçons dont l'IA se sert.
+  const lessonsText =
+    selectedLessons.length === 0
+      ? "toutes les leçons"
+      : selectedLessons.length === 1
+        ? (lessons?.find((l) => l.id === selectedLessons[0])?.title ?? "1 leçon")
+        : `${selectedLessons.length} leçons`;
+  const kanji = pageKanji("conversation");
+
   // --- L'IA prépare la situation : forme de la conversation à venir ---
   if (start === null && waiting === "start") {
     return (
-      <section className="space-y-4">
-        <PageHeader kanji={pageKanji("conversation")} title="Conversation" />
-        <Loading label="L'IA prépare la situation" className="space-y-4">
+      <section className="space-y-6">
+        <PageHeader kanji={kanji} title="Conversation" subtitle={`Leçons : ${lessonsText}`} />
+        <Loading label="L'IA prépare la situation" className={`${COLUMN} gap-4`}>
           <SkeletonLines lines={2} />
-          <AssistantSkeleton />
+          <PartnerSkeleton />
         </Loading>
       </section>
     );
@@ -217,44 +235,63 @@ export default function ConversationPage() {
   if (start === null) {
     return (
       <section className="space-y-6">
-        <PageHeader kanji={pageKanji("conversation")} title="Conversation" />
-        <div className="card space-y-4">
-          <div className="space-y-1">
-            <p className="text-sm font-medium">Situation</p>
-            <div className="flex flex-wrap gap-1">
+        <PageHeader kanji={kanji} title="Conversation" subtitle="L'IA joue un personnage ; tu réponds en japonais." />
+        <Sheet className={`${COLUMN} gap-6 p-6 sm:p-8`}>
+          <fieldset className="flex flex-col gap-2.5">
+            <legend className="mb-2.5 text-sm font-medium">Situation</legend>
+            <div className="flex flex-wrap gap-2">
               {[{ id: "surprise", label: "Surprise" }, ...themes].map((t) => (
                 <button
                   key={t.id}
-                  className={themeId === t.id ? "btn-primary" : "btn"}
+                  type="button"
+                  aria-pressed={themeId === t.id}
+                  className={`min-h-10 flex-[1_1_auto] border px-3.5 text-sm transition-colors sm:flex-none ${
+                    themeId === t.id
+                      ? "border-copper bg-copper/15 text-ink"
+                      : "border-line text-muted hover:bg-raised hover:text-ink"
+                  }`}
                   onClick={() => setThemeId(t.id)}
                 >
                   {t.label}
                 </button>
               ))}
             </div>
-          </div>
+          </fieldset>
           <LessonPicker
             groups={lessons === null ? null : groupLessons(lessons, books, topics)}
             selected={selectedLessons}
             onChange={setSelectedLessons}
           />
-          <button className="btn-primary" disabled={waiting !== null} onClick={startConversation}>
+          <button
+            className="btn-primary min-h-12 px-6 text-[15px] sm:self-start"
+            disabled={waiting !== null}
+            onClick={startConversation}
+          >
             Commencer
           </button>
-        </div>
-        {error && <p className="error">{error}</p>}
+        </Sheet>
+        {error && <p className={`${COLUMN} error`}>{error}</p>}
       </section>
     );
   }
 
-  // --- Bilan en préparation : forme des trois cadres du bilan ---
+  const header = (actions?: ReactNode) => (
+    <PageHeader
+      kanji={kanji}
+      title="Conversation"
+      subtitle={`Thème : ${start.theme_label} · ${lessonsText}`}
+      actions={actions}
+    />
+  );
+
+  // --- Bilan en préparation : forme des trois feuilles du bilan ---
   if (waiting === "end") {
     return (
       <section className="space-y-6">
-        <PageHeader kanji={pageKanji("conversation")} title={<>Bilan : {start.theme_label}</>} />
-        <Loading label="Bilan en cours" className="space-y-6">
+        {header()}
+        <Loading label="Bilan en cours" className={`${COLUMN} gap-5`}>
           {[3, 2, 2].map((lines, i) => (
-            <div key={i} className="card space-y-3">
+            <div key={i} className="card space-y-3 p-6">
               <Skeleton className="h-4 w-36" />
               <SkeletonLines lines={lines} />
             </div>
@@ -268,157 +305,208 @@ export default function ConversationPage() {
   if (summary !== null) {
     return (
       <section className="space-y-6">
-        <PageHeader kanji={pageKanji("conversation")} title={<>Bilan : {start.theme_label}</>} />
-        <div className="card space-y-2">
-          <h3 className="font-medium">Erreurs corrigées</h3>
-          {summary.errors.length === 0 ? (
-            <p className="text-sm text-muted">Aucune erreur relevée.</p>
-          ) : (
-            <ul className="space-y-2 text-sm">
-              {summary.errors.map((err, i) => (
-                <li key={i}>
-                  <p className="text-danger line-through">{err.student}</p>
-                  <p className="text-lg">{jp(err.correction)}</p>
-                  <p className="text-muted">{err.explanation}</p>
-                </li>
-              ))}
-            </ul>
-          )}
+        {header(
+          <button className="btn-primary min-h-10 flex-[1_1_auto] px-5 sm:flex-none" onClick={() => setStart(null)}>
+            Nouvelle conversation
+          </button>,
+        )}
+        <div className={`${COLUMN} gap-5`}>
+          <Sheet className="flex flex-col gap-4 p-6">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-lg font-semibold">Erreurs corrigées</h3>
+              <Seal kanji="話" size={36} />
+            </div>
+            {summary.errors.length === 0 ? (
+              <p className="text-sm text-muted">Aucune erreur relevée.</p>
+            ) : (
+              <ul className="flex flex-col gap-4">
+                {summary.errors.map((err, i) => (
+                  <li key={i} className="flex flex-col gap-1 border-t border-dashed border-line pt-3 first:border-0 first:pt-0">
+                    <p className="font-jp text-danger line-through">{err.student}</p>
+                    <p className="font-jp text-xl">{jp(err.correction)}</p>
+                    <p className="text-sm text-muted">{err.explanation}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Sheet>
+          <SummaryList title="Ce qui était bien" items={summary.strengths} />
+          <SummaryList title="À revoir" items={summary.to_review} />
         </div>
-        <div className="card space-y-1 text-sm">
-          <h3 className="font-medium">Ce qui était bien</h3>
-          <ul className="list-disc pl-5">
-            {summary.strengths.map((s, i) => (
-              <li key={i}>{s}</li>
-            ))}
-          </ul>
-        </div>
-        <div className="card space-y-1 text-sm">
-          <h3 className="font-medium">À revoir</h3>
-          <ul className="list-disc pl-5">
-            {summary.to_review.map((s, i) => (
-              <li key={i}>{s}</li>
-            ))}
-          </ul>
-        </div>
-        <button className="btn-primary" onClick={() => setStart(null)}>
-          Nouvelle conversation
-        </button>
       </section>
     );
   }
 
   // --- Conversation en cours ---
+  const lastPartner = entries.map((e) => e.role).lastIndexOf("assistant");
+  const lastMessage = lastPartner >= 0 ? entries[lastPartner] : null;
   return (
-    <section className="space-y-4">
-      <PageHeader
-        kanji={pageKanji("conversation")}
-        title={start.theme_label}
-        actions={
-          <button className="btn" disabled={waiting !== null} onClick={finish}>
+    <section className="flex min-h-[calc(100vh-4.5rem)] flex-col gap-6">
+      {header(
+        <>
+          {/* preventDefault au mousedown : le curseur reste dans le champ de réponse. */}
+          <HeaderToggle
+            label="Indice"
+            pressed={showHint}
+            disabled={lastMessage === null}
+            onClick={() => setShowHint(!showHint)}
+          />
+          <HeaderToggle label="Traductions" pressed={showFrench} onClick={() => setShowFrench(!showFrench)} />
+          <button
+            type="button"
+            className="btn min-h-10 flex-[1_1_auto] px-4 sm:flex-none"
+            disabled={waiting !== null}
+            onClick={finish}
+          >
             Terminer
           </button>
-        }
-      />
-      <p className="text-sm text-muted">{start.scenario}</p>
-      {start.limited_vocabulary && (
-        <p className="rounded-xs bg-warn-soft px-3 py-2 text-sm text-warn">
-          Vocabulaire encore limité (moins de 30 mots actifs) : la conversation restera très
-          simple, et l'IA adaptera la situation à ce que tu sais dire.
-        </p>
+        </>,
       )}
 
-      <div className="space-y-3">
+      <div className={`${COLUMN} gap-3`}>
+        <p className="text-sm text-muted">{start.scenario}</p>
+        {start.limited_vocabulary && (
+          <p className="bg-warn-soft px-3 py-2 text-sm text-warn">
+            Vocabulaire encore limité (moins de 30 mots actifs) : la conversation restera très
+            simple, et l'IA adaptera la situation à ce que tu sais dire.
+          </p>
+        )}
+      </div>
+
+      <section aria-label="Échanges" className={`${COLUMN} gap-4`}>
         {entries.map((entry, i) =>
           entry.role === "assistant" ? (
-            <div key={i} className="card mr-12 space-y-2">
-              <p className="text-xl">{jp(entry.message.japanese)}</p>
-              {entry.message.unknown_words.length > 0 && (
-                <p className="text-xs text-warn">
-                  Hors de ta base : {entry.message.unknown_words.join(", ")}
-                </p>
-              )}
-              {translatingIndex === i && (
-                <Loading label="Traduction en cours">
-                  <Skeleton className="h-3.5 w-2/3" />
-                </Loading>
-              )}
-              {entry.showFrench && entry.french && (
-                <p className="text-sm text-muted">{entry.french}</p>
-              )}
-              {entry.showHint && (
-                <p className="text-sm text-muted">Indice : {jp(entry.message.hint)}</p>
-              )}
-              <div className="flex gap-2">
-                <button
-                  className="btn"
-                  // preventDefault : le clic ne retire pas le curseur du champ de réponse,
-                  // sinon Entrée "recliquerait" ce bouton au lieu d'envoyer.
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => toggleFrench(i)}
-                >
-                  {entry.showFrench ? "Masquer la traduction" : "Traduction"}
-                </button>
-                <button
-                  className="btn"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => toggle(i, "showHint")}
-                >
-                  {entry.showHint ? "Masquer l'indice" : "Indice"}
-                </button>
+            <div key={i} className="flex max-w-[92%] flex-col gap-1.5 self-start sm:max-w-[80%]">
+              <span className="text-xs text-muted">Partenaire</span>
+              <div className="flex flex-col gap-2 bg-raised px-5 py-4">
+                <p className="font-jp text-xl leading-[1.9] sm:text-[22px]">{jp(entry.message.japanese)}</p>
+                {entry.message.unknown_words.length > 0 && (
+                  <p className="text-xs text-warn">Hors de ta base : {entry.message.unknown_words.join(", ")}</p>
+                )}
+                {showFrench &&
+                  (entry.french !== null ? (
+                    <p className="text-sm text-muted">{entry.french}</p>
+                  ) : (
+                    translating.has(i) && (
+                      <Loading label="Traduction en cours">
+                        <Skeleton className="h-3.5 w-2/3" />
+                      </Loading>
+                    )
+                  ))}
+                {showHint && i === lastPartner && (
+                  <p className="border-t border-dashed border-line pt-2 text-sm text-muted">
+                    Indice : <span className="font-jp text-ink">{jp(entry.message.hint)}</span>
+                  </p>
+                )}
               </div>
             </div>
           ) : (
-            <div key={i} className="ml-12 space-y-1 rounded-xs bg-primary p-4 text-on-primary">
-              <p className="text-lg">{entry.text}</p>
-              {entry.unknownKanji.length > 0 && (
-                <p className="text-xs text-on-primary/80">
-                  Kanji hors de ta base : {entry.unknownKanji.join(", ")}. Vérifie la conversion
-                  du clavier.
-                </p>
-              )}
+            <div key={i} className="flex max-w-[92%] flex-col items-end gap-1.5 self-end sm:max-w-[80%]">
+              <span className="text-xs text-muted">Toi</span>
+              <div className="flex flex-col gap-1 bg-primary px-5 py-4 text-on-primary">
+                <p className="font-jp text-xl leading-[1.9] sm:text-[22px]">{entry.text}</p>
+                {entry.unknownKanji.length > 0 && (
+                  <p className="text-xs text-on-primary/80">
+                    Kanji hors de ta base : {entry.unknownKanji.join(", ")}. Vérifie la conversion du clavier.
+                  </p>
+                )}
+              </div>
             </div>
           ),
         )}
         {waiting === "reply" && (
-          <Loading label="L'IA répond">
-            <AssistantSkeleton />
+          <Loading label="L'IA répond" className="flex w-full flex-col">
+            <PartnerSkeleton />
           </Loading>
         )}
-        <div ref={bottom} />
+        {/* Marge de défilement : le dernier message s'arrête au-dessus du champ collé en bas. */}
+        <div ref={bottom} className="scroll-mb-28" />
+      </section>
+
+      {error && <p className={`${COLUMN} error`}>{error}</p>}
+
+      {/* Champ collé en bas de la fenêtre (D124 A) : la conversation défile au-dessus. Le fond
+          masque les messages qui passent dessous. */}
+      <div className="sticky bottom-0 -mb-9 mt-auto bg-night pb-6 pt-3">
+        <form onSubmit={send} className="mx-auto flex w-full max-w-[760px] gap-2.5">
+          <label htmlFor="conversation-reply" className="sr-only">
+            Ta réponse en japonais
+          </label>
+          <input
+            id="conversation-reply"
+            className="field min-h-[52px] min-w-0 flex-1 px-4 font-jp text-lg"
+            ref={input}
+            placeholder="Réponds en japonais…"
+            value={answer}
+            onChange={(e) => setAnswer(e.target.value)}
+            onKeyDown={onKeyDown}
+          />
+          <button type="submit" className="btn-primary min-h-[52px] px-6 text-[15px]" disabled={waiting !== null}>
+            Envoyer
+          </button>
+        </form>
       </div>
-
-      {error && <p className="error">{error}</p>}
-
-      <form onSubmit={send} className="flex gap-2">
-        <input
-          className="field flex-1 text-lg"
-          ref={input}
-          placeholder="Ta réponse en japonais"
-          value={answer}
-          onChange={(e) => setAnswer(e.target.value)}
-          onKeyDown={onKeyDown}
-        />
-        <button type="submit" className="btn-primary" disabled={waiting !== null}>
-          Envoyer
-          <kbd className="ml-2 rounded border border-current/30 px-1.5 py-0.5 text-xs opacity-70">
-            Entrée
-          </kbd>
-        </button>
-      </form>
     </section>
   );
 }
 
-// Bulle de l'IA en attente : même cadre qu'un vrai message, une phrase et deux boutons.
-function AssistantSkeleton() {
+// Colonne de lecture centrée (760 px, maquette) : départ, échanges, saisie et bilan.
+const COLUMN = "mx-auto flex w-full max-w-[760px] flex-col";
+
+// Bouton à bascule de l'en-tête (Indice, Traductions) : plein quand l'aide est affichée.
+function HeaderToggle({
+  label,
+  pressed,
+  disabled = false,
+  onClick,
+}: {
+  label: string;
+  pressed: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
   return (
-    <div className="card mr-12 space-y-3">
-      <Skeleton className="h-6 w-4/5" />
-      <Skeleton className="h-6 w-1/2" />
-      <div className="flex gap-2">
-        <Skeleton className="h-8 w-24" />
-        <Skeleton className="h-8 w-16" />
+    <button
+      type="button"
+      aria-pressed={pressed}
+      disabled={disabled}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      className={`min-h-10 flex-[1_1_auto] border px-3.5 text-sm font-medium transition-colors disabled:opacity-50 sm:flex-none ${
+        pressed ? "border-ink bg-ink text-night" : "border-line text-muted hover:bg-raised hover:text-ink"
+      }`}
+    >
+      {label}
+    </button>
+  );
+}
+
+// Liste simple du bilan ("Ce qui était bien", "À revoir").
+function SummaryList({ title, items }: { title: string; items: string[] }) {
+  return (
+    <Sheet className="flex flex-col gap-3 p-6">
+      <h3 className="text-lg font-semibold">{title}</h3>
+      {items.length === 0 ? (
+        <p className="text-sm text-muted">Rien à signaler.</p>
+      ) : (
+        <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm">
+          {items.map((s, i) => (
+            <li key={i}>{s}</li>
+          ))}
+        </ul>
+      )}
+    </Sheet>
+  );
+}
+
+// Bulle du partenaire en attente : même forme qu'un vrai message.
+function PartnerSkeleton() {
+  return (
+    <div className="flex w-4/5 max-w-[608px] flex-col gap-1.5 self-start">
+      <Skeleton className="h-3 w-20" />
+      <div className="flex flex-col gap-3 bg-raised px-5 py-4">
+        <Skeleton className="h-6 w-4/5" />
+        <Skeleton className="h-6 w-1/2" />
       </div>
     </div>
   );

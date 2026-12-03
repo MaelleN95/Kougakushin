@@ -14,7 +14,7 @@ export default function PageHeader({ kanji, title, subtitle, actions }: Props) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line-soft pb-4">
       <div className="flex items-end gap-4">
-        <span aria-hidden="true" className="font-mincho text-4xl leading-none text-copper">
+        <span aria-hidden="true" className="whitespace-nowrap font-mincho text-4xl leading-none text-copper">
           {kanji}
         </span>
         <div className="flex flex-col gap-0.5">

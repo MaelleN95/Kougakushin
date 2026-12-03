@@ -142,3 +142,39 @@ rt {
     @apply font-jp;
   }
 }
+
+/*
+ * Squelettes de chargement : des blocs à la forme du contenu attendu, traversés par un
+ * reflet. Le fond suit le thème (bordure, éclaircie vers l'encre au passage du reflet).
+ * Le dégradé fait deux fois la largeur du bloc ; on fait glisser sa position de droite
+ * à gauche, ce qui donne l'impression d'un reflet qui passe.
+ */
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+.skeleton {
+  border-radius: 2px;
+  background-color: var(--k-line);
+  background-image: linear-gradient(
+    90deg,
+    var(--k-line) 0%,
+    color-mix(in srgb, var(--k-line), var(--k-ink) 16%) 50%,
+    var(--k-line) 100%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+/* Animations réduites demandées par le système : bloc fixe, sans reflet. */
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+    background-image: none;
+  }
+}

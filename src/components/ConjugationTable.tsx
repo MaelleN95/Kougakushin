@@ -4,6 +4,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { ConjugatedForm, VerbForm, VerbType } from "../types";
+import { Loading, Skeleton } from "./Skeleton";
 
 // Libellés des formes, dans les cartes et les tableaux.
 export const VERB_FORM_LABELS: Record<VerbForm, string> = {
@@ -126,7 +127,20 @@ export function ItemConjugation({ itemId, known }: ItemProps) {
     run(() => api.setConjugationOverride(itemId, form, kana, trimmed === "" ? null : trimmed));
   }
 
-  if (forms === null) return error ? <p className="text-sm text-warn">{error}</p> : null;
+  if (forms === null) {
+    if (error) return <p className="text-sm text-warn">{error}</p>;
+    // Forme du tableau : une ligne par forme (libellé, conjugaison).
+    return (
+      <Loading label="Conjugaison en cours" className="flex flex-col gap-1.5">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="flex gap-4">
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-4 w-28" />
+          </div>
+        ))}
+      </Loading>
+    );
+  }
 
   return (
     <div className="space-y-1">

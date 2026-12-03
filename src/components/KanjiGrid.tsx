@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { KanjiProgress, KanjiStatus } from "../types";
 import KanjiWords from "./KanjiWords";
+import { Loading, Skeleton } from "./Skeleton";
 
 // Couleur et libellé de chaque état (Record : tsc exige un état pour chaque valeur).
 const STATUS: Record<KanjiStatus, { label: string; className: string }> = {
@@ -26,7 +27,19 @@ export default function KanjiGrid() {
   }, []);
 
   if (error) return <p className="error">{error}</p>;
-  if (kanji === null) return null;
+  if (kanji === null) {
+    // Forme de la grille : une rangée de carrés vides.
+    return (
+      <Loading label="Chargement des kanji" className="card space-y-4">
+        <Skeleton className="h-5 w-24" />
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(3.5rem,1fr))] gap-2">
+          {Array.from({ length: 12 }, (_, i) => (
+            <Skeleton key={i} className="aspect-square" />
+          ))}
+        </div>
+      </Loading>
+    );
+  }
   if (kanji.length === 0) {
     return (
       <p className="text-muted">

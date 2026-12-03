@@ -18,6 +18,7 @@ import type {
   Topic,
 } from "../types";
 import PageHeader from "./PageHeader";
+import { Loading, Skeleton, SkeletonLines } from "./Skeleton";
 import { pageKanji } from "../pages";
 
 // Message affiché : celui de l'IA garde ses aides (traduction, indice) et leur état d'affichage.
@@ -44,7 +45,7 @@ function toHistory(entries: Entry[]): ChatTurn[] {
 export default function ConversationPage() {
   // Phrases de l'IA avec ou sans espaces, selon le réglage (D59).
   const jp = useJapaneseDisplay();
-  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [lessons, setLessons] = useState<Lesson[] | null>(null); // null = pas encore lues
   const [books, setBooks] = useState<Book[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]); // D62
   const [themes, setThemes] = useState<ThemeInfo[]>([]);
@@ -57,6 +58,8 @@ export default function ConversationPage() {
   const [summary, setSummary] = useState<ConversationSummary | null>(null);
   const [waiting, setWaiting] = useState<"start" | "reply" | "end" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Message de l'IA dont la traduction est demandée (squelette à sa place en attendant).
+  const [translatingIndex, setTranslatingIndex] = useState<number | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   // Corrections de mes messages, lancées en arrière-plan à chaque envoi (D34) ; attendues
@@ -167,6 +170,7 @@ export default function ConversationPage() {
     const entry = entries[index];
     if (entry.role !== "assistant") return;
     if (entry.french === null) {
+      setTranslatingIndex(index);
       try {
         const french = await api.translateMessage(entry.message.japanese);
         setEntries((list) =>
@@ -176,6 +180,8 @@ export default function ConversationPage() {
         );
       } catch (e) {
         setError(errorMessage(e));
+      } finally {
+        setTranslatingIndex(null);
       }
       return;
     }
@@ -192,6 +198,19 @@ export default function ConversationPage() {
   // Entrée envoie, sauf pendant la conversion des kana (clavier japonais).
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault();
+  }
+
+  // --- L'IA prépare la situation : forme de la conversation à venir ---
+  if (start === null && waiting === "start") {
+    return (
+      <section className="space-y-4">
+        <PageHeader kanji={pageKanji("conversation")} title="Conversation" />
+        <Loading label="L'IA prépare la situation" className="space-y-4">
+          <SkeletonLines lines={2} />
+          <AssistantSkeleton />
+        </Loading>
+      </section>
+    );
   }
 
   // --- Choix de la conversation ---
@@ -215,15 +234,32 @@ export default function ConversationPage() {
             </div>
           </div>
           <LessonPicker
-            groups={groupLessons(lessons, books, topics)}
+            groups={lessons === null ? null : groupLessons(lessons, books, topics)}
             selected={selectedLessons}
             onChange={setSelectedLessons}
           />
           <button className="btn-primary" disabled={waiting !== null} onClick={startConversation}>
-            {waiting === "start" ? "L'IA prépare la situation..." : "Commencer"}
+            Commencer
           </button>
         </div>
         {error && <p className="error">{error}</p>}
+      </section>
+    );
+  }
+
+  // --- Bilan en préparation : forme des trois cadres du bilan ---
+  if (waiting === "end") {
+    return (
+      <section className="space-y-6">
+        <PageHeader kanji={pageKanji("conversation")} title={<>Bilan : {start.theme_label}</>} />
+        <Loading label="Bilan en cours" className="space-y-6">
+          {[3, 2, 2].map((lines, i) => (
+            <div key={i} className="card space-y-3">
+              <Skeleton className="h-4 w-36" />
+              <SkeletonLines lines={lines} />
+            </div>
+          ))}
+        </Loading>
       </section>
     );
   }
@@ -280,7 +316,7 @@ export default function ConversationPage() {
         title={start.theme_label}
         actions={
           <button className="btn" disabled={waiting !== null} onClick={finish}>
-            {waiting === "end" ? "Bilan en cours..." : "Terminer"}
+            Terminer
           </button>
         }
       />
@@ -301,6 +337,11 @@ export default function ConversationPage() {
                 <p className="text-xs text-warn">
                   Hors de ta base : {entry.message.unknown_words.join(", ")}
                 </p>
+              )}
+              {translatingIndex === i && (
+                <Loading label="Traduction en cours">
+                  <Skeleton className="h-3.5 w-2/3" />
+                </Loading>
               )}
               {entry.showFrench && entry.french && (
                 <p className="text-sm text-muted">{entry.french}</p>
@@ -339,7 +380,11 @@ export default function ConversationPage() {
             </div>
           ),
         )}
-        {waiting === "reply" && <p className="text-sm text-muted">L'IA répond...</p>}
+        {waiting === "reply" && (
+          <Loading label="L'IA répond">
+            <AssistantSkeleton />
+          </Loading>
+        )}
         <div ref={bottom} />
       </div>
 
@@ -362,5 +407,19 @@ export default function ConversationPage() {
         </button>
       </form>
     </section>
+  );
+}
+
+// Bulle de l'IA en attente : même cadre qu'un vrai message, une phrase et deux boutons.
+function AssistantSkeleton() {
+  return (
+    <div className="card mr-12 space-y-3">
+      <Skeleton className="h-6 w-4/5" />
+      <Skeleton className="h-6 w-1/2" />
+      <div className="flex gap-2">
+        <Skeleton className="h-8 w-24" />
+        <Skeleton className="h-8 w-16" />
+      </div>
+    </div>
   );
 }

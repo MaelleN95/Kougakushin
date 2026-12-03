@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { KanjiWord } from "../types";
+import { Loading, Skeleton } from "./Skeleton";
 
 export default function KanjiWords({ character }: { character: string }) {
   const [words, setWords] = useState<KanjiWord[] | null>(null);
@@ -17,7 +18,14 @@ export default function KanjiWords({ character }: { character: string }) {
   }, [character]);
 
   if (error) return <p className="text-sm text-warn">{error}</p>;
-  if (words === null) return null;
+  if (words === null) {
+    return (
+      <Loading label="Recherche des mots" className="flex flex-col gap-1.5">
+        <Skeleton className="h-4 w-48" />
+        <Skeleton className="h-4 w-36" />
+      </Loading>
+    );
+  }
   if (words.length === 0) {
     return <p className="text-sm text-muted">Aucun mot de ta base n'utilise ce kanji.</p>;
   }

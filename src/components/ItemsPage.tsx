@@ -27,6 +27,7 @@ import { byFragility } from "./WordProgressList";
 import { isAdjectiveType } from "./AdjectiveNegativeField";
 import { isVerbType } from "./VerbFields";
 import PageHeader from "./PageHeader";
+import { Loading, SkeletonList } from "./Skeleton";
 import { pageKanji } from "../pages";
 
 // Message affiché sous un mot signalé par Rust (list_verb_warnings).
@@ -44,6 +45,9 @@ export default function ItemsPage({ onAdd }: Props) {
   const [books, setBooks] = useState<Book[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]); // D62
   const [items, setItems] = useState<Item[]>([]);
+  // Premières lectures faites : avant, squelettes (et pas "aucune leçon" ou "aucun élément").
+  const [lessonsLoaded, setLessonsLoaded] = useState(false);
+  const [itemsLoaded, setItemsLoaded] = useState(false);
   const [filter, setFilter] = useState<ItemFilter>({ active: true });
   // Élément en cours de modification ; l'ajout se fait sur sa propre page (D94).
   const [editing, setEditing] = useState<Item | null>(null);
@@ -69,6 +73,7 @@ export default function ItemsPage({ onAdd }: Props) {
     try {
       const list = await api.listItems(filter);
       setItems(list);
+      setItemsLoaded(true);
       setSelected((current) => current.filter((id) => list.some((item) => item.id === id)));
       setVerbWarnings(await api.listVerbWarnings());
       const words = await api.listWordProgress();
@@ -83,7 +88,13 @@ export default function ItemsPage({ onAdd }: Props) {
       .listConjugationForms()
       .then((forms) => setKnownForms(forms.filter((f) => f.known).map((f) => f.form)))
       .catch((e) => setError(errorMessage(e)));
-    api.listLessons().then(setLessons).catch((e) => setError(errorMessage(e)));
+    api
+      .listLessons()
+      .then((list) => {
+        setLessons(list);
+        setLessonsLoaded(true);
+      })
+      .catch((e) => setError(errorMessage(e)));
     api.listBooks().then(setBooks).catch((e) => setError(errorMessage(e)));
     api.listTopics().then(setTopics).catch((e) => setError(errorMessage(e)));
     api
@@ -171,6 +182,18 @@ export default function ItemsPage({ onAdd }: Props) {
     }
   }
 
+  if (!lessonsLoaded) {
+    return error ? (
+      <p className="error">{error}</p>
+    ) : (
+      <section className="space-y-6">
+        <PageHeader kanji={pageKanji("items")} title="Éléments" />
+        <Loading label="Chargement des éléments">
+          <SkeletonList />
+        </Loading>
+      </section>
+    );
+  }
   if (lessons.length === 0) {
     return <p className="text-muted">Crée d'abord une leçon dans l'onglet "Leçons".</p>;
   }
@@ -298,7 +321,13 @@ export default function ItemsPage({ onAdd }: Props) {
       {bulkMessage && <p className="text-sm text-muted">{bulkMessage}</p>}
       {error && <p className="error">{error}</p>}
 
-      {shown.length === 0 ? (
+      {!itemsLoaded ? (
+        !error && (
+          <Loading label="Chargement des éléments">
+            <SkeletonList />
+          </Loading>
+        )
+      ) : shown.length === 0 ? (
         <p className="text-muted">Aucun élément ne correspond.</p>
       ) : (
         <ul className="space-y-2">

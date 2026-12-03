@@ -7,6 +7,7 @@ import { groupLabel, groupLessons, sectionLabel, topicLabel } from "../lessonGro
 import type { Book, Lesson, Topic } from "../types";
 import { emptyToNull, todayLocal } from "../utils";
 import PageHeader from "./PageHeader";
+import { Loading, SkeletonList } from "./Skeleton";
 import { pageKanji } from "../pages";
 
 export default function LessonsPage() {
@@ -14,6 +15,7 @@ export default function LessonsPage() {
   const [topics, setTopics] = useState<Topic[]>([]);
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false); // première lecture faite
 
   // Formulaire des manuels : editingBookId null = création.
   const [editingBookId, setEditingBookId] = useState<number | null>(null);
@@ -49,6 +51,7 @@ export default function LessonsPage() {
       setBooks(b);
       setTopics(t);
       setLessons(l);
+      setLoaded(true);
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -398,7 +401,13 @@ export default function LessonsPage() {
 
       {error && <p className="error">{error}</p>}
 
-      {lessons.length === 0 ? (
+      {!loaded ? (
+        !error && (
+          <Loading label="Chargement des leçons">
+            <SkeletonList rows={3} />
+          </Loading>
+        )
+      ) : lessons.length === 0 ? (
         <p className="text-muted">Aucune leçon pour l'instant.</p>
       ) : (
         groups.map((group) => (

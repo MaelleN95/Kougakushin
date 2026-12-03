@@ -13,6 +13,7 @@ const THEMES: { id: Theme; label: string }[] = [
 ];
 import BackupSection from "./BackupSection";
 import PageHeader from "./PageHeader";
+import { Loading, Skeleton } from "./Skeleton";
 import { pageKanji } from "../pages";
 
 export default function SettingsPage() {
@@ -61,7 +62,22 @@ export default function SettingsPage() {
   }
 
   if (settings === null) {
-    return error ? <p className="error">{error}</p> : null;
+    if (error) return <p className="error">{error}</p>;
+    // Forme du formulaire : titre de section puis quelques champs (libellé + case).
+    return (
+      <section className="space-y-6">
+        <PageHeader kanji={pageKanji("settings")} title="Réglages" />
+        <Loading label="Chargement des réglages" className="card space-y-5">
+          <Skeleton className="h-5 w-28" />
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="space-y-2">
+              <Skeleton className="h-3.5 w-52" />
+              <Skeleton className="h-10 w-full max-w-md" />
+            </div>
+          ))}
+        </Loading>
+      </section>
+    );
   }
 
   // Modèles proposés : ceux d'Ollama, plus le modèle enregistré s'il n'est pas installé.
@@ -186,9 +202,14 @@ export default function SettingsPage() {
 
         <div className="space-y-1">
           <button type="button" className="btn" disabled={testing} onClick={testOllama}>
-            {testing ? "Test en cours..." : "Tester la connexion"}
+            Tester la connexion
           </button>
-          {ollama && (
+          {testing && (
+            <Loading label="Test de la connexion en cours">
+              <Skeleton className="h-3.5 w-80 max-w-full" />
+            </Loading>
+          )}
+          {!testing && ollama && (
             <p className="text-sm text-muted">
               Ollama {ollama.version} répond, {ollama.models.length} modèle(s) installé(s).
               {!ollama.configured_model_installed &&

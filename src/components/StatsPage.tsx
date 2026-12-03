@@ -10,6 +10,7 @@ import ActivityCalendar from "./ActivityCalendar";
 import GradeBar from "./GradeBar";
 import WordProgressList from "./WordProgressList";
 import PageHeader from "./PageHeader";
+import { Loading, Skeleton } from "./Skeleton";
 import { pageKanji } from "../pages";
 
 export default function StatsPage() {
@@ -39,7 +40,34 @@ export default function StatsPage() {
   }, []);
 
   if (error) return <p className="error">{error}</p>;
-  if (overview === null) return null;
+  if (overview === null) {
+    // Forme de la page : les 5 chiffres clés, le calendrier, les barres de grades.
+    return (
+      <section className="space-y-6">
+        <PageHeader kanji={pageKanji("stats")} title="Statistiques" />
+        <Loading label="Calcul des statistiques" className="space-y-6">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className="card space-y-2">
+                <Skeleton className="h-7 w-12" />
+                <Skeleton className="h-3 w-full" />
+              </div>
+            ))}
+          </div>
+          <div className="card space-y-3">
+            <Skeleton className="h-4 w-44" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+          <div className="card space-y-3">
+            <Skeleton className="h-4 w-20" />
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-4 w-full" />
+            ))}
+          </div>
+        </Loading>
+      </section>
+    );
+  }
 
   const groups = groupLessons(lessons, books, topics);
   const lessonGrades = new Map(overview.lessons.map((l) => [l.lesson_id, l.grades]));

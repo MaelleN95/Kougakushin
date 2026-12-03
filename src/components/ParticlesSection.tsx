@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { ParticleUsage } from "../types";
 import ParticleUsageForm from "./ParticleUsageForm";
+import { Loading, Skeleton } from "./Skeleton";
 
 // Emplois regroupés par particule, dans l'ordre du catalogue (la liste arrive déjà triée).
 function groupByParticle(usages: ParticleUsage[]): { particle: string; usages: ParticleUsage[] }[] {
@@ -34,10 +35,12 @@ export default function ParticlesSection() {
   // Suppression en deux clics, comme ailleurs dans l'application.
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false); // première lecture faite
 
   async function reload() {
     try {
       setUsages(await api.listParticleUsages());
+      setLoaded(true);
       setError(null);
     } catch (e) {
       setError(errorMessage(e));
@@ -92,9 +95,11 @@ export default function ParticlesSection() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-baseline gap-3">
         <h3 className="text-lg font-semibold">Particules</h3>
-        <span className="text-sm text-muted">
-          {knownCount} / {usages.length} emplois connus
-        </span>
+        {loaded && (
+          <span className="text-sm text-muted">
+            {knownCount} / {usages.length} emplois connus
+          </span>
+        )}
         <button className="btn ml-auto" onClick={() => setEditing({ kind: "new-particle" })}>
           + Nouvelle particule
         </button>
@@ -109,6 +114,19 @@ export default function ParticlesSection() {
 
       {editing?.kind === "new-particle" && (
         <ParticleUsageForm editing={null} onSaved={saved} onCancel={() => setEditing(null)} />
+      )}
+
+      {!loaded && !error && (
+        // Forme des cadres de particules : la particule, puis deux emplois.
+        <Loading label="Chargement des particules" className="space-y-4">
+          {[0, 1].map((i) => (
+            <div key={i} className="card space-y-3">
+              <Skeleton className="h-8 w-10" />
+              <Skeleton className="h-4 w-3/4" />
+              <Skeleton className="h-4 w-1/2" />
+            </div>
+          ))}
+        </Loading>
       )}
 
       {groupByParticle(usages).map((group) => {

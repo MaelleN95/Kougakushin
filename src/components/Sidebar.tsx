@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { PAGES, type Page } from "../pages";
 import Seal from "./Seal";
+import { Loading, Skeleton } from "./Skeleton";
 
 type Props = {
   page: Page;
@@ -40,7 +41,10 @@ function Logo() {
 const NARROW_HIDDEN = "max-[900px]:sr-only";
 
 export default function Sidebar({ page, onNavigate, onAdd, paused }: Props) {
-  const [streak, setStreak] = useState<{ days: number; due: number } | null>(null);
+  // undefined = première lecture en cours (squelette), null = lecture échouée (bloc masqué).
+  const [streak, setStreak] = useState<{ days: number; due: number } | null | undefined>(
+    undefined,
+  );
 
   // Série et cartes dues relues à chaque changement d'écran : elles bougent après une révision.
   // Une erreur ici ne doit pas gêner la navigation : le bloc reste simplement vide.
@@ -118,6 +122,18 @@ export default function Sidebar({ page, onNavigate, onAdd, paused }: Props) {
         })}
       </ul>
 
+      {streak === undefined && (
+        <Loading
+          label="Chargement de la série"
+          className="mt-auto flex items-center gap-3 border-t border-line-soft px-2 pt-3.5 max-[900px]:justify-center max-[900px]:px-0"
+        >
+          <Skeleton className="h-10 w-10 shrink-0" />
+          <span className={`flex flex-1 flex-col gap-1.5 ${NARROW_HIDDEN}`}>
+            <Skeleton className="h-3.5 w-28" />
+            <Skeleton className="h-3 w-20" />
+          </span>
+        </Loading>
+      )}
       {streak && (
         <div className="mt-auto flex items-center gap-3 border-t border-line-soft px-2 pt-3.5 max-[900px]:justify-center max-[900px]:px-0">
           <Seal kanji="続" />

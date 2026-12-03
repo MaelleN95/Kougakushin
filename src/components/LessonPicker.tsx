@@ -8,9 +8,10 @@ import {
   type LessonGroup,
 } from "../lessonGroups";
 import type { Lesson } from "../types";
+import { Loading, Skeleton } from "./Skeleton";
 
 type Props = {
-  groups: LessonGroup[];
+  groups: LessonGroup[] | null; // null = leçons pas encore lues (squelette)
   selected: number[]; // vide = toutes
   onChange: (selected: number[]) => void;
 };
@@ -67,7 +68,14 @@ export default function LessonPicker({ groups, selected, onChange }: Props) {
   return (
     <div className="space-y-2">
       <p className="text-sm font-medium">Leçons (aucune cochée = toutes)</p>
-      {groups.map((group) => (
+      {groups === null && (
+        <Loading label="Chargement des leçons" className="flex flex-col gap-2.5 py-1">
+          {["w-40", "ml-6 w-32", "ml-12 w-24", "ml-12 w-28"].map((width) => (
+            <Skeleton key={width} className={`h-4 ${width}`} />
+          ))}
+        </Loading>
+      )}
+      {groups?.map((group) => (
         <div key={group.book?.id ?? "none"} className="space-y-1">
           {groupBox(groupLessonList(group), groupLabel(group), "")}
           {group.sections.map((section) =>

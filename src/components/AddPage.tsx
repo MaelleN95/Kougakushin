@@ -10,6 +10,7 @@ import type { SessionPage } from "../pages";
 import type { Book, Item, Lesson, Topic } from "../types";
 import ItemForm, { type FormKind } from "./ItemForm";
 import PageHeader from "./PageHeader";
+import { Loading, Skeleton } from "./Skeleton";
 
 // Sessions qui peuvent être en pause pendant l'ajout (D95).
 const SESSION_NAMES: Record<SessionPage, string> = {
@@ -106,6 +107,25 @@ export default function AddPage({ paused, onResume, onClose }: Props) {
       <section className="space-y-6">
         {header}
         {error && <p className="error">{error}</p>}
+        {lessons === null && !error && (
+          // Forme du formulaire : types d'élément, leçon, puis la feuille et ses champs.
+          <Loading label="Chargement du formulaire" className="max-w-[760px] space-y-4">
+            <div className="flex gap-2">
+              {[0, 1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-10 w-24" />
+              ))}
+            </div>
+            <Skeleton className="h-12 w-full" />
+            <div className="card space-y-5">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="space-y-2">
+                  <Skeleton className="h-3.5 w-20" />
+                  <Skeleton className="h-10 w-full" />
+                </div>
+              ))}
+            </div>
+          </Loading>
+        )}
         {lessons !== null && (
           <p className="text-muted">Crée d'abord une leçon dans l'onglet "Leçons".</p>
         )}

@@ -6,9 +6,10 @@ import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { ConjugationFormState, VerbForm } from "../types";
 import { VERB_FORM_LABELS } from "./ConjugationTable";
+import { Loading, Skeleton } from "./Skeleton";
 
 export default function KnownFormsSection() {
-  const [forms, setForms] = useState<ConjugationFormState[]>([]);
+  const [forms, setForms] = useState<ConjugationFormState[] | null>(null); // null = pas encore lues
   // Forme dont la désactivation attend une confirmation (elle supprime des cartes).
   const [pendingOff, setPendingOff] = useState<VerbForm | null>(null);
   const [busy, setBusy] = useState(false);
@@ -46,8 +47,15 @@ export default function KnownFormsSection() {
         L'IA ne conjugue les verbes qu'avec les formes cochées, et chaque forme cochée crée une
         flashcard par verbe (ex. "たべる - forme en て ?").
       </p>
+      {forms === null && (
+        <Loading label="Chargement des formes" className="grid gap-2 sm:grid-cols-2">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-5 w-40" />
+          ))}
+        </Loading>
+      )}
       <ul className="grid gap-1 sm:grid-cols-2">
-        {forms.map((state) => (
+        {forms?.map((state) => (
           <li key={state.form}>
             <label className="flex items-center gap-2 text-sm">
               <input

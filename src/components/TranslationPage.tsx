@@ -22,6 +22,7 @@ import type {
 import PageHeader from "./PageHeader";
 import Seal from "./Seal";
 import Sheet from "./Sheet";
+import { Loading, Skeleton, SkeletonLines } from "./Skeleton";
 import { pageKanji } from "../pages";
 
 // Verdict de l'IA : un tampon à l'encre de sa couleur (correct, presque, faux).
@@ -113,7 +114,7 @@ type Props = {
 export default function TranslationPage({ active = true, onRunningChange }: Props) {
   // Phrases de l'IA avec ou sans espaces, selon le réglage (D59).
   const jp = useJapaneseDisplay();
-  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [lessons, setLessons] = useState<Lesson[] | null>(null); // null = pas encore lues
   const [books, setBooks] = useState<Book[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]); // D62
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -338,7 +339,7 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
           </div>
 
           <LessonPicker
-            groups={groupLessons(lessons, books, topics)}
+            groups={lessons === null ? null : groupLessons(lessons, books, topics)}
             selected={selectedLessons}
             onChange={setSelectedLessons}
           />
@@ -417,7 +418,7 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
     selectedLessons.length === 0
       ? "toutes les leçons"
       : selectedLessons.length === 1
-        ? (lessons.find((l) => l.id === selectedLessons[0])?.title ?? "1 leçon")
+        ? (lessons?.find((l) => l.id === selectedLessons[0])?.title ?? "1 leçon")
         : `${selectedLessons.length} leçons`;
   const subtitle = [directionLabel, lessonsLabel, countLabel(done)].filter((p) => p).join(" · ");
 
@@ -512,9 +513,20 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
 
       <div className="mx-auto flex w-full max-w-[680px] flex-col gap-[18px]">
         {current === undefined ? (
-          <Sheet className="px-9 py-12 text-center text-muted">
-            {preparing ? "L'IA prépare la phrase..." : "Aucune phrase disponible."}
-          </Sheet>
+          preparing ? (
+            // Forme de la feuille à venir : consigne, phrase sur deux lignes, champ de réponse.
+            <Sheet className="px-9 py-8 max-[900px]:px-6">
+              <Loading label="L'IA prépare la phrase" className="flex flex-col gap-3">
+                <Skeleton className="h-3 w-40" />
+                <Skeleton className="h-7 w-full" />
+                <Skeleton className="h-7 w-2/3" />
+                <Skeleton className="mt-6 h-3 w-24" />
+                <Skeleton className="h-10 w-full" />
+              </Loading>
+            </Sheet>
+          ) : (
+            <Sheet className="px-9 py-12 text-center text-muted">Aucune phrase disponible.</Sheet>
+          )
         ) : (
           <>
             <Sheet className="px-9 py-8 max-[900px]:px-6">
@@ -548,7 +560,19 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
               </form>
             </Sheet>
 
-            {correction === null ? (
+            {correcting ? (
+              // Forme du bloc de correction : tampon, phrase corrigée, explication.
+              <Loading
+                label="Correction en cours"
+                className="flex items-start gap-5 rounded-[3px] border border-line bg-raised px-6 py-5.5"
+              >
+                <Skeleton className="h-[52px] w-[52px] shrink-0 -rotate-6" />
+                <div className="flex flex-1 flex-col gap-3">
+                  <Skeleton className="h-10 w-full" />
+                  <SkeletonLines lines={2} />
+                </div>
+              </Loading>
+            ) : correction === null ? (
               <div className="flex justify-end">
                 <button
                   type="button"
@@ -556,8 +580,7 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
                   disabled={correcting || answer.trim() === ""}
                   onClick={() => submitAnswer()}
                 >
-                  {correcting ? "Correction..." : "Corriger"}
-                  {!correcting && <kbd className={KBD}>Entrée</kbd>}
+                  Corriger <kbd className={KBD}>Entrée</kbd>
                 </button>
               </div>
             ) : (

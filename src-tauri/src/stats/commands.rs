@@ -88,7 +88,12 @@ pub(super) async fn build_overview(
             ))
         })
         .collect::<Result<Vec<_>, AppError>>()?;
-    let activity = activity(&reviews, now);
+    let sentences = repository::find_sentence_times(pool)
+        .await?
+        .iter()
+        .map(|at| from_db_date(at, "reviewed_at"))
+        .collect::<Result<Vec<_>, AppError>>()?;
+    let activity = activity(&reviews, &sentences, now);
     let seals = seals(&SealFacts {
         total_reviews: activity.total_reviews,
         review_days: activity.review_days,
@@ -245,6 +250,8 @@ mod tests {
             assert_eq!(overview.due_now, 2); // fr_jp de いぬ et la fiche kanji, pas l'utilisation
             assert_eq!(overview.reviews_today, 0);
             assert_eq!(overview.days.iter().map(|d| d.count).sum::<i64>(), 2); // hors utilisation
+            // La phrase traduite compte à part, pour la régularité.
+            assert_eq!(overview.days.iter().map(|d| d.sentences).sum::<i64>(), 1);
             assert_eq!(
                 (
                     overview.next_step.usage_due,

@@ -51,13 +51,28 @@ pub(super) async fn find_cards(pool: &SqlitePool) -> Result<Vec<CardProgress>, s
 }
 
 // Tout l'historique des révisions (date, note, état d'avant) : la série peut remonter loin.
-// Les notes "utilisation" (traductions, D108 A) n'en font pas partie : la série et le taux de
-// réussite restent ceux de Réviser.
+// Les notes "utilisation" (traductions, D108 A) n'en font pas partie : le taux de réussite et
+// le nombre de révisions restent ceux de Réviser. Les traductions comptent à part
+// (find_sentence_times) pour la régularité.
 pub(super) async fn find_reviews(pool: &SqlitePool) -> Result<Vec<ReviewRow>, sqlx::Error> {
     sqlx::query_as::<_, ReviewRow>(
         "SELECT r.reviewed_at, r.rating, r.state FROM review_log r
          JOIN card c ON c.id = r.card_id
          WHERE c.direction <> 'usage'
+         ORDER BY r.reviewed_at",
+    )
+    .fetch_all(pool)
+    .await
+}
+
+// Moments des phrases traduites qui ont noté au moins un mot : les notes d'une même phrase
+// partagent leur date (enregistrées ensemble), d'où le DISTINCT. Une phrase sans aucun mot
+// noté (tous inconnus ou homonymes) ne laisse pas de trace.
+pub(super) async fn find_sentence_times(pool: &SqlitePool) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT DISTINCT r.reviewed_at FROM review_log r
+         JOIN card c ON c.id = r.card_id
+         WHERE c.direction = 'usage'
          ORDER BY r.reviewed_at",
     )
     .fetch_all(pool)

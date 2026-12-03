@@ -355,7 +355,8 @@ pub(crate) struct LessonGrades {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct DayCount {
     pub(super) date: String,
-    pub(super) count: i64,
+    pub(super) count: i64,     // révisions (Réviser)
+    pub(super) sentences: i64, // phrases traduites qui ont noté des mots
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -365,7 +366,7 @@ pub(crate) struct StatsOverview {
     pub(super) due_now: i64,
     pub(super) streak_days: i64,
     pub(super) record_days: i64, // plus longue série depuis le début (D90 A)
-    pub(super) review_days: i64, // nombre de jours avec au moins une révision
+    pub(super) review_days: i64, // jours d'étude : au moins une révision ou une phrase traduite
     pub(super) total_reviews: i64, // révisions depuis le début (hors utilisation)
     // Part des notes "Difficile" ou mieux sur 30 jours, cartes nouvelles exclues (0 à 1).
     // None s'il n'y a encore aucune révision de ce genre.
@@ -448,7 +449,7 @@ pub(super) fn seals(f: &SealFacts) -> Vec<SealStatus> {
         streak(7, "七", "7 jours d'affilée"),
         SealStatus {
             kanji: "月",
-            label: "30 jours de révision",
+            label: "30 jours d'étude",
             earned: f.review_days >= 30,
             remaining: (f.review_days < 30).then(|| remaining(30, f.review_days, "jour", "jours")),
         },
@@ -543,9 +544,19 @@ fn streaks(per_day: &HashMap<NaiveDate, i64>, today: NaiveDate) -> (i64, i64) {
 }
 
 // `reviews` : dates déjà converties depuis la base (UTC), avec la note et l'état d'avant.
-pub(super) fn activity(reviews: &[(DateTime<Utc>, i64, i64)], now: DateTime<Utc>) -> Activity {
+// `sentences` : moments des phrases traduites. Elles comptent pour la régularité (calendrier,
+// série, record, jours d'étude), pas pour le taux de réussite ni le nombre de révisions.
+pub(super) fn activity(
+    reviews: &[(DateTime<Utc>, i64, i64)],
+    sentences: &[DateTime<Utc>],
+    now: DateTime<Utc>,
+) -> Activity {
     let today = local_day(now);
     let mut per_day: HashMap<NaiveDate, i64> = HashMap::new();
+    let mut sentences_per_day: HashMap<NaiveDate, i64> = HashMap::new();
+    for at in sentences {
+        *sentences_per_day.entry(local_day(*at)).or_insert(0) += 1;
+    }
     let (mut successes, mut graded) = (0, 0);
     let window_start = today - Duration::days(SUCCESS_WINDOW_DAYS - 1);
     for (date, rating, state) in reviews {
@@ -560,26 +571,33 @@ pub(super) fn activity(reviews: &[(DateTime<Utc>, i64, i64)], now: DateTime<Utc>
         }
     }
 
-    // Calendrier depuis le premier jour de révision (D90 A), sans limite de durée.
+    // Jours d'étude : révisions et phrases traduites confondues.
+    let mut studied = per_day.clone();
+    for (day, n) in &sentences_per_day {
+        *studied.entry(*day).or_insert(0) += n;
+    }
+
+    // Calendrier depuis le premier jour d'étude (D90 A), sans limite de durée.
     let mut days = Vec::new();
-    if let Some(first) = per_day.keys().copied().filter(|d| *d <= today).min() {
+    if let Some(first) = studied.keys().copied().filter(|d| *d <= today).min() {
         let mut day = first;
         while day <= today {
             days.push(DayCount {
                 date: day.format("%Y-%m-%d").to_string(),
                 count: per_day.get(&day).copied().unwrap_or(0),
+                sentences: sentences_per_day.get(&day).copied().unwrap_or(0),
             });
             day += Duration::days(1);
         }
     }
 
-    let (streak_days, record_days) = streaks(&per_day, today);
+    let (streak_days, record_days) = streaks(&studied, today);
     Activity {
         days,
         reviews_today: per_day.get(&today).copied().unwrap_or(0),
         streak_days,
         record_days,
-        review_days: per_day.len() as i64,
+        review_days: studied.len() as i64,
         total_reviews: reviews.len() as i64,
         success_rate: (graded > 0).then(|| successes as f64 / graded as f64),
     }
@@ -772,7 +790,7 @@ mod tests {
             (at(2026, 12, 9, 10, 0), 3, 0), // carte nouvelle : hors taux de réussite
             (at(2026, 12, 6, 10, 0), 4, 2), // trou le 7 : jour de repos toléré (D92 A)
         ];
-        let a = activity(&reviews, now);
+        let a = activity(&reviews, &[], now);
         // Calendrier du premier jour (6 décembre) à aujourd'hui (D90 A).
         assert_eq!(a.days.len(), 5);
         assert_eq!(a.days[0].date, "2026-12-06");
@@ -787,10 +805,21 @@ mod tests {
         assert_eq!(a.success_rate, Some(2.0 / 3.0));
 
         let with_today = [(at(2026, 12, 10, 9, 0), 3, 2)];
-        let b = activity(&[&reviews[..], &with_today[..]].concat(), now);
+        let b = activity(&[&reviews[..], &with_today[..]].concat(), &[], now);
         assert_eq!((b.reviews_today, b.streak_days), (1, 4));
-        assert_eq!(activity(&[], now).success_rate, None);
-        assert!(activity(&[], now).days.is_empty());
+        assert_eq!(activity(&[], &[], now).success_rate, None);
+        assert!(activity(&[], &[], now).days.is_empty());
+
+        // Les phrases traduites comptent comme jours d'étude : le 7 n'est plus un jour de repos
+        // et aujourd'hui (le 10) est étudié. Les révisions, elles, ne changent pas.
+        let c = activity(
+            &reviews,
+            &[at(2026, 12, 7, 20, 0), at(2026, 12, 10, 8, 0)],
+            now,
+        );
+        assert_eq!((c.streak_days, c.record_days, c.review_days), (5, 5, 5));
+        assert_eq!((c.reviews_today, c.total_reviews), (0, 4));
+        assert_eq!(c.days.last().map(|d| (d.count, d.sentences)), Some((0, 1)));
     }
 
     #[test]
@@ -803,12 +832,12 @@ mod tests {
             .into_iter()
             .map(day)
             .collect();
-        let a = activity(&reviews, now);
+        let a = activity(&reviews, &[], now);
         assert_eq!(a.streak_days, 11); // 9-12 et 14-20
         assert_eq!(a.record_days, 11);
         // Deux jours de suite sans révision : série cassée.
         let reviews: Vec<_> = [1, 2, 5, 6].into_iter().map(day).collect();
-        let a = activity(&reviews, at(2026, 12, 6, 12, 0));
+        let a = activity(&reviews, &[], at(2026, 12, 6, 12, 0));
         assert_eq!((a.streak_days, a.record_days), (2, 2));
     }
 

@@ -3,7 +3,7 @@
 // s'affiche dès qu'elle est prête, les suivantes arrivent pendant que je travaille.
 // Clavier : Entrée valide ma traduction, puis Entrée passe à la phrase suivante (ou au bilan).
 
-import { FormEvent, KeyboardEvent, ReactNode, useEffect, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../api";
 import { useJapaneseDisplay } from "../japaneseDisplay";
 import { groupLessons } from "../lessonGroups";
@@ -11,6 +11,7 @@ import LessonPicker from "./LessonPicker";
 import type {
   Book,
   Correction,
+  CorrectionPart,
   Lesson,
   Settings,
   Topic,
@@ -80,6 +81,29 @@ function VerdictStamp({ verdict, size }: { verdict: Verdict; size: "large" | "sm
   );
 }
 
+// Correction avec les mots qui diffèrent de ma réponse en rouge (D106, comme la maquette).
+// `jp` retire les espaces entre deux caractères japonais : pour une espace seule, on lui
+// passe aussi le dernier caractère d'avant et le premier d'après, sinon elle ne verrait pas
+// qu'elle est entre deux mots japonais.
+function MarkedCorrection({ parts, jp }: { parts: CorrectionPart[]; jp: (text: string) => string }) {
+  return (
+    <>
+      {parts.map((part, i) => {
+        const before = parts[i - 1]?.text.slice(-1) ?? "";
+        const after = parts[i + 1]?.text.charAt(0) ?? "";
+        const shown = jp(before + part.text + after).slice(before.length, after.length > 0 ? -1 : undefined);
+        return part.changed ? (
+          <span key={i} className="font-bold text-danger underline underline-offset-4">
+            {shown}
+          </span>
+        ) : (
+          shown
+        );
+      })}
+    </>
+  );
+}
+
 type Props = {
   // D95 : comme Réviser, la page reste montée et cachée pendant une série en cours.
   active?: boolean;
@@ -140,6 +164,23 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
   useEffect(() => {
     if (active && phase === "running" && current && correction === null) input.current?.focus();
   }, [active, phase, current, correction]);
+
+  // Zone de saisie à la hauteur de son texte : une longue phrase agrandit la feuille au lieu
+  // d'afficher une barre de défilement. On remet la hauteur à "auto" pour qu'elle puisse aussi
+  // rétrécir, puis on prend la hauteur du contenu (scrollHeight). useLayoutEffect : avant
+  // l'affichage, donc sans saut visible. Recalculée aussi quand la fenêtre change de largeur
+  // (le texte passe alors à la ligne ailleurs).
+  useLayoutEffect(() => {
+    function fit() {
+      const el = input.current;
+      if (!el) return;
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    }
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [answer, current, phase]);
 
   // Nombre de phrases : enregistré tout de suite, retrouvé aux prochaines séries.
   function changeLength(delta: number) {
@@ -407,7 +448,9 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
                   </span>
                   <span className="font-jp">{d.answer}</span>
                   {d.correction.verdict !== "correct" && (
-                    <span className="font-jp text-copper">{jp(d.correction.correction)}</span>
+                    <span className="font-jp text-copper">
+                      <MarkedCorrection parts={d.correction.parts} jp={jp} />
+                    </span>
                   )}
                 </div>
               </li>
@@ -494,7 +537,7 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
                   id="translation-answer"
                   ref={input}
                   rows={1}
-                  className={`w-full resize-none border-0 border-b-2 border-copper bg-transparent px-0.5 pb-2.5 pt-1.5 text-ink outline-none disabled:opacity-80 ${
+                  className={`w-full resize-none overflow-hidden border-0 border-b-2 border-copper bg-transparent px-0.5 pb-2.5 pt-1.5 text-ink outline-none disabled:opacity-80 ${
                     toJapanese ? "font-jp text-[26px]" : "text-xl"
                   }`}
                   value={answer}
@@ -528,7 +571,7 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
                   </div>
                   <div className="flex min-w-0 flex-col gap-2.5">
                     <p className="rounded-xs bg-sheet px-3.5 py-1 font-jp text-2xl leading-relaxed">
-                      {jp(correction.correction)}
+                      <MarkedCorrection parts={correction.parts} jp={jp} />
                     </p>
                     <p className="text-[15px] leading-relaxed">{correction.explanation}</p>
                     <p className="text-xs text-muted">

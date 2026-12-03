@@ -280,10 +280,14 @@ export type TranslationExercise = {
 
 export type Verdict = "correct" | "almost" | "wrong";
 
+// Morceau de la correction : `changed` = diffère de ma réponse, affiché en rouge (D106).
+export type CorrectionPart = { text: string; changed: boolean };
+
 export type Correction = {
   verdict: Verdict;
   correction: string;
   explanation: string;
+  parts: CorrectionPart[]; // la correction découpée, calculée par Rust
 };
 
 // --- Conversation ---

@@ -93,7 +93,7 @@ function MarkedCorrection({ parts, jp }: { parts: CorrectionPart[]; jp: (text: s
         const after = parts[i + 1]?.text.charAt(0) ?? "";
         const shown = jp(before + part.text + after).slice(before.length, after.length > 0 ? -1 : undefined);
         return part.changed ? (
-          <span key={i} className="font-bold text-danger underline underline-offset-4">
+          <span key={i} className="font-bold text-danger">
             {shown}
           </span>
         ) : (

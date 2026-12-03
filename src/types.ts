@@ -232,6 +232,8 @@ export type KanjiProgress = {
   active: boolean;
   lesson_id: number;
   meanings: string[];
+  on_readings: string | null; // "ショク、ジキ"
+  kun_readings: string | null;
   status: KanjiStatus;
 };
 

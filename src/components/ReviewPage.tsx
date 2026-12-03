@@ -433,6 +433,38 @@ export default function ReviewPage({
   }, [finished, gradesBefore]);
 
   // --- Avant la session ---
+  if (queue === null && kanjiOnly) {
+    // Onglet Kanji : choix de la leçon et lancement dans l'en-tête (D119 A), grille dessous.
+    return (
+      <section className="space-y-7">
+        <KanjiGrid
+          headerKanji={headerKanji}
+          title={title}
+          lessonGroups={groupLessons(lessons, books, topics)}
+          actions={
+            <>
+              <select
+                aria-label="Leçons à réviser"
+                className="field min-h-11 min-w-0 flex-[1_1_200px] sm:w-60 sm:flex-none"
+                value={choice}
+                onChange={(e) => setChoice(e.target.value)}
+              >
+                <option value="">Toutes les leçons</option>
+                <LessonOptions groups={groupLessons(lessons, books, topics)} withScopes />
+              </select>
+              <button
+                className="btn-primary min-h-11 flex-[1_1_auto] whitespace-nowrap px-6 text-[15px] sm:flex-none"
+                onClick={() => startSession(extraNew)}
+              >
+                Réviser les kanji
+              </button>
+            </>
+          }
+        />
+        {error && <p className="error">{error}</p>}
+      </section>
+    );
+  }
   if (queue === null) {
     return (
       <section className="space-y-7">
@@ -449,11 +481,10 @@ export default function ReviewPage({
             className="btn-primary min-h-11 text-[15px]"
             onClick={() => startSession(extraNew)}
           >
-            {kanjiOnly ? "Réviser mes kanji" : "Commencer"}
+            Commencer
           </button>
         </div>
         {error && <p className="error">{error}</p>}
-        {kanjiOnly && <KanjiGrid />}
       </section>
     );
   }

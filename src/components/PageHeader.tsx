@@ -22,7 +22,9 @@ export default function PageHeader({ kanji, title, subtitle, actions }: Props) {
           {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
         </div>
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
+      {/* Sur mobile, la ligne d'actions prend toute la largeur (ses enfants extensibles la
+          remplissent). */}
+      {actions && <div className="flex flex-wrap items-center gap-3 max-sm:w-full">{actions}</div>}
     </header>
   );
 }

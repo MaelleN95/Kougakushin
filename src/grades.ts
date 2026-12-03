@@ -10,13 +10,14 @@ export const GRADE_ORDER: Grade[] = ["seed", "sprout", "leaf", "flower", "sakura
 // Record<Grade, ...> : tsc exige une entrée pour chaque grade.
 export const GRADES: Record<
   Grade,
-  { kanji: string; kana: string; label: string; bar: string; badge: string }
+  { kanji: string; kana: string; label: string; bar: string; badge: string; text: string }
 > = {
   seed: {
     kanji: "種",
     kana: "たね",
     label: "graine",
     bar: "bg-grade-seed",
+    text: "text-grade-seed",
     badge: "border-grade-seed text-ink",
   },
   sprout: {
@@ -24,6 +25,7 @@ export const GRADES: Record<
     kana: "め",
     label: "pousse",
     bar: "bg-grade-sprout",
+    text: "text-grade-sprout",
     badge: "border-grade-sprout text-ink",
   },
   leaf: {
@@ -31,6 +33,7 @@ export const GRADES: Record<
     kana: "は",
     label: "feuille",
     bar: "bg-grade-leaf",
+    text: "text-grade-leaf",
     badge: "border-grade-leaf text-ink",
   },
   flower: {
@@ -38,6 +41,7 @@ export const GRADES: Record<
     kana: "はな",
     label: "fleur",
     bar: "bg-grade-flower",
+    text: "text-grade-flower",
     badge: "border-grade-flower text-ink",
   },
   sakura: {
@@ -45,6 +49,7 @@ export const GRADES: Record<
     kana: "さくら",
     label: "cerisier en fleur",
     bar: "bg-grade-sakura",
+    text: "text-grade-sakura",
     badge: "border-grade-sakura text-ink",
   },
 };

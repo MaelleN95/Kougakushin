@@ -28,6 +28,7 @@ import PageHeader from "./PageHeader";
 import Sheet from "./Sheet";
 import { Loading, SkeletonList } from "./Skeleton";
 import { pageKanji } from "../pages";
+import { WIDE_QUERY, useMediaQuery } from "../useMediaQuery";
 
 type Props = {
   onAdd: () => void; // ouvre la page d'ajout (D94)
@@ -65,23 +66,6 @@ function rowParts(item: Item) {
 function kanaKey(item: Item): string {
   const c = item.content;
   return c.kind === "vocab" ? c.kana : c.kind === "kanji" ? c.character : c.title;
-}
-
-// Largeur d'écran assez grande pour le panneau de détail à droite de la liste. En dessous,
-// le détail s'ouvre juste sous la ligne de l'élément.
-const WIDE_QUERY = "(min-width: 1200px)";
-
-// Vrai tant que la fenêtre correspond à la requête média ; suit les redimensionnements.
-function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const list = window.matchMedia(query);
-    const update = () => setMatches(list.matches);
-    update();
-    list.addEventListener("change", update);
-    return () => list.removeEventListener("change", update);
-  }, [query]);
-  return matches;
 }
 
 // Colonnes d'une ligne selon le type affiché : la colonne "type" ne sert que s'il y a des mots

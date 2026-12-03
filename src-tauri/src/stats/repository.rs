@@ -30,6 +30,8 @@ pub(super) async fn find_cards(pool: &SqlitePool) -> Result<Vec<CardProgress>, s
                        WHERE r.card_id = c.id AND r.state = 2 AND r.rating >= 2) AS real_recall,
                EXISTS (SELECT 1 FROM review_log r
                        WHERE r.card_id = c.id AND r.rating >= 2) AS has_success,
+               (SELECT ifnull(MAX(r.scheduled_days), 0) FROM review_log r
+                WHERE r.card_id = c.id) AS max_interval,
                (SELECT COUNT(*) FROM review_log r
                 WHERE r.card_id = c.id AND r.rating = 1) AS again_count,
                (SELECT json_group_array(rating) FROM (

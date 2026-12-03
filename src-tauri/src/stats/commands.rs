@@ -7,8 +7,9 @@ use sqlx::SqlitePool;
 use tauri::State;
 
 use super::model::{
-    GradeChange, GradeCounts, ItemGrade, LessonGrades, StatsOverview, UsageSentence, UsageStep,
-    WordProgress, activity, grade_changes, waits_for_usage,
+    Grade, GradeChange, GradeCounts, ItemGrade, LessonGrades, SealFacts, StatsOverview,
+    UsageSentence, UsageStep, WordProgress, activity, grade_changes, grade_reached, seals,
+    waits_for_usage,
 };
 use super::repository;
 use crate::cards::{from_db_date, to_db_date};
@@ -88,14 +89,26 @@ pub(super) async fn build_overview(
         })
         .collect::<Result<Vec<_>, AppError>>()?;
     let activity = activity(&reviews, now);
+    let seals = seals(&SealFacts {
+        total_reviews: activity.total_reviews,
+        review_days: activity.review_days,
+        streak_days: activity.streak_days,
+        record_days: activity.record_days,
+        leaf_reached: grade_reached(&progress, Grade::Leaf),
+        flower_reached: grade_reached(&progress, Grade::Flower),
+    });
 
     Ok(StatsOverview {
         active_words,
         reviews_today: activity.reviews_today,
         due_now: repository::count_due(pool, &to_db_date(now)).await?,
         streak_days: activity.streak_days,
+        record_days: activity.record_days,
+        review_days: activity.review_days,
+        total_reviews: activity.total_reviews,
         success_rate: activity.success_rate,
         days: activity.days,
+        seals,
         word_grades,
         kanji_grades,
         lessons,

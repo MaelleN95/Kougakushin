@@ -10,8 +10,9 @@ const LEAF_DAYS: f64 = 7.0;
 const FLOWER_DAYS: f64 = 21.0;
 const SAKURA_DAYS: f64 = 90.0;
 
-// Nombre de jours du calendrier de régularité (12 semaines).
-pub(super) const CALENDAR_DAYS: i64 = 84;
+// Série de jours (D92 A) : un jour sans révision est toléré s'il n'y en a pas eu d'autre dans
+// les 6 jours d'avant (au plus un jour de repos par semaine glissante).
+const REST_EVERY_DAYS: i64 = 7;
 // Fenêtre du taux de réussite, en jours.
 const SUCCESS_WINDOW_DAYS: i64 = 30;
 
@@ -80,6 +81,9 @@ pub(crate) struct CardProgress {
     // Au moins une note "Difficile" ou mieux, à n'importe quel moment : pour la carte
     // "utilisation", au moins une phrase où le mot était juste (D111 A).
     pub(super) has_success: bool,
+    // Plus long intervalle jamais donné par FSRS (jours) : sert aux sceaux 葉 et 花 (D91 A).
+    #[serde(skip)]
+    pub(super) max_interval: i64,
     // 5 dernières notes (1 À revoir ... 4 Facile), la plus récente d'abord.
     #[sqlx(json)]
     pub(super) recent_ratings: Vec<i64>,
@@ -360,10 +364,16 @@ pub(crate) struct StatsOverview {
     pub(super) reviews_today: i64,
     pub(super) due_now: i64,
     pub(super) streak_days: i64,
+    pub(super) record_days: i64, // plus longue série depuis le début (D90 A)
+    pub(super) review_days: i64, // nombre de jours avec au moins une révision
+    pub(super) total_reviews: i64, // révisions depuis le début (hors utilisation)
     // Part des notes "Difficile" ou mieux sur 30 jours, cartes nouvelles exclues (0 à 1).
     // None s'il n'y a encore aucune révision de ce genre.
     pub(super) success_rate: Option<f64>,
-    pub(super) days: Vec<DayCount>, // CALENDAR_DAYS jours, le plus ancien d'abord
+    // Du premier jour de révision à aujourd'hui (D90 A), le plus ancien d'abord ; vide sans
+    // aucune révision.
+    pub(super) days: Vec<DayCount>,
+    pub(super) seals: Vec<SealStatus>, // carnet de sceaux (D91 A), dans l'ordre d'affichage
     pub(super) word_grades: GradeCounts,
     pub(super) kanji_grades: GradeCounts,
     pub(super) lessons: Vec<LessonGrades>, // mots actifs seulement, par leçon
@@ -389,6 +399,96 @@ pub(crate) struct UsageSentence {
     pub(super) verdict: String, // verdict de toute la phrase
 }
 
+// Un sceau du carnet (D91 A) : 8 paliers définitifs, recalculés depuis l'historique.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct SealStatus {
+    pub(super) kanji: &'static str,
+    pub(super) label: &'static str,
+    pub(super) earned: bool,
+    // Ce qui reste pour l'obtenir ("encore 5 jours") ; None s'il est obtenu, ou si le reste ne
+    // se compte pas simplement (premier mot en feuille, en fleur).
+    pub(super) remaining: Option<String>,
+}
+
+// Ce que le carnet regarde : régularité et premiers mots en feuille, en fleur.
+pub(super) struct SealFacts {
+    pub(super) total_reviews: i64,
+    pub(super) review_days: i64,
+    pub(super) streak_days: i64,
+    pub(super) record_days: i64,
+    pub(super) leaf_reached: bool,
+    pub(super) flower_reached: bool,
+}
+
+// "encore 5 jours", "encore 1 révision".
+fn remaining(target: i64, current: i64, one: &str, many: &str) -> String {
+    let left = (target - current).max(0);
+    format!("encore {left} {}", if left > 1 { many } else { one })
+}
+
+// Les 8 sceaux, dans l'ordre d'affichage (fixe : aucun sceau ne change de place en s'obtenant).
+// Les séries se jugent sur le record : un sceau obtenu ne se perd pas.
+pub(super) fn seals(f: &SealFacts) -> Vec<SealStatus> {
+    let streak = |n: i64, kanji, label| SealStatus {
+        kanji,
+        label,
+        earned: f.record_days >= n,
+        remaining: (f.record_days < n).then(|| remaining(n, f.streak_days, "jour", "jours")),
+    };
+    let reviews = |n: i64, kanji, label| SealStatus {
+        kanji,
+        label,
+        earned: f.total_reviews >= n,
+        remaining: (f.total_reviews < n)
+            .then(|| remaining(n, f.total_reviews, "révision", "révisions")),
+    };
+    vec![
+        reviews(1, "初", "Première révision"),
+        streak(3, "三", "3 jours d'affilée"),
+        streak(7, "七", "7 jours d'affilée"),
+        SealStatus {
+            kanji: "月",
+            label: "30 jours de révision",
+            earned: f.review_days >= 30,
+            remaining: (f.review_days < 30).then(|| remaining(30, f.review_days, "jour", "jours")),
+        },
+        reviews(100, "百", "100 révisions"),
+        reviews(1000, "千", "1 000 révisions"),
+        SealStatus {
+            kanji: "葉",
+            label: "Premier mot en feuille",
+            earned: f.leaf_reached,
+            remaining: None,
+        },
+        SealStatus {
+            kanji: "花",
+            label: "Premier mot en fleur",
+            earned: f.flower_reached,
+            remaining: None,
+        },
+    ]
+}
+
+// Vrai si au moins un mot a, un jour, atteint `grade` (葉 ou 花) : ses deux cartes principales
+// ont reçu un intervalle d'au moins le seuil (intervalle FSRS ~ stabilité à 90 % de rétention),
+// avec, pour 花, un vrai rappel et une utilisation réussie (D111 A). Calcul depuis l'historique,
+// pour qu'un sceau obtenu ne se perde pas quand le mot redescend.
+pub(super) fn grade_reached(progress: &[WordProgress], grade: Grade) -> bool {
+    progress.iter().filter(|w| w.kind == "vocab").any(|w| {
+        let main: Vec<&CardProgress> = w
+            .cards
+            .iter()
+            .filter(|c| is_main_card("vocab", &c.direction))
+            .collect();
+        let usage_ok = card_of(&w.cards, "usage").is_none_or(|u| u.has_success);
+        !main.is_empty()
+            && main.iter().all(|c| {
+                c.max_interval as f64 >= grade.days() && (grade < Grade::Flower || c.real_recall)
+            })
+            && (grade < Grade::Flower || usage_ok)
+    })
+}
+
 // Une révision de l'historique, pour la régularité.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(super) struct ReviewRow {
@@ -407,7 +507,39 @@ pub(super) struct Activity {
     pub(super) days: Vec<DayCount>,
     pub(super) reviews_today: i64,
     pub(super) streak_days: i64,
+    pub(super) record_days: i64,
+    pub(super) review_days: i64,
+    pub(super) total_reviews: i64,
     pub(super) success_rate: Option<f64>,
+}
+
+// Série en cours et record (D92 A). Une série compte les jours AVEC révision ; un jour de repos
+// (au plus un par semaine glissante) ne la casse pas mais ne compte pas. Aujourd'hui sans
+// révision ne la casse pas non plus : la journée n'est pas finie.
+fn streaks(per_day: &HashMap<NaiveDate, i64>, today: NaiveDate) -> (i64, i64) {
+    let Some(first) = per_day.keys().copied().filter(|d| *d <= today).min() else {
+        return (0, 0);
+    };
+    let (mut current, mut record) = (0, 0);
+    let mut last_rest: Option<NaiveDate> = None;
+    let mut day = first;
+    while day <= today {
+        if per_day.get(&day).copied().unwrap_or(0) > 0 {
+            current += 1;
+            record = record.max(current);
+        } else if day != today && current > 0 {
+            let rest_allowed =
+                last_rest.is_none_or(|rest| (day - rest).num_days() >= REST_EVERY_DAYS);
+            if rest_allowed {
+                last_rest = Some(day);
+            } else {
+                current = 0;
+                last_rest = None;
+            }
+        }
+        day += Duration::days(1);
+    }
+    (current, record)
 }
 
 // `reviews` : dates déjà converties depuis la base (UTC), avec la note et l'état d'avant.
@@ -428,35 +560,27 @@ pub(super) fn activity(reviews: &[(DateTime<Utc>, i64, i64)], now: DateTime<Utc>
         }
     }
 
-    let days = (0..CALENDAR_DAYS)
-        .rev()
-        .map(|back| {
-            let day = today - Duration::days(back);
-            DayCount {
+    // Calendrier depuis le premier jour de révision (D90 A), sans limite de durée.
+    let mut days = Vec::new();
+    if let Some(first) = per_day.keys().copied().filter(|d| *d <= today).min() {
+        let mut day = first;
+        while day <= today {
+            days.push(DayCount {
                 date: day.format("%Y-%m-%d").to_string(),
                 count: per_day.get(&day).copied().unwrap_or(0),
-            }
-        })
-        .collect();
-
-    // Série : jours consécutifs avec au moins une révision. Un jour en cours sans révision ne
-    // la casse pas encore : on compte alors à partir d'hier.
-    let reviews_today = per_day.get(&today).copied().unwrap_or(0);
-    let mut day = if reviews_today > 0 {
-        today
-    } else {
-        today - Duration::days(1)
-    };
-    let mut streak_days = 0;
-    while per_day.get(&day).copied().unwrap_or(0) > 0 {
-        streak_days += 1;
-        day -= Duration::days(1);
+            });
+            day += Duration::days(1);
+        }
     }
 
+    let (streak_days, record_days) = streaks(&per_day, today);
     Activity {
         days,
-        reviews_today,
+        reviews_today: per_day.get(&today).copied().unwrap_or(0),
         streak_days,
+        record_days,
+        review_days: per_day.len() as i64,
+        total_reviews: reviews.len() as i64,
         success_rate: (graded > 0).then(|| successes as f64 / graded as f64),
     }
 }
@@ -541,6 +665,7 @@ mod tests {
             real_recall,
             again_count: 0,
             has_success: real_recall,
+            max_interval: stability as i64,
             recent_ratings: vec![],
         }
     }
@@ -645,23 +770,103 @@ mod tests {
             (at(2026, 12, 8, 23, 59), 3, 2),
             (at(2026, 12, 9, 0, 1), 1, 2),
             (at(2026, 12, 9, 10, 0), 3, 0), // carte nouvelle : hors taux de réussite
-            (at(2026, 12, 6, 10, 0), 4, 2), // trou le 7 : la série s'arrête
+            (at(2026, 12, 6, 10, 0), 4, 2), // trou le 7 : jour de repos toléré (D92 A)
         ];
         let a = activity(&reviews, now);
-        assert_eq!(a.days.len(), CALENDAR_DAYS as usize);
+        // Calendrier du premier jour (6 décembre) à aujourd'hui (D90 A).
+        assert_eq!(a.days.len(), 5);
+        assert_eq!(a.days[0].date, "2026-12-06");
         assert_eq!(a.days.last().unwrap().date, "2026-12-10");
         let count = |date: &str| a.days.iter().find(|d| d.date == date).unwrap().count;
         assert_eq!((count("2026-12-08"), count("2026-12-09")), (1, 2));
         assert_eq!(a.reviews_today, 0);
-        // Aujourd'hui sans révision ne casse pas la série : 9 et 8 décembre.
-        assert_eq!(a.streak_days, 2);
+        // Aujourd'hui sans révision ne casse pas la série : 9, 8 et 6 décembre (repos le 7).
+        assert_eq!(a.streak_days, 3);
+        assert_eq!((a.record_days, a.review_days, a.total_reviews), (3, 3, 4));
         // 3 notes sur des cartes déjà vues, dont 2 réussies.
         assert_eq!(a.success_rate, Some(2.0 / 3.0));
 
         let with_today = [(at(2026, 12, 10, 9, 0), 3, 2)];
         let b = activity(&[&reviews[..], &with_today[..]].concat(), now);
-        assert_eq!((b.reviews_today, b.streak_days), (1, 3));
+        assert_eq!((b.reviews_today, b.streak_days), (1, 4));
         assert_eq!(activity(&[], now).success_rate, None);
+        assert!(activity(&[], now).days.is_empty());
+    }
+
+    #[test]
+    fn serie_avec_un_jour_de_repos_par_semaine() {
+        let day = |d: u32| (at(2026, 12, d, 10, 0), 3, 2);
+        let now = at(2026, 12, 20, 12, 0);
+        // 1-3, repos le 4, 5-7, repos le 8 (moins de 7 jours après le 4) : série cassée.
+        // Puis 9-12, repos le 13 (7 jours après... aucun repos depuis la cassure), 14-20.
+        let reviews: Vec<_> = [1, 2, 3, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20]
+            .into_iter()
+            .map(day)
+            .collect();
+        let a = activity(&reviews, now);
+        assert_eq!(a.streak_days, 11); // 9-12 et 14-20
+        assert_eq!(a.record_days, 11);
+        // Deux jours de suite sans révision : série cassée.
+        let reviews: Vec<_> = [1, 2, 5, 6].into_iter().map(day).collect();
+        let a = activity(&reviews, at(2026, 12, 6, 12, 0));
+        assert_eq!((a.streak_days, a.record_days), (2, 2));
+    }
+
+    #[test]
+    fn premier_mot_en_feuille_ou_en_fleur() {
+        let word = |cards: Vec<CardProgress>| WordProgress {
+            item_id: 1,
+            kind: "vocab".into(),
+            kana: None,
+            kanji: None,
+            meanings: vec![],
+            lesson_id: 1,
+            active: true,
+            grade: None,
+            weakest_stability: 0.0,
+            next_review_at: None,
+            again_count: 0,
+            skills: skills_of(&cards),
+            next_step: None,
+            cards,
+        };
+        // Intervalles passés de 25 jours sur les deux cartes, aujourd'hui redescendu : 葉
+        // reste acquis ; 花 non, faute de phrase juste.
+        let mut fr = card("fr_jp", 3, 2.0, true);
+        fr.max_interval = 25;
+        let mut jp = card("jp_fr", 2, 3.0, true);
+        jp.max_interval = 25;
+        let w = word(vec![fr.clone(), jp.clone(), usage(0, 0.0, false)]);
+        assert!(grade_reached(std::slice::from_ref(&w), Grade::Leaf));
+        assert!(!grade_reached(std::slice::from_ref(&w), Grade::Flower));
+        let w = word(vec![fr, jp, usage(2, 1.0, true)]);
+        assert!(grade_reached(&[w], Grade::Flower));
+        // Une seule carte à 25 jours : pas encore 葉.
+        let w = word(vec![
+            card("fr_jp", 2, 25.0, true),
+            card("jp_fr", 2, 3.0, true),
+        ]);
+        assert!(!grade_reached(&[w], Grade::Leaf));
+    }
+
+    #[test]
+    fn carnet_de_sceaux() {
+        let facts = SealFacts {
+            total_reviews: 120,
+            review_days: 12,
+            streak_days: 2,
+            record_days: 5,
+            leaf_reached: true,
+            flower_reached: false,
+        };
+        let s = seals(&facts);
+        let earned: Vec<&str> = s.iter().filter(|s| s.earned).map(|s| s.kanji).collect();
+        assert_eq!(earned, ["初", "三", "百", "葉"]);
+        let left = |k: &str| s.iter().find(|s| s.kanji == k).unwrap().remaining.clone();
+        assert_eq!(left("七").as_deref(), Some("encore 5 jours")); // série en cours : 2
+        assert_eq!(left("月").as_deref(), Some("encore 18 jours"));
+        assert_eq!(left("千").as_deref(), Some("encore 880 révisions"));
+        assert_eq!(left("花"), None);
     }
 
     #[test]

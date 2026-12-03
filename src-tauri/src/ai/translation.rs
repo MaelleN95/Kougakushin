@@ -6,6 +6,7 @@ use sqlx::SqlitePool;
 use tauri::State;
 
 use super::client::{ChatRequest, ChatTurn, Ollama};
+use super::correction_marks::{CorrectionPart, mark_french, mark_japanese, unmarked};
 use super::knowledge_prompt::{
     NO_PLURAL_IN_JAPANESE, is_kanji, kanji_reminder, knowledge_rules, normalize_japanese,
     pick_index, prompt_sample, unknown_words, writing_rule,
@@ -60,6 +61,8 @@ pub(crate) struct Correction {
     verdict: Verdict,
     correction: String,
     explanation: String,
+    // La correction découpée, mots qui diffèrent de ma réponse marqués (D106) : calculé par le code.
+    parts: Vec<CorrectionPart>,
 }
 
 // --- Consignes envoyées à l'IA ---
@@ -615,6 +618,14 @@ async fn correct_with(
             le nombre, le singulier et le pluriel (avec leur article) sont tous deux justes."
             .into();
     }
+
+    // Mots en rouge (D106), une fois le verdict et la correction définitifs. Rien en rouge
+    // quand c'est correct : la correction peut alors différer sans être une erreur.
+    correction.parts = match (correction.verdict, exercise.direction) {
+        (Verdict::Correct, _) => unmarked(&correction.correction),
+        (_, TranslationDirection::FrJp) => mark_japanese(answer, &correction.correction, knowledge),
+        (_, TranslationDirection::JpFr) => mark_french(answer, &correction.correction),
+    };
     Ok(correction)
 }
 
@@ -648,6 +659,7 @@ async fn ask_correction(
                 verdict: raw.verdict,
                 correction: raw.correction,
                 explanation: raw.explanation,
+                parts: Vec::new(), // rempli par correct_with
             });
         }
         log::info!(
@@ -671,6 +683,7 @@ async fn ask_correction(
              utilisait des mots hors de ta base.)",
             raw.explanation
         ),
+        parts: Vec::new(), // rempli par correct_with
     })
 }
 

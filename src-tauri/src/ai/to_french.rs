@@ -125,7 +125,71 @@ pub(super) fn glossary(japanese: &str, knowledge: &Knowledge) -> String {
         .join(" ; ")
 }
 
-// `model` réécrit en kanji, `translator` traduit avec le glossaire de mes mots.
+#[derive(serde::Deserialize)]
+struct Precised {
+    french: String,
+}
+
+// Consigne de la relecture des précisions. Mesure du 2026-12-03 : le traducteur perd les
+// précisions du glossaire (あね "ma grande sœur" => "Ma sœur", いもうとさん => "cette personne",
+// おにいさん => "votre frère"). L'élève, qui ne voit que le français, ne peut alors pas
+// deviner le mot attendu (あね ou いもうと, おとうと ou おとうとさん).
+const PRECISION_PROMPT: &str = "Tu relis la traduction française d'une phrase japonaise     d'exercice. Le glossaire donne le sens exact des mots de l'élève. L'élève ne verra que le     français et devra retrouver chaque mot japonais à partir de lui seul.
+    Règles :
+    - Âge relatif : si le glossaire dit 'grand frère', 'grande sœur', 'petit frère' ou 'petite     sœur', le français doit le dire aussi. 'frère' ou 'sœur' seul est faux : おねえさん =>     'grande sœur', いもうと => 'petite sœur'.
+    - Si le glossaire dit 'la mienne' / 'le mien' seulement, écris 'ma' / 'mon'. S'il dit 'de     quelqu'un' seulement, n'écris pas 'ma' / 'mon' (écris 'sa', 'ta', 'votre', 'la ... de ...').
+    - Ne change rien d'autre.
+    Réponds :
+    - missing : D'ABORD, en français, les précisions absentes de la traduction (ou 'rien').
+    - french : la traduction complétée, naturelle. Identique à la traduction donnée s'il ne     manque rien.";
+
+// Ajoute à la traduction les précisions du glossaire qu'elle a perdues. En cas d'échec, la
+// traduction est gardée telle quelle (la relecture ne doit pas bloquer l'exercice).
+pub(super) async fn keep_precisions(
+    ollama: &Ollama,
+    model: &str,
+    japanese: &str,
+    glossary: &str,
+    french: String,
+) -> String {
+    if glossary.is_empty() {
+        return french;
+    }
+    let result: Result<Precised, AppError> = ollama
+        .chat_json(ChatRequest {
+            model,
+            system: PRECISION_PROMPT,
+            turns: &[ChatTurn::user(format!(
+                "Phrase japonaise : {japanese}
+Glossaire : {glossary}
+Traduction : {french}"
+            ))],
+            schema: json!({
+                "type": "object",
+                "properties": {
+                    "missing": { "type": "string" },
+                    "french": { "type": "string" }
+                },
+                "required": ["missing", "french"]
+            }),
+            temperature: 0.0,
+        })
+        .await;
+    match result {
+        // "?." ou "!." : point ajouté par le modèle après la ponctuation (vu à la mesure).
+        Ok(p) if !p.french.trim().is_empty() => {
+            p.french.trim().replace("?.", "?").replace("!.", "!")
+        }
+        Ok(_) => french,
+        Err(e) => {
+            log::warn!("Relecture des précisions impossible : {e}");
+            french
+        }
+    }
+}
+
+// `model` réécrit en kanji, `translator` traduit avec le glossaire de mes mots, puis `model`
+// remet les précisions du glossaire que le traducteur a perdues (environ 0,4 s de plus).
 pub(super) async fn to_french(
     ollama: &Ollama,
     model: &str,
@@ -134,9 +198,11 @@ pub(super) async fn to_french(
     knowledge: &Knowledge,
 ) -> Result<String, AppError> {
     let written = with_kanji(ollama, model, japanese).await;
-    ollama
-        .translate_ja_to_fr(translator, &written, &glossary(japanese, knowledge))
-        .await
+    let glossary = glossary(japanese, knowledge);
+    let french = ollama
+        .translate_ja_to_fr(translator, &written, &glossary)
+        .await?;
+    Ok(keep_precisions(ollama, model, japanese, &glossary, french).await)
 }
 
 #[cfg(test)]

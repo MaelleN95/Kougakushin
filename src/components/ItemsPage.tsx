@@ -430,10 +430,13 @@ export default function ItemsPage({ onAdd }: Props) {
       )}
 
       {/* Recherche et type sur une ligne (le type passe dessous si la place manque), puis
-          leçon et tri toujours sous la recherche : rien ne bouge d'un écran à l'autre. */}
+          leçon et tri toujours sous la recherche : rien ne bouge d'un écran à l'autre.
+          Chaque ligne prend toute la largeur. Astuce flex : sur une même ligne, la recherche
+          (facteur 999) prend presque toute la place libre ; seul sur sa ligne, le groupe de
+          type s'étire à son tour, et ses boutons se partagent la largeur. */}
       <div className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5">
-          <label className="flex min-h-[42px] flex-[1_1_320px] items-center gap-2.5 rounded-[2px] border border-line bg-deep px-3 focus-within:border-copper">
+          <label className="flex min-h-[42px] flex-[999_1_320px] items-center gap-2.5 rounded-[2px] border border-line bg-deep px-3 focus-within:border-copper">
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" className="shrink-0 text-muted">
               <circle cx="7" cy="7" r="5" />
               <line x1="11" y1="11" x2="15" y2="15" />
@@ -449,7 +452,7 @@ export default function ItemsPage({ onAdd }: Props) {
             />
             <kbd className="text-[11px] font-medium text-muted">Ctrl F</kbd>
           </label>
-          <div role="group" aria-label="Type" className="inline-flex rounded-[2px] border border-line">
+          <div role="group" aria-label="Type" className="flex flex-[1_1_auto] rounded-[2px] border border-line">
             {KINDS.map((k) => {
               const on = filter.kind === k.id;
               return (
@@ -458,7 +461,7 @@ export default function ItemsPage({ onAdd }: Props) {
                   type="button"
                   aria-pressed={on}
                   onClick={() => chooseKind(k.id)}
-                  className={`min-h-10 px-3 text-[13px] font-medium ${
+                  className={`min-h-10 flex-1 px-3 text-[13px] font-medium ${
                     on ? "bg-ink text-night" : "text-muted hover:text-ink"
                   }`}
                 >
@@ -469,10 +472,10 @@ export default function ItemsPage({ onAdd }: Props) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <label className="inline-flex min-h-[42px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm">
+          <label className="flex min-h-[42px] flex-[1_1_220px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm">
             Leçon
             <select
-              className="bg-transparent font-semibold text-ink outline-none"
+              className="min-w-0 flex-1 bg-transparent font-semibold text-ink outline-none"
               value={filter.lesson_id ?? ""}
               onChange={(e) =>
                 updateFilter({ lesson_id: e.target.value ? Number(e.target.value) : undefined })
@@ -482,10 +485,10 @@ export default function ItemsPage({ onAdd }: Props) {
               <LessonOptions groups={lessonGroups} />
             </select>
           </label>
-          <label className="inline-flex min-h-[42px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm">
+          <label className="flex min-h-[42px] flex-[1_1_220px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm">
             Tri
             <select
-              className="bg-transparent font-semibold text-ink outline-none"
+              className="min-w-0 flex-1 bg-transparent font-semibold text-ink outline-none"
               value={sort}
               onChange={(e) => setSort(e.target.value as Sort)}
             >

@@ -37,7 +37,8 @@ pub(crate) struct KnownGrammar {
 pub(crate) struct Knowledge {
     pub(crate) words: Vec<KnownWord>,
     pub(crate) grammar: Vec<KnownGrammar>,
-    // 4 mots à placer en priorité (D75) : 1 parmi ceux que j'oublie, 3 de la leçon la plus récente.
+    // 5 mots à placer en priorité (D75, revu par D113 A) : 2 à employer, 1 que j'oublie, 2 de la
+    // leçon la plus récente.
     pub(crate) focus: Vec<KnownWord>,
     // Emplois de particules cochés "je connais" (D38 A), toutes leçons confondues.
     pub(crate) particles: Vec<KnownParticleUsage>,
@@ -61,12 +62,17 @@ fn lessons_json(lesson_ids: &[i64]) -> Option<String> {
     }
 }
 
-// Nombre de mots prioritaires (D75) : 1 parmi ceux que j'oublie, 3 de la leçon la plus récente.
+// Nombre de mots prioritaires (D75, revu par D113 A) : 2 à employer, 1 parmi ceux que
+// j'oublie, 2 de la leçon la plus récente.
+const FOCUS_USAGE: usize = 2;
 const FOCUS_FORGOTTEN: usize = 1;
-const FOCUS_RECENT: usize = 3;
-const FOCUS_TOTAL: usize = FOCUS_FORGOTTEN + FOCUS_RECENT;
+const FOCUS_RECENT: usize = 2;
+const FOCUS_TOTAL: usize = FOCUS_USAGE + FOCUS_FORGOTTEN + FOCUS_RECENT;
 
 // Mots à placer en priorité dans les phrases de l'IA (D75), parmi les leçons choisies :
+// - 2 tirés au sort parmi les 10 mots les plus urgents à employer (D113 A) : carte
+//   "utilisation" à revoir (la plus en retard d'abord), sinon jamais employée alors que le mot
+//   a déjà été vu dans Réviser en français => japonais. C'est ce qui le fait passer à 花 ;
 // - 1 tiré au sort parmi mes 20 mots les plus souvent notés "À revoir" (à égalité, les plus
 //   récemment ratés). Le compteur `lapses` de FSRS ne sert pas : il ne compte que les oublis
 //   d'une carte déjà apprise, et reste à 0 pendant les premières semaines ;
@@ -76,6 +82,34 @@ async fn find_focus(
     pool: &SqlitePool,
     lessons: &Option<String>,
 ) -> Result<Vec<KnownWord>, sqlx::Error> {
+    // datetime('now') a le format des dates de la base ("2026-12-03 10:00:00", UTC).
+    let to_use = sqlx::query_as::<_, KnownWord>(concat!(
+        r#"
+        SELECT kana, kanji, word_type, meanings FROM (
+            SELECT i.kana, i.kanji, i.word_type, "#,
+        meanings_json!(),
+        r#",
+                   u.state AS usage_state, u.next_review_at AS usage_due
+            FROM item i
+            JOIN card u ON u.item_id = i.id AND u.direction = 'usage'
+            WHERE i.kind = 'vocab' AND i.active = 1
+              AND (?1 IS NULL OR i.lesson_id IN (SELECT value FROM json_each(?1)))
+              AND ((u.state <> 0 AND u.next_review_at <= datetime('now'))
+                   OR (u.state = 0 AND EXISTS (SELECT 1 FROM card p
+                                               WHERE p.item_id = i.id AND p.direction = 'fr_jp'
+                                                 AND p.state <> 0)))
+            ORDER BY (usage_state = 0), usage_due
+            LIMIT 10
+        )
+        ORDER BY random()
+        LIMIT ?2
+        "#
+    ))
+    .bind(lessons)
+    .bind(FOCUS_USAGE as i64)
+    .fetch_all(pool)
+    .await?;
+
     let forgotten = sqlx::query_as::<_, KnownWord>(concat!(
         r#"
         SELECT kana, kanji, word_type, meanings FROM (
@@ -142,7 +176,12 @@ async fn find_focus(
     .await?;
 
     let mut focus: Vec<KnownWord> = Vec::with_capacity(FOCUS_TOTAL);
-    for word in forgotten.into_iter().chain(recent).chain(random) {
+    for word in to_use
+        .into_iter()
+        .chain(forgotten)
+        .chain(recent)
+        .chain(random)
+    {
         if focus.len() < FOCUS_TOTAL && !focus.contains(&word) {
             focus.push(word);
         }
@@ -316,7 +355,8 @@ mod tests {
         });
     }
 
-    // D75 : 1 mot parmi les plus souvent notés "À revoir", 3 de la leçon la plus récente.
+    // D75 revu par D113 A : 1 mot parmi les plus souvent notés "À revoir", 2 de la leçon la plus
+    // récente (sans mot à employer ici : complété au hasard).
     #[test]
     fn mots_prioritaires_oublies_et_lecon_recente() {
         tauri::async_runtime::block_on(async {
@@ -353,16 +393,12 @@ mod tests {
             // いぬ et ねこ : "À revoir" ; とり : bien noté ; L2 : leçon la plus récente.
             for _ in 0..10 {
                 let focus = kana(&find_knowledge(&pool, &[]).await.unwrap());
-                assert_eq!(focus.len(), 4);
-                let forgotten = focus
+                assert_eq!(focus.len(), 5);
+                assert!(focus.iter().any(|k| ["いぬ", "ねこ"].contains(&k.as_str())));
+                let recent = ["えいが", "ジャズ", "ホラー"]
                     .iter()
-                    .filter(|k| ["いぬ", "ねこ"].contains(&k.as_str()));
-                assert_eq!(forgotten.count(), 1);
-                assert!(
-                    ["えいが", "ジャズ", "ホラー"]
-                        .iter()
-                        .all(|k| focus.contains(&k.to_string()))
-                );
+                    .filter(|k| focus.contains(&k.to_string()));
+                assert!(recent.count() >= 2);
             }
             // Seulement L1 : elle devient la plus récente ; 4 mots de L1 sans doublon.
             let focus = kana(&find_knowledge(&pool, &[1]).await.unwrap());
@@ -407,6 +443,47 @@ mod tests {
                 forms,
                 [("たかくない", Some("高くない")), ("しずかではない", None)]
             );
+        });
+    }
+
+    // D113 A : les mots à employer passent en premier (carte "utilisation" due ou jamais faite
+    // alors que le mot a été vu en français => japonais).
+    #[test]
+    fn mots_a_employer_prioritaires() {
+        tauri::async_runtime::block_on(async {
+            let pool = SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect("sqlite::memory:")
+                .await
+                .unwrap();
+            sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+            sqlx::raw_sql(
+                "INSERT INTO lesson (title, date) VALUES ('L1', '2026-11-18');
+                 INSERT INTO item (lesson_id, kind, kana, meaning) VALUES
+                     (1, 'vocab', 'いぬ', 'chien'), (1, 'vocab', 'ねこ', 'chat'),
+                     (1, 'vocab', 'とり', 'oiseau'), (1, 'vocab', 'うま', 'cheval'),
+                     (1, 'vocab', 'さる', 'singe'), (1, 'vocab', 'くま', 'ours'),
+                     (1, 'vocab', 'へび', 'serpent');
+                 INSERT INTO item_meaning (item_id, position, meaning) VALUES
+                     (1, 0, 'chien'), (2, 0, 'chat'), (3, 0, 'oiseau'), (4, 0, 'cheval'),
+                     (5, 0, 'singe'), (6, 0, 'ours'), (7, 0, 'serpent');
+                 -- いぬ : utilisation due ; ねこ : vu en fr_jp, jamais employé ;
+                 -- とり : utilisation pas encore due ; うま : jamais vu en fr_jp.
+                 INSERT INTO card (item_id, direction, state, next_review_at) VALUES
+                     (1, 'usage', 2, '2000-01-01 00:00:00'),
+                     (2, 'usage', 0, '2000-01-01 00:00:00'), (2, 'fr_jp', 2, '2999-01-01 00:00:00'),
+                     (3, 'usage', 2, '2999-01-01 00:00:00'), (3, 'fr_jp', 2, '2999-01-01 00:00:00'),
+                     (4, 'usage', 0, '2000-01-01 00:00:00'), (4, 'fr_jp', 0, '2000-01-01 00:00:00');",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            for _ in 0..5 {
+                let focus = super::find_focus(&pool, &None).await.unwrap();
+                let mut first: Vec<&str> = focus[..2].iter().map(|w| w.kana.as_str()).collect();
+                first.sort();
+                assert_eq!(first, ["いぬ", "ねこ"]);
+            }
         });
     }
 }

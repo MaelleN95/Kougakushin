@@ -124,18 +124,19 @@ export default function StatsPage({ onTranslate, onShowItems }: Props) {
           {overview.days.length > 0 && (
             <p className="text-[13px] text-muted">
               Premier jour : {longDate(overview.days[0].date)} ·{" "}
-              {plural(overview.review_days, "jour", "jours")} de révision · record :{" "}
+              {plural(overview.review_days, "jour", "jours")} d'étude · record :{" "}
               {plural(overview.record_days, "jour", "jours")} d'affilée
             </p>
           )}
         </div>
         {overview.days.length === 0 ? (
-          <p className="text-sm text-muted">Le calendrier commencera à ta première révision.</p>
+          <p className="text-sm text-muted">Le calendrier commencera à ta première révision ou ta première traduction.</p>
         ) : (
           <>
             <ActivityCalendar days={overview.days} />
             <p className="text-xs text-muted">
-              Un jour sans révision par semaine ne casse pas la série.
+              Les révisions et les phrases traduites comptent. Un jour sans étude par semaine ne
+              casse pas la série.
             </p>
           </>
         )}

@@ -429,7 +429,8 @@ export type UsageStep = {
   never_used: number; // vus dans Réviser, jamais employés en traduction
 };
 
-export type DayCount = { date: string; count: number }; // date locale "AAAA-MM-JJ"
+// Une journée : date locale "AAAA-MM-JJ", révisions (Réviser) et phrases traduites.
+export type DayCount = { date: string; count: number; sentences: number };
 
 export type StatsOverview = {
   active_words: number;
@@ -440,7 +441,7 @@ export type StatsOverview = {
   review_days: number; // jours avec au moins une révision
   total_reviews: number;
   success_rate: number | null; // 0 à 1, sur 30 jours
-  days: DayCount[]; // du premier jour de révision à aujourd'hui (D90 A) ; vide sans révision
+  days: DayCount[]; // du premier jour d'étude à aujourd'hui (D90 A) ; vide sans étude
   seals: SealStatus[]; // carnet de sceaux (D91 A), dans l'ordre d'affichage
   word_grades: GradeCounts;
   kanji_grades: GradeCounts;

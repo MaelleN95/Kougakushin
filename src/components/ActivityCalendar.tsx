@@ -1,12 +1,13 @@
-// Calendrier de régularité depuis le premier jour de révision (D90 A) : un carré par jour, une
-// colonne par semaine (lundi en haut), plus cuivré quand il y a plus de révisions. Les jours à
+// Calendrier de régularité depuis le premier jour d'étude (D90 A) : un carré par jour, une
+// colonne par semaine (lundi en haut), plus cuivré quand il y a plus d'activité (révisions et
+// phrases traduites additionnées : une phrase pèse comme une révision). Les jours à
 // venir de la semaine en cours sont en pointillés. Jours en heure locale (calculés en Rust).
 // Le calendrier défile à l'horizontale et s'ouvre sur la semaine la plus récente.
 
 import { useLayoutEffect, useRef } from "react";
 import type { DayCount } from "../types";
 
-// Paliers de couleur selon le nombre de révisions du jour.
+// Paliers de couleur selon l'activité du jour.
 function shade(count: number): string {
   if (count === 0) return "bg-line-soft";
   if (count < 10) return "bg-copper/30";
@@ -22,6 +23,14 @@ function localDate(date: string): Date {
 
 function addDays(date: Date, days: number): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+}
+
+// Info-bulle d'une case : "12 révisions · 5 phrases traduites", sans les zéros inutiles.
+function activityText(day: DayCount): string {
+  const parts: string[] = [];
+  if (day.count > 0 || day.sentences === 0) parts.push(`${day.count} révision${day.count > 1 ? "s" : ""}`);
+  if (day.sentences > 0) parts.push(`${day.sentences} phrase${day.sentences > 1 ? "s" : ""} traduite${day.sentences > 1 ? "s" : ""}`);
+  return parts.join(" · ");
 }
 
 const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -80,7 +89,7 @@ export default function ActivityCalendar({ days }: { days: DayCount[] }) {
               <span key={i}>{d}</span>
             ))}
           </div>
-          <div role="img" aria-label="Calendrier des révisions depuis le premier jour" className="flex gap-[3px]">
+          <div role="img" aria-label="Calendrier des révisions et traductions depuis le premier jour" className="flex gap-[3px]">
             {weeks.map((week, w) => (
               <div key={week[0].key} className="grid grid-rows-[14px_repeat(7,14px)] gap-[3px]">
                 <span aria-hidden="true" className="w-3.5 overflow-visible whitespace-nowrap text-[11px] leading-[14px] text-muted">
@@ -90,12 +99,12 @@ export default function ActivityCalendar({ days }: { days: DayCount[] }) {
                   cell.day ? (
                     <span
                       key={cell.key}
-                      className={`h-3.5 w-3.5 ${shade(cell.day.count)}`}
+                      className={`h-3.5 w-3.5 ${shade(cell.day.count + cell.day.sentences)}`}
                       title={`${localDate(cell.key).toLocaleDateString("fr-FR", {
                         weekday: "long",
                         day: "numeric",
                         month: "long",
-                      })} : ${cell.day.count} révision(s)`}
+                      })} : ${activityText(cell.day)}`}
                     />
                   ) : (
                     <span

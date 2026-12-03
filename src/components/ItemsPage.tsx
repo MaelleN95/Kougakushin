@@ -67,6 +67,32 @@ function kanaKey(item: Item): string {
   return c.kind === "vocab" ? c.kana : c.kind === "kanji" ? c.character : c.title;
 }
 
+// Largeur d'écran assez grande pour le panneau de détail à droite de la liste. En dessous,
+// le détail s'ouvre juste sous la ligne de l'élément.
+const WIDE_QUERY = "(min-width: 1200px)";
+
+// Vrai tant que la fenêtre correspond à la requête média ; suit les redimensionnements.
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    const update = () => setMatches(list.matches);
+    update();
+    list.addEventListener("change", update);
+    return () => list.removeEventListener("change", update);
+  }, [query]);
+  return matches;
+}
+
+// Colonnes d'une ligne selon le type affiché : la colonne "type" ne sert que s'il y a des mots
+// (type de mot) ou plusieurs types mélangés ; la grammaire n'a pas de grade (D49).
+// Classes écrites en entier : Tailwind ne repère pas les classes assemblées.
+const ROW_GRID = {
+  full: "grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_110px_150px]",
+  gradeOnly: "grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_150px]",
+  bare: "grid-cols-[minmax(0,1fr)_minmax(0,2fr)]",
+};
+
 // "25 nov." : date d'une leçon (AAAA-MM-JJ), lue comme date locale.
 function shortDate(date: string): string {
   const [y, m, d] = date.split("-").map(Number);
@@ -109,6 +135,9 @@ export default function ItemsPage({ onAdd }: Props) {
   const [grammarCount, setGrammarCount] = useState(0); // points de grammaire actifs (en-tête)
   const [gradeFilter, setGradeFilter] = useState<Grade | "">("");
   const [sort, setSort] = useState<Sort>("lesson");
+  // Leçons repliées (seulement leur en-tête affiché).
+  const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
+  const wide = useMediaQuery(WIDE_QUERY);
   const search = useRef<HTMLInputElement>(null);
 
   async function reloadItems() {
@@ -186,6 +215,24 @@ export default function ItemsPage({ onAdd }: Props) {
   // Modifie un seul critère ; undefined = critère retiré (absent du JSON envoyé).
   function updateFilter(patch: Partial<ItemFilter>) {
     setFilter((current) => ({ ...current, ...patch }));
+  }
+
+  // Grammaire : pas de grade, donc ni filtre de grade ni tri "les plus fragiles d'abord".
+  function chooseKind(kind: ItemKind | undefined) {
+    updateFilter({ kind });
+    if (kind === "grammar") {
+      setGradeFilter("");
+      if (sort === "fragile") setSort("lesson");
+    }
+  }
+
+  function toggleCollapsed(lessonId: number) {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (next.has(lessonId)) next.delete(lessonId);
+      else next.add(lessonId);
+      return next;
+    });
   }
 
   async function toggleActive(item: Item) {
@@ -293,51 +340,72 @@ export default function ItemsPage({ onAdd }: Props) {
       : null;
 
   const opened = shown.find((i) => i.id === openId) ?? null;
+  const isGrammar = filter.kind === "grammar";
+  const showType = filter.kind === undefined || filter.kind === "vocab";
+  const grid = isGrammar ? ROW_GRID.bare : showType ? ROW_GRID.full : ROW_GRID.gradeOnly;
+
+  const detail = (item: Item) => (
+    <ItemDetail
+      item={item}
+      progress={progress.get(item.id)}
+      lessonLabel={lessonLabel(item.lesson_id)}
+      warnings={verbWarnings.filter((w) => w.item_id === item.id)}
+      knownForms={knownForms}
+      onEdit={() => setEditing(item)}
+      onToggleActive={() => toggleActive(item)}
+      onDelete={() => handleDelete(item.id)}
+    />
+  );
 
   const row = (item: Item) => {
     const parts = rowParts(item);
     const p = progress.get(item.id);
     const isOpen = item.id === openId;
     return (
-      <li
-        key={item.id}
-        className={`flex items-center gap-1 border-b border-line-soft pl-2 ${isOpen ? "bg-sheet" : ""} ${
-          item.active ? "" : "opacity-50"
-        }`}
-      >
-        <input
-          type="checkbox"
-          className="h-4 w-4 shrink-0 accent-copper"
-          aria-label={`Sélectionner ${parts.main}`}
-          checked={selected.includes(item.id)}
-          onChange={() => toggleSelected(item.id)}
-        />
-        <button
-          type="button"
-          aria-pressed={isOpen}
-          onClick={() => setOpenId(isOpen ? null : item.id)}
-          className="grid min-h-[52px] min-w-0 flex-1 grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] items-center gap-3 px-2 text-left text-sm md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_110px_150px]"
+      <li key={item.id} className="border-b border-line-soft">
+        <div
+          className={`flex items-center gap-1 pl-2 ${isOpen ? "bg-sheet" : ""} ${
+            item.active ? "" : "opacity-50"
+          }`}
         >
-          <span className="flex min-w-0 items-baseline gap-2">
-            <span
-              className={`truncate ${item.content.kind === "grammar" ? "font-medium" : "font-jp text-[19px]"}`}
-            >
-              {parts.main}
+          <input
+            type="checkbox"
+            className="h-4 w-4 shrink-0 accent-copper"
+            aria-label={`Sélectionner ${parts.main}`}
+            checked={selected.includes(item.id)}
+            onChange={() => toggleSelected(item.id)}
+          />
+          <button
+            type="button"
+            aria-pressed={isOpen}
+            onClick={() => setOpenId(isOpen ? null : item.id)}
+            className={`grid min-h-[52px] min-w-0 flex-1 items-center gap-3 px-2 text-left text-sm ${grid}`}
+          >
+            <span className="flex min-w-0 items-baseline gap-2">
+              <span
+                className={`truncate ${item.content.kind === "grammar" ? "font-medium" : "font-jp text-[19px]"}`}
+              >
+                {parts.main}
+              </span>
+              {parts.sub && <span className="truncate font-jp text-[15px] text-muted">{parts.sub}</span>}
             </span>
-            {parts.sub && <span className="truncate font-jp text-[15px] text-muted">{parts.sub}</span>}
-          </span>
-          <span className="truncate">{parts.meaning}</span>
-          <span className="hidden text-xs text-muted md:block">{parts.type}</span>
-          <span className="flex items-center gap-2 whitespace-nowrap text-[13px]">
-            {p?.grade && (
-              <>
-                <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 ${GRADES[p.grade].bar}`} />
-                {GRADES[p.grade].kanji} {GRADES[p.grade].label}
-                <SkillSegments skills={p.skills} />
-              </>
+            <span className="truncate">{parts.meaning}</span>
+            {showType && <span className="hidden text-xs text-muted md:block">{parts.type}</span>}
+            {!isGrammar && (
+              <span className="flex items-center gap-2 whitespace-nowrap text-[13px]">
+                {p?.grade && (
+                  <>
+                    <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 ${GRADES[p.grade].bar}`} />
+                    {GRADES[p.grade].kanji} {GRADES[p.grade].label}
+                    <SkillSegments skills={p.skills} />
+                  </>
+                )}
+              </span>
             )}
-          </span>
-        </button>
+          </button>
+        </div>
+        {/* Petit écran : le détail s'ouvre juste sous la ligne. */}
+        {isOpen && !wide && <div className="pb-4 pt-2">{detail(item)}</div>}
       </li>
     );
   };
@@ -387,7 +455,7 @@ export default function ItemsPage({ onAdd }: Props) {
                 key={k.label}
                 type="button"
                 aria-pressed={on}
-                onClick={() => updateFilter({ kind: k.id })}
+                onClick={() => chooseKind(k.id)}
                 className={`min-h-10 px-3 text-[13px] font-medium ${
                   on ? "bg-ink text-night" : "text-muted hover:text-ink"
                 }`}
@@ -418,7 +486,7 @@ export default function ItemsPage({ onAdd }: Props) {
             onChange={(e) => setSort(e.target.value as Sort)}
           >
             <option value="lesson">Leçon la plus récente</option>
-            <option value="fragile">Les plus fragiles d'abord</option>
+            {!isGrammar && <option value="fragile">Les plus fragiles d'abord</option>}
             <option value="kana">Ordre des kana</option>
           </select>
         </label>
@@ -426,34 +494,53 @@ export default function ItemsPage({ onAdd }: Props) {
 
       {/* Grades (avec leurs effectifs dans la liste en cours) et éléments désactivés. */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="group" aria-label="Filtrer par grade" className="flex flex-wrap gap-1.5">
-          {[null, ...GRADE_ORDER].map((g) => {
-            const on = (g ?? "") === gradeFilter;
-            const count = g === null ? null : items.filter((i) => progress.get(i.id)?.grade === g).length;
-            return (
-              <button
-                key={g ?? "all"}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setGradeFilter(g ?? "")}
-                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-[2px] border px-2.5 text-[13px] font-medium ${
-                  on ? "border-copper bg-sheet" : "border-line hover:bg-raised"
-                }`}
-              >
-                {g === null ? (
-                  "Tous les grades"
-                ) : (
-                  <>
-                    <span aria-hidden="true" className={`h-2.5 w-2.5 ${GRADES[g].bar}`} />
-                    {GRADES[g].kanji} {GRADES[g].label}
-                    <span className="text-muted">{count}</span>
-                  </>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        {isGrammar ? (
+          <span />
+        ) : (
+          <div role="group" aria-label="Filtrer par grade" className="flex flex-wrap gap-1.5">
+            {[null, ...GRADE_ORDER].map((g) => {
+              const on = (g ?? "") === gradeFilter;
+              const count = g === null ? null : items.filter((i) => progress.get(i.id)?.grade === g).length;
+              return (
+                <button
+                  key={g ?? "all"}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setGradeFilter(g ?? "")}
+                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-[2px] border px-2.5 text-[13px] font-medium ${
+                    on ? "border-copper bg-sheet" : "border-line hover:bg-raised"
+                  }`}
+                >
+                  {g === null ? (
+                    "Tous les grades"
+                  ) : (
+                    <>
+                      <span aria-hidden="true" className={`h-2.5 w-2.5 ${GRADES[g].bar}`} />
+                      {GRADES[g].kanji} {GRADES[g].label}
+                      <span className="text-muted">{count}</span>
+                    </>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-4 text-[13px] text-muted">
+          {groups && (
+            <button
+              type="button"
+              className="hover:text-ink"
+              onClick={() =>
+                setCollapsed(
+                  collapsed.size === groups.length
+                    ? new Set()
+                    : new Set(groups.map((g) => g.lesson.id)),
+                )
+              }
+            >
+              {collapsed.size === groups.length ? "Tout déplier" : "Tout replier"}
+            </button>
+          )}
           {shown.length > 0 && selected.length < shown.length && (
             <button type="button" className="hover:text-ink" onClick={() => setSelected(shown.map((i) => i.id))}>
               Tout sélectionner ({shown.length})
@@ -492,8 +579,8 @@ export default function ItemsPage({ onAdd }: Props) {
       {bulkMessage && <p className="text-sm text-muted">{bulkMessage}</p>}
       {error && <p className="error">{error}</p>}
 
-      <div className="flex flex-wrap items-start gap-5">
-        <section aria-label="Liste des éléments" className="flex min-w-0 flex-[3_1_520px] flex-col gap-5">
+      <div className={`flex items-start gap-5 ${wide ? "" : "flex-col"}`}>
+        <section aria-label="Liste des éléments" className="flex w-full min-w-0 flex-[3_1_520px] flex-col gap-5">
           {!itemsLoaded ? (
             !error && (
               <Loading label="Chargement des éléments">
@@ -503,44 +590,56 @@ export default function ItemsPage({ onAdd }: Props) {
           ) : shown.length === 0 ? (
             <p className="text-muted">Aucun élément ne correspond.</p>
           ) : groups ? (
-            groups.map(({ lesson, rows }) => (
-              <div key={lesson.id} className="flex flex-col">
-                <div className="flex items-baseline justify-between gap-3 border-b border-line px-1 pb-2">
-                  <h3 className="text-sm font-semibold">
-                    {lessonLabel(lesson.id)}{" "}
-                    <span className="font-normal text-muted">
-                      · {rows.length} élément(s) · {shortDate(lesson.date)}
-                    </span>
+            groups.map(({ lesson, rows }) => {
+              const folded = collapsed.has(lesson.id);
+              return (
+                <div key={lesson.id} className="flex flex-col">
+                  <h3>
+                    <button
+                      type="button"
+                      aria-expanded={!folded}
+                      onClick={() => toggleCollapsed(lesson.id)}
+                      className="flex w-full items-baseline justify-between gap-3 border-b border-line px-1 pb-2 text-left hover:text-copper"
+                    >
+                      <span className="text-sm font-semibold">
+                        <span
+                          aria-hidden="true"
+                          className={`mr-2 inline-block text-xs text-muted transition-transform ${folded ? "-rotate-90" : ""}`}
+                        >
+                          ▼
+                        </span>
+                        {lessonLabel(lesson.id)}{" "}
+                        <span className="font-normal text-muted">
+                          · {rows.length} élément(s) · {shortDate(lesson.date)}
+                        </span>
+                      </span>
+                      {!isGrammar && (
+                        <span className="text-xs text-muted">{gradeSummary(rows, progress)}</span>
+                      )}
+                    </button>
                   </h3>
-                  <span className="text-xs text-muted">{gradeSummary(rows, progress)}</span>
+                  {!folded && <ul>{rows.map(row)}</ul>}
                 </div>
-                <ul>{rows.map(row)}</ul>
-              </div>
-            ))
+              );
+            })
           ) : (
             <ul className="border-t border-line">{shown.map(row)}</ul>
           )}
         </section>
 
-        <aside aria-label="Détail de l'élément" className="min-w-0 flex-[1_1_300px] lg:sticky lg:top-6">
-          {opened ? (
-            <ItemDetail
-              item={opened}
-              progress={progress.get(opened.id)}
-              lessonLabel={lessonLabel(opened.lesson_id)}
-              warnings={verbWarnings.filter((w) => w.item_id === opened.id)}
-              knownForms={knownForms}
-              onEdit={() => setEditing(opened)}
-              onToggleActive={() => toggleActive(opened)}
-              onDelete={() => handleDelete(opened.id)}
-            />
-          ) : (
-            <Sheet className="p-6 text-sm text-muted">
-              Choisis un élément dans la liste pour voir son détail : ses compétences, ce qui lui
-              manque pour le grade suivant et ses cartes.
-            </Sheet>
-          )}
-        </aside>
+        {/* Grand écran : panneau à droite, qui reste visible pendant le défilement. */}
+        {wide && (
+          <aside aria-label="Détail de l'élément" className="sticky top-6 min-w-0 flex-[1_1_300px]">
+            {opened ? (
+              detail(opened)
+            ) : (
+              <Sheet className="p-6 text-sm text-muted">
+                Choisis un élément dans la liste pour voir son détail : ses compétences, ce qui lui
+                manque pour le grade suivant et ses cartes.
+              </Sheet>
+            )}
+          </aside>
+        )}
       </div>
     </section>
   );

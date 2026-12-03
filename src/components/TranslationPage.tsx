@@ -82,7 +82,7 @@ function VerdictStamp({ verdict, size }: { verdict: Verdict; size: "large" | "sm
   );
 }
 
-// Correction avec les mots qui diffèrent de ma réponse en rouge (D106, comme la maquette).
+// Correction (ou ma réponse) avec les mots qui diffèrent de l'autre en rouge (D106).
 // `jp` retire les espaces entre deux caractères japonais : pour une espace seule, on lui
 // passe aussi le dernier caractère d'avant et le premier d'après, sinon elle ne verrait pas
 // qu'elle est entre deux mots japonais.
@@ -447,7 +447,9 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
                   <span className="text-muted">
                     {d.exercise.direction === "fr_jp" ? d.exercise.french : jp(d.exercise.japanese)}
                   </span>
-                  <span className="font-jp">{d.answer}</span>
+                  <span className="font-jp">
+                    <MarkedCorrection parts={d.correction.answer_parts} jp={(t) => t} />
+                  </span>
                   {d.correction.verdict !== "correct" && (
                     <span className="font-jp text-copper">
                       <MarkedCorrection parts={d.correction.parts} jp={jp} />
@@ -596,6 +598,15 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
                     <p className="rounded-xs bg-sheet px-3.5 py-1 font-jp text-2xl leading-relaxed">
                       <MarkedCorrection parts={correction.parts} jp={jp} />
                     </p>
+                    {/* Ma réponse, seulement si elle a des mots en trop ou faux à montrer. */}
+                    {correction.answer_parts.some((part) => part.changed) && (
+                      <p className="text-sm text-muted">
+                        Ta réponse :{" "}
+                        <span className={toJapanese ? "font-jp text-ink" : "text-ink"}>
+                          <MarkedCorrection parts={correction.answer_parts} jp={(t) => t} />
+                        </span>
+                      </p>
+                    )}
                     <p className="text-[15px] leading-relaxed">{correction.explanation}</p>
                     <p className="text-xs text-muted">
                       Phrase de référence :{" "}

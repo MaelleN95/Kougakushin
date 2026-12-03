@@ -288,6 +288,7 @@ export type Correction = {
   correction: string;
   explanation: string;
   parts: CorrectionPart[]; // la correction découpée, calculée par Rust
+  answer_parts: CorrectionPart[]; // ma réponse découpée : mots en trop ou faux marqués
 };
 
 // --- Conversation ---

@@ -4,6 +4,7 @@ mod client;
 mod commands;
 mod conversation;
 mod correction_marks;
+mod family_words;
 mod knowledge_prompt;
 mod to_french;
 mod translation;

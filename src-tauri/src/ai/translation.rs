@@ -7,6 +7,7 @@ use tauri::State;
 
 use super::client::{ChatRequest, ChatTurn, Ollama};
 use super::correction_marks::{CorrectionPart, mark_french, mark_japanese, unmarked};
+use super::family_words::same_up_to_family;
 use super::knowledge_prompt::{
     NO_PLURAL_IN_JAPANESE, is_kanji, kanji_reminder, knowledge_rules, normalize_japanese,
     pick_index, prompt_sample, unknown_words, writing_rule,
@@ -278,7 +279,18 @@ fn correction_system_prompt(exercise: &TranslationExercise) -> String {
     // pour ジョナタン の ねこ です était jugé faux ("です est au singulier", ce qui est inexact),
     // et "Mon pays, c'est la France." jugé presque juste.
     let direction_rule = match exercise.direction {
-        TranslationDirection::FrJp => format!("- {NO_PLURAL_IN_JAPANESE}\n"),
+        // Mesure du 2026-12-03 : la phrase française perd parfois une précision de la référence
+        // ("ma sœur" pour おねえさん). L'élève ne voit que le français : il fait foi.
+        TranslationDirection::FrJp => format!(
+            "- {NO_PLURAL_IN_JAPANESE}\n\
+             - L'élève ne voit QUE la phrase française. Toute traduction fidèle à cette phrase \
+             française est correcte, même si elle diffère de la référence. Si le français ne \
+             précise pas une chose que le japonais doit choisir, tous les choix sont justes : \
+             'ma sœur' sans 'grande' ni 'petite' => あね, おねえさん et いもうと sont justes ; \
+             'mon frère' => あに, おにいさん et おとうと sont justes. Si le français précise, \
+             respecte-le : 'mon petit frère' => おとうと (おとうとさん est pour la famille de \
+             quelqu'un d'autre).\n"
+        ),
         TranslationDirection::JpFr => "- Le japonais ne marque ni le nombre ni l'article. Si \
              la phrase japonaise ne précise pas le nombre (pas de chiffre, たち, たくさん...), le \
              singulier ET le pluriel sont justes (ねこ = le chat, un chat, les chats, des chats), \
@@ -599,6 +611,19 @@ async fn correct_with(
         correction.verdict = Verdict::Correct;
         correction.explanation =
             "Ta traduction est correcte (elle correspond à la correction proposée).".into();
+    }
+
+    // Garde-fou des mots de famille (vers le japonais) : voir family_words.rs.
+    if exercise.direction == TranslationDirection::FrJp
+        && correction.verdict != Verdict::Correct
+        && same_up_to_family(answer, &exercise.japanese, &exercise.french, knowledge)
+    {
+        log::info!("Verdict corrigé en 'correct' (mot de famille libre) : {answer}");
+        correction.verdict = Verdict::Correct;
+        correction.correction = answer.to_string();
+        correction.explanation = "Ta traduction est correcte : la phrase française ne précisait \
+            pas l'âge (grand ou petit) ou à qui est la personne, ton choix est donc juste aussi."
+            .into();
     }
 
     // Garde-fou du pluriel (vers le français) : réponse identique à la référence au nombre et
@@ -1113,7 +1138,7 @@ mod tests {
                 &'a str,
                 &'a [(&'a str, &'a str)],
             );
-            let cases: [Case; 8] = [
+            let cases: [Case; 12] = [
                 (
                     TranslationDirection::JpFr,
                     "わたし の くに は フランス です",
@@ -1190,6 +1215,38 @@ mod tests {
                         ("いぬ と ねこ です", "correct"),
                         ("いぬ と ねこ と です", "almost"),
                     ],
+                ),
+                // Famille (2026-12-03) : le français fait foi, voir family_words.rs.
+                (
+                    TranslationDirection::FrJp,
+                    "おねえさん の おとうと は がくせい です",
+                    "Le petit frère de ma sœur est étudiant.",
+                    &[
+                        ("おねえさん の おとうとさん は がくせい です", "correct"),
+                        ("いもうと の おとうと は がくせい です", "correct"),
+                        ("おねえさん の ちち は がくせい です", "wrong"),
+                    ],
+                ),
+                (
+                    TranslationDirection::FrJp,
+                    "おとうと は がくせい です",
+                    "Mon petit frère est étudiant.",
+                    &[
+                        ("おとうとさん は がくせい です", "almost"),
+                        ("いもうと は がくせい です", "wrong"),
+                    ],
+                ),
+                (
+                    TranslationDirection::FrJp,
+                    "あね は がくせい です",
+                    "Ma sœur est étudiante.",
+                    &[("いもうと は がくせい です", "correct")],
+                ),
+                (
+                    TranslationDirection::FrJp,
+                    "あね は がくせい です",
+                    "Ma grande sœur est étudiante.",
+                    &[("いもうと は がくせい です", "wrong")],
                 ),
             ];
             let (mut good, mut total) = (0, 0);

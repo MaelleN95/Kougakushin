@@ -7,7 +7,8 @@ use sqlx::SqlitePool;
 use tauri::State;
 
 use super::model::{
-    GradeCounts, GradeUp, ItemGrade, LessonGrades, StatsOverview, WordProgress, activity, grade_ups,
+    GradeChange, GradeCounts, ItemGrade, LessonGrades, StatsOverview, UsageSentence, UsageStep,
+    WordProgress, activity, grade_changes, waits_for_usage,
 };
 use super::repository;
 use crate::cards::{from_db_date, to_db_date};
@@ -39,6 +40,8 @@ pub(super) async fn build_overview(
     let mut kanji_grades = GradeCounts::default();
     let mut lessons: Vec<LessonGrades> = Vec::new(); // dans l'ordre des leçons (tri SQL)
     let mut active_words = 0;
+    let mut next_step = UsageStep::default();
+    let now_db = to_db_date(now);
     for word in progress.iter().filter(|w| w.active) {
         let Some(grade) = word.grade else { continue };
         if word.kind == "kanji" {
@@ -46,6 +49,19 @@ pub(super) async fn build_overview(
             continue;
         }
         active_words += 1;
+        // Prochaine étape (D113 A) : où en est la carte "utilisation" du mot.
+        let card = |direction: &str| word.cards.iter().find(|c| c.direction == direction);
+        if waits_for_usage(&word.kind, &word.cards) {
+            next_step.waiting_usage += 1;
+        }
+        if let Some(usage) = card("usage") {
+            let produced = card("fr_jp").is_some_and(|c| c.state != 0);
+            if usage.state == 0 && produced {
+                next_step.never_used += 1;
+            } else if usage.state != 0 && usage.next_review_at <= now_db {
+                next_step.usage_due += 1;
+            }
+        }
         word_grades.add(grade);
         match lessons.iter_mut().find(|l| l.lesson_id == word.lesson_id) {
             Some(lesson) => lesson.grades.add(grade),
@@ -83,6 +99,7 @@ pub(super) async fn build_overview(
         word_grades,
         kanji_grades,
         lessons,
+        next_step,
     })
 }
 
@@ -100,7 +117,8 @@ pub(crate) async fn list_word_progress(
     load_progress(pool.inner()).await
 }
 
-// Grades de tous les éléments, pris au début d'une session de révision (D78 A).
+// Grades de tous les éléments, pris au début d'une session de révision (D78 A) ou d'une série
+// de traductions (D115 A), avec le niveau de leur carte "utilisation".
 #[tauri::command]
 pub(crate) async fn get_grade_snapshot(
     pool: State<'_, SqlitePool>,
@@ -112,19 +130,31 @@ pub(crate) async fn get_grade_snapshot(
             w.grade.map(|grade| ItemGrade {
                 item_id: w.item_id,
                 grade,
+                usage: w.skills.usage,
             })
         })
         .collect())
 }
 
-// Montées de grade depuis l'instantané `before` (fin de session, D52 : montées seulement).
-// JS : invoke("list_grade_ups", { before: [{ item_id: 3, grade: "seed" }] }).
+// Montées et descentes depuis l'instantané `before` (fin de session de Réviser ou de série de
+// traductions ; D115 A, remplace D52 qui n'annonçait que les montées).
+// JS : invoke("list_grade_changes", { before: [{ item_id: 3, grade: "seed", usage: null }] }).
 #[tauri::command]
-pub(crate) async fn list_grade_ups(
+pub(crate) async fn list_grade_changes(
     pool: State<'_, SqlitePool>,
     before: Vec<ItemGrade>,
-) -> Result<Vec<GradeUp>, AppError> {
-    Ok(grade_ups(&before, &load_progress(pool.inner()).await?))
+) -> Result<Vec<GradeChange>, AppError> {
+    Ok(grade_changes(&before, &load_progress(pool.inner()).await?))
+}
+
+// Phrases de traduction où un mot a servi (détail d'un mot, D112 A).
+// JS : invoke("list_usage_sentences", { itemId: 3 }).
+#[tauri::command]
+pub(crate) async fn list_usage_sentences(
+    pool: State<'_, SqlitePool>,
+    item_id: i64,
+) -> Result<Vec<UsageSentence>, AppError> {
+    Ok(repository::find_usage_sentences(pool.inner(), item_id).await?)
 }
 
 #[cfg(test)]
@@ -170,7 +200,15 @@ mod tests {
                      (4, 'kanji_meaning', 1, 1, '2026-12-01 00:00:00');
                  INSERT INTO review_log (card_id, rating, state, elapsed_days, scheduled_days, reviewed_at)
                  VALUES (1, 1, 1, 0, 0, '2026-11-30 10:00:00'),
-                        (1, 3, 2, 0, 0, '2026-12-01 10:00:00');",
+                        (1, 3, 2, 0, 0, '2026-12-01 10:00:00');
+                 -- Utilisation de いぬ : due, une phrase ratée ; ねこ : jamais employé, jamais vu.
+                 INSERT INTO card (item_id, direction, state, stability, next_review_at) VALUES
+                     (1, 'usage', 1, 1, '2026-12-01 00:00:00'),
+                     (2, 'usage', 0, 0, '2026-11-25 00:00:00');
+                 INSERT INTO review_log (card_id, rating, state, elapsed_days, scheduled_days, reviewed_at)
+                 VALUES (8, 1, 0, 0, 0, '2026-12-01 11:00:00');
+                 INSERT INTO usage_context (review_log_id, french, answer, correction, verdict)
+                 VALUES (3, 'Le chien.', 'ねこ', 'いぬ', 'wrong');",
             )
             .execute(&pool)
             .await
@@ -191,7 +229,22 @@ mod tests {
             let now = Utc.with_ymd_and_hms(2026, 12, 2, 12, 0, 0).unwrap();
             let overview = build_overview(&pool, now).await.unwrap();
             assert_eq!(overview.active_words, 2); // とり est désactivé
-            assert_eq!(overview.due_now, 2); // carte fr_jp de いぬ et la fiche kanji
+            assert_eq!(overview.due_now, 2); // fr_jp de いぬ et la fiche kanji, pas l'utilisation
+            assert_eq!(overview.reviews_today, 0);
+            assert_eq!(overview.days.iter().map(|d| d.count).sum::<i64>(), 2); // hors utilisation
+            assert_eq!(
+                (
+                    overview.next_step.usage_due,
+                    overview.next_step.never_used,
+                    overview.next_step.waiting_usage
+                ),
+                (1, 0, 0)
+            );
+            let sentences = super::repository::find_usage_sentences(&pool, 1)
+                .await
+                .unwrap();
+            assert_eq!(sentences.len(), 1);
+            assert_eq!(sentences[0].french, "Le chien.");
             let json = serde_json::to_value(&overview).unwrap();
             assert_eq!(json["word_grades"]["leaf"], 1);
             assert_eq!(json["word_grades"]["seed"], 1);

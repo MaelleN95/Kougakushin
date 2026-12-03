@@ -36,7 +36,10 @@ use particles::{
     set_particle_usage_active, update_particle_usage,
 };
 use settings::{get_settings, update_settings};
-use stats::{get_grade_snapshot, get_stats_overview, list_grade_ups, list_word_progress};
+use stats::{
+    get_grade_snapshot, get_stats_overview, list_grade_changes, list_usage_sentences,
+    list_word_progress,
+};
 use tauri::Manager;
 use topics::{create_topic, delete_topic, list_topics, update_topic};
 
@@ -102,7 +105,8 @@ pub fn run() {
             get_stats_overview,
             list_word_progress,
             get_grade_snapshot,
-            list_grade_ups,
+            list_grade_changes,
+            list_usage_sentences,
             conjugate_verb,
             conjugate_adjective,
             list_conjugation_forms,

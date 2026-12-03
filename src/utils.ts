@@ -23,3 +23,9 @@ export function shuffled<T>(list: T[]): T[] {
   }
   return copy;
 }
+
+// "25 nov." : date d'une leçon (AAAA-MM-JJ), lue comme date locale.
+export function shortDate(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+}

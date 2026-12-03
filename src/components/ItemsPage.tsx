@@ -29,9 +29,13 @@ import Sheet from "./Sheet";
 import { Loading, SkeletonList } from "./Skeleton";
 import { pageKanji } from "../pages";
 import { WIDE_QUERY, useMediaQuery } from "../useMediaQuery";
+import { shortDate } from "../utils";
 
 type Props = {
   onAdd: () => void; // ouvre la page d'ajout (D94)
+  // Filtre de départ, quand on arrive d'un autre écran ("Voir ses éléments" dans Leçons,
+  // points de grammaire dans Grammaire).
+  initialFilter?: ItemFilter;
 };
 
 // Tri de la liste : par leçon (regroupée, la plus récente d'abord), ou à plat.
@@ -77,12 +81,6 @@ const ROW_GRID = {
   bare: "grid-cols-[minmax(0,1fr)_minmax(0,2fr)]",
 };
 
-// "25 nov." : date d'une leçon (AAAA-MM-JJ), lue comme date locale.
-function shortDate(date: string): string {
-  const [y, m, d] = date.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
-}
-
 // "種 3 · 葉 12" : effectifs par grade d'une liste d'éléments.
 function gradeSummary(items: Item[], progress: Map<number, WordProgress>): string {
   return GRADE_ORDER.map((g) => {
@@ -93,7 +91,7 @@ function gradeSummary(items: Item[], progress: Map<number, WordProgress>): strin
     .join(" · ");
 }
 
-export default function ItemsPage({ onAdd }: Props) {
+export default function ItemsPage({ onAdd, initialFilter }: Props) {
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [books, setBooks] = useState<Book[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]); // D62
@@ -101,7 +99,7 @@ export default function ItemsPage({ onAdd }: Props) {
   // Premières lectures faites : avant, squelettes (et pas "aucune leçon" ou "aucun élément").
   const [lessonsLoaded, setLessonsLoaded] = useState(false);
   const [itemsLoaded, setItemsLoaded] = useState(false);
-  const [filter, setFilter] = useState<ItemFilter>({ active: true });
+  const [filter, setFilter] = useState<ItemFilter>(initialFilter ?? { active: true });
   // Élément en cours de modification ; l'ajout se fait sur sa propre page (D94).
   const [editing, setEditing] = useState<Item | null>(null);
   const [error, setError] = useState<string | null>(null);

@@ -13,6 +13,7 @@ import StatsPage from "./components/StatsPage";
 import TranslationPage from "./components/TranslationPage";
 import { api } from "./api";
 import type { Page, SessionPage } from "./pages";
+import type { ItemFilter } from "./types";
 import { applyTheme } from "./theme";
 import "./App.css";
 
@@ -28,6 +29,17 @@ export default function App() {
   const currentPage = useRef<Page>(page);
   currentPage.current = page;
   const returnTo = useRef<Page>("review");
+  // Filtre de départ d'Éléments quand on y arrive depuis un autre écran ("Voir ses éléments"
+  // dans Leçons, points de grammaire dans Grammaire). La barre latérale l'efface.
+  const [itemsFilter, setItemsFilter] = useState<ItemFilter | undefined>(undefined);
+  const navigate = useCallback((next: Page) => {
+    setItemsFilter(undefined);
+    setPage(next);
+  }, []);
+  const showItems = (filter: ItemFilter) => {
+    setItemsFilter(filter);
+    setPage("items");
+  };
 
   const openAdd = useCallback(() => {
     if (currentPage.current !== "add") returnTo.current = currentPage.current;
@@ -67,7 +79,7 @@ export default function App() {
     <div className="flex min-h-screen">
       <Sidebar
         page={page}
-        onNavigate={setPage}
+        onNavigate={navigate}
         onAdd={openAdd}
         paused={paused}
       />
@@ -105,10 +117,12 @@ export default function App() {
           )}
           {page === "add" && <AddPage paused={paused} onResume={setPage} onClose={closeAdd} />}
           {page === "conversation" && <ConversationPage />}
-          {page === "items" && <ItemsPage onAdd={openAdd} />}
+          {page === "items" && <ItemsPage onAdd={openAdd} initialFilter={itemsFilter} />}
           {page === "grammar" && <GrammarPage />}
           {page === "stats" && <StatsPage onTranslate={() => setPage("translation")} onShowItems={() => setPage("items")} />}
-          {page === "lessons" && <LessonsPage />}
+          {page === "lessons" && (
+            <LessonsPage onShowItems={(id) => showItems({ active: true, lesson_id: id })} />
+          )}
           {page === "settings" && <SettingsPage />}
         </div>
       </main>

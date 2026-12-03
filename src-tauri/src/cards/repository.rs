@@ -9,7 +9,8 @@ use super::model::{
 use crate::conjugation::{self, VerbForm, VerbType};
 use crate::items::ItemContent;
 
-// Les deux requêtes de session ne proposent que les cartes d'éléments actifs.
+// Les deux requêtes de session ne proposent que les cartes d'éléments actifs, jamais les
+// cartes "utilisation" (D108 A : notées seulement par les séries de traduction).
 // `scope` : une leçon, un manuel entier, ou tout (les deux à None).
 
 // Cartes à réviser : déjà vues, dont la date de prochaine révision est passée (`now` au format
@@ -35,6 +36,7 @@ pub(super) async fn find_to_review(
           AND (?3 IS NULL OR i.lesson_id IN (SELECT id FROM lesson WHERE book_id = ?3))
           AND (?4 IS NULL OR i.lesson_id IN (SELECT id FROM lesson WHERE topic_id = ?4))
           AND (?5 = 0 OR i.kind = 'kanji')
+          AND c.direction <> 'usage'
           AND c.state <> 0
           AND c.next_review_at <= ?2
         ORDER BY c.next_review_at, c.id
@@ -71,6 +73,7 @@ pub(super) async fn find_new(
           AND (?3 IS NULL OR i.lesson_id IN (SELECT id FROM lesson WHERE book_id = ?3))
           AND (?4 IS NULL OR i.lesson_id IN (SELECT id FROM lesson WHERE topic_id = ?4))
           AND (?5 = 0 OR i.kind = 'kanji')
+          AND c.direction <> 'usage'
           AND c.state = 0
         ORDER BY i.id, c.id
         LIMIT ?2
@@ -117,7 +120,7 @@ pub(super) async fn count_new(pool: &SqlitePool, scope: SessionScope) -> Result<
         SELECT COUNT(*)
         FROM card c
         JOIN item i ON i.id = c.item_id
-        WHERE i.active = 1 AND c.state = 0
+        WHERE i.active = 1 AND c.state = 0 AND c.direction <> 'usage'
           AND (?1 IS NULL OR i.lesson_id = ?1)
           AND (?2 IS NULL OR i.lesson_id IN (SELECT id FROM lesson WHERE book_id = ?2))
           AND (?3 IS NULL OR i.lesson_id IN (SELECT id FROM lesson WHERE topic_id = ?3))
@@ -134,14 +137,18 @@ pub(super) async fn count_new(pool: &SqlitePool, scope: SessionScope) -> Result<
 
 // Nombre de cartes nouvelles révisées pour la première fois depuis `since` (format de la base).
 // review_log.state est l'état avant la révision : 0 = la carte était nouvelle.
+// Cartes "utilisation" exclues : une première traduction ne doit pas entamer la limite du jour.
 pub(super) async fn count_new_reviewed_since(
     pool: &SqlitePool,
     since: &str,
 ) -> Result<i64, sqlx::Error> {
-    sqlx::query_scalar("SELECT COUNT(*) FROM review_log WHERE state = 0 AND reviewed_at >= ?")
-        .bind(since)
-        .fetch_one(pool)
-        .await
+    sqlx::query_scalar(
+        "SELECT COUNT(*) FROM review_log r JOIN card c ON c.id = r.card_id
+         WHERE r.state = 0 AND r.reviewed_at >= ? AND c.direction <> 'usage'",
+    )
+    .bind(since)
+    .fetch_one(pool)
+    .await
 }
 
 // État FSRS d'une carte ; None si l'id n'existe pas.
@@ -163,12 +170,12 @@ pub(super) async fn find_fsrs_state(
 }
 
 // Enregistre le résultat d'une révision : nouvel état de la carte + ligne d'historique.
-// À appeler dans une transaction (voir commands.rs).
+// À appeler dans une transaction (voir commands.rs). Renvoie l'id de la ligne d'historique.
 pub(super) async fn save_review(
     conn: &mut SqliteConnection,
     card_id: i64,
     info: &rs_fsrs::SchedulingInfo,
-) -> Result<(), sqlx::Error> {
+) -> Result<i64, sqlx::Error> {
     let card = &info.card;
     sqlx::query(
         r#"
@@ -192,7 +199,7 @@ pub(super) async fn save_review(
     .await?;
 
     let log = &info.review_log;
-    sqlx::query(
+    let result = sqlx::query(
         r#"
         INSERT INTO review_log (card_id, rating, state, elapsed_days, scheduled_days, reviewed_at)
         VALUES (?, ?, ?, ?, ?, ?)
@@ -207,7 +214,8 @@ pub(super) async fn save_review(
     .execute(&mut *conn)
     .await?;
 
-    Ok(())
+    // Identifiant de la ligne de journal, pour y rattacher la phrase d'une utilisation (D114 A).
+    Ok(result.last_insert_rowid())
 }
 
 // Met les cartes d'un élément en accord avec son contenu :
@@ -358,13 +366,13 @@ mod tests {
 
             sync(&pool, &vocab(None)).await;
             let first = cards(&pool).await;
-            assert_eq!(first.len(), 2);
+            assert_eq!(first.len(), 3); // fr_jp, jp_fr, usage
 
-            // Ajout d'un kanji : une carte de plus, les deux premières sont conservées.
+            // Ajout d'un kanji : une carte de plus, les trois premières sont conservées.
             sync(&pool, &vocab(Some("田"))).await;
             let with_kanji = cards(&pool).await;
-            assert_eq!(with_kanji.len(), 3);
-            assert_eq!(with_kanji[..2], first[..]);
+            assert_eq!(with_kanji.len(), 4);
+            assert_eq!(with_kanji[..3], first[..]);
 
             // Relancer sans changement ne crée rien.
             sync(&pool, &vocab(Some("田"))).await;
@@ -507,10 +515,10 @@ mod tests {
             let masu = ("conjugation".to_string(), Some("masu".to_string()));
             let te = ("conjugation".to_string(), Some("te".to_string()));
 
-            // ます connue par défaut (migration) : fr_jp, jp_fr, ます.
+            // ます connue par défaut (migration) : fr_jp, jp_fr, ます, usage.
             sync(&pool, &verb).await;
             let first = card_keys(&pool).await;
-            assert_eq!(first.len(), 3);
+            assert_eq!(first.len(), 4);
             assert_eq!(first[2], masu);
             // Relancer ne duplique rien (index unique avec ifnull(form, '')).
             sync(&pool, &verb).await;
@@ -521,20 +529,20 @@ mod tests {
             assert_eq!(card_keys(&pool).await.last(), Some(&te));
             set_form(&pool, VerbForm::Masu, false).await;
             assert!(!card_keys(&pool).await.contains(&masu));
-            assert_eq!(card_keys(&pool).await.len(), 3);
+            assert_eq!(card_keys(&pool).await.len(), 4);
 
             // Le mot redevient un nom : plus de carte de conjugaison.
             sync(&pool, &typed_verb("たべる", WordType::Noun)).await;
-            assert_eq!(card_keys(&pool).await.len(), 2);
+            assert_eq!(card_keys(&pool).await.len(), 3);
             // Verbe dont la terminaison ne correspond pas au type : aucune carte de conjugaison.
             sync(&pool, &typed_verb("たべ", WordType::RuVerb)).await;
-            assert_eq!(card_keys(&pool).await.len(), 2);
+            assert_eq!(card_keys(&pool).await.len(), 3);
             sqlx::query("UPDATE item SET kana = 'たべ' WHERE id = 1")
                 .execute(&pool)
                 .await
                 .unwrap();
             set_form(&pool, VerbForm::Nai, true).await;
-            assert_eq!(card_keys(&pool).await.len(), 2);
+            assert_eq!(card_keys(&pool).await.len(), 3);
         });
     }
 

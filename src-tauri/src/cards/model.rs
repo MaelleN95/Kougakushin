@@ -42,17 +42,21 @@ pub(crate) enum Direction {
     Conjugation,
     KanjiMeaning,  // fiche kanji (D67 A) : caractère => sens
     KanjiReadings, // fiche kanji : caractère => lectures on et kun
+    // Utilisation dans une phrase (D108 A) : notée par les séries de traduction, jamais
+    // proposée dans Réviser.
+    Usage,
 }
 
 impl Direction {
     // Tous les sens possibles.
-    pub(super) const ALL: [Direction; 6] = [
+    pub(super) const ALL: [Direction; 7] = [
         Direction::FrJp,
         Direction::JpFr,
         Direction::KanjiRead,
         Direction::Conjugation,
         Direction::KanjiMeaning,
         Direction::KanjiReadings,
+        Direction::Usage,
     ];
 
     // Valeur de la colonne `direction` (plus de CHECK en base depuis la migration 20261126000200 :
@@ -65,6 +69,7 @@ impl Direction {
             Direction::Conjugation => "conjugation",
             Direction::KanjiMeaning => "kanji_meaning",
             Direction::KanjiReadings => "kanji_readings",
+            Direction::Usage => "usage",
         }
     }
 
@@ -110,7 +115,8 @@ impl CardKey {
 }
 
 // Cartes qu'un élément doit avoir : 2 par mot, 3 s'il a un kanji, aucune pour la grammaire,
-// plus une carte de conjugaison par forme connue pour un verbe conjugable (D41).
+// plus une carte de conjugaison par forme connue pour un verbe conjugable (D41), plus la
+// carte "utilisation" de chaque mot sauf la copule (D108 A, migration 20261203000100).
 // Même règle que les rattrapages SQL des migrations 20261122100000 et 20261126000200.
 pub(super) fn wanted_cards(content: &ItemContent, known_forms: &[VerbForm]) -> Vec<CardKey> {
     match content {
@@ -133,6 +139,9 @@ pub(super) fn wanted_cards(content: &ItemContent, known_forms: &[VerbForm]) -> V
             let verb_type = word_type.and_then(VerbType::from_word_type);
             if verb_type.is_some_and(|t| conjugation::conjugate(kana, None, t).is_ok()) {
                 cards.extend(known_forms.iter().copied().map(CardKey::conjugation));
+            }
+            if !conjugation::is_copula(kana) {
+                cards.push(CardKey::plain(Direction::Usage));
             }
             cards
         }
@@ -540,11 +549,19 @@ mod tests {
     fn regle_de_generation() {
         use Direction::*;
         let known = [VerbForm::Masu];
-        assert_eq!(directions(&vocab(None), &known), vec![FrJp, JpFr]);
-        assert_eq!(directions(&vocab(Some("  ")), &known), vec![FrJp, JpFr]);
+        assert_eq!(directions(&vocab(None), &known), vec![FrJp, JpFr, Usage]);
+        assert_eq!(
+            directions(&vocab(Some("  ")), &known),
+            vec![FrJp, JpFr, Usage]
+        );
         assert_eq!(
             directions(&vocab(Some("食べる")), &known),
-            vec![FrJp, JpFr, KanjiRead]
+            vec![FrJp, JpFr, KanjiRead, Usage]
+        );
+        // La copule n'a pas de carte "utilisation" (D108 A).
+        assert_eq!(
+            directions(&verb("です", None, None), &known),
+            vec![FrJp, JpFr]
         );
         let grammar = ItemContent::Grammar {
             title: "t".into(),
@@ -558,19 +575,20 @@ mod tests {
         let known = [VerbForm::Masu, VerbForm::Te];
         let ru = verb("たべる", None, Some(WordType::RuVerb));
         assert_eq!(
-            wanted_cards(&ru, &known)[2..],
+            wanted_cards(&ru, &known)[2..4],
             [
                 CardKey::conjugation(VerbForm::Masu),
                 CardKey::conjugation(VerbForm::Te)
             ]
         );
         // Aucune forme connue, ou terminaison incompatible avec le type : pas de carte.
-        assert_eq!(wanted_cards(&ru, &[]).len(), 2);
+        // (2 cartes principales + la carte "utilisation")
+        assert_eq!(wanted_cards(&ru, &[]).len(), 3);
         let broken = verb("たべ", None, Some(WordType::RuVerb));
-        assert_eq!(wanted_cards(&broken, &known).len(), 2);
+        assert_eq!(wanted_cards(&broken, &known).len(), 3);
         // Un nom n'a pas de conjugaison.
         let noun = verb("ほん", None, Some(WordType::Noun));
-        assert_eq!(wanted_cards(&noun, &known).len(), 2);
+        assert_eq!(wanted_cards(&noun, &known).len(), 3);
     }
 
     #[test]

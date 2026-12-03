@@ -2,7 +2,7 @@
 // La logique est dans des fonctions qui reçoivent `now`, pour être testable à une date fixée.
 
 use chrono::{DateTime, Utc};
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 use tauri::State;
 
 use super::model::{
@@ -54,6 +54,23 @@ pub(super) async fn build_session(
     })
 }
 
+// Planifie la carte avec FSRS selon la note et l'enregistre, dans la transaction de
+// l'appelant. Renvoie la nouvelle date de révision et l'id de la ligne d'historique.
+// Sert aussi aux cartes "utilisation", notées après une traduction (D108 A).
+pub(crate) async fn rate_card(
+    conn: &mut SqliteConnection,
+    card_id: i64,
+    rating: ReviewRating,
+    now: DateTime<Utc>,
+) -> Result<(String, i64), AppError> {
+    let row = repository::find_fsrs_state(&mut *conn, card_id)
+        .await?
+        .ok_or(AppError::NotFound("Carte"))?;
+    let info = rs_fsrs::FSRS::default().next(row.to_fsrs(now)?, now, rating.to_fsrs());
+    let log_id = repository::save_review(&mut *conn, card_id, &info).await?;
+    Ok((to_db_date(info.card.due), log_id)) // `due` : nom du champ dans rs_fsrs
+}
+
 // Planifie la carte avec FSRS selon la note, puis enregistre le tout en une transaction.
 pub(super) async fn apply_review(
     pool: &SqlitePool,
@@ -62,17 +79,9 @@ pub(super) async fn apply_review(
     now: DateTime<Utc>,
 ) -> Result<ReviewResult, AppError> {
     let mut tx = pool.begin().await?;
-
-    let row = repository::find_fsrs_state(&mut tx, card_id)
-        .await?
-        .ok_or(AppError::NotFound("Carte"))?;
-    let info = rs_fsrs::FSRS::default().next(row.to_fsrs(now)?, now, rating.to_fsrs());
-    repository::save_review(&mut tx, card_id, &info).await?;
-
+    let (next_review_at, _) = rate_card(&mut tx, card_id, rating, now).await?;
     tx.commit().await?;
-    Ok(ReviewResult {
-        next_review_at: to_db_date(info.card.due), // `due` : nom du champ dans rs_fsrs
-    })
+    Ok(ReviewResult { next_review_at })
 }
 
 // JS : invoke("get_review_session", { lessonId: 3, bookId: null, topicId: null, extraNew: 10,
@@ -425,6 +434,46 @@ mod tests {
             let pool = pool_with_words(1).await;
             let error = apply_review(&pool, 999, ReviewRating::Good, noon()).await;
             assert!(matches!(error, Err(AppError::NotFound("Carte"))));
+        });
+    }
+
+    // D108 A : une carte "utilisation" ne sort jamais dans Réviser, et sa première note (après
+    // une traduction) n'entame pas la limite de nouvelles cartes du jour.
+    #[test]
+    fn carte_utilisation_hors_de_reviser() {
+        tauri::async_runtime::block_on(async {
+            let pool = SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect("sqlite::memory:")
+                .await
+                .unwrap();
+            sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+            sqlx::raw_sql(
+                "INSERT INTO setting (key, value) VALUES ('new_cards_per_day', '2');
+                 INSERT INTO lesson (title, date) VALUES ('L1', '2026-11-18');
+                 INSERT INTO item (lesson_id, kind, kana, meaning) VALUES (1, 'vocab', 'いぬ', 'chien');
+                 INSERT INTO item_meaning (item_id, position, meaning) VALUES (1, 0, 'chien');
+                 INSERT INTO card (item_id, direction) VALUES (1, 'fr_jp'), (1, 'jp_fr'), (1, 'usage');",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            let usage_id: i64 = sqlx::query_scalar("SELECT id FROM card WHERE direction = 'usage'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            apply_review(&pool, usage_id, ReviewRating::Again, noon())
+                .await
+                .unwrap();
+
+            // Notée "À revoir", elle est due tout de suite, mais n'est pas proposée ; les 2
+            // nouvelles cartes du jour restent disponibles.
+            let later = noon() + Duration::hours(1);
+            let session = build_session(&pool, SessionScope::default(), 0, later)
+                .await
+                .unwrap();
+            assert_eq!(session.cards.len(), 2);
+            assert!(!session.more_new_available);
         });
     }
 }

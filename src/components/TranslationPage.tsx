@@ -12,6 +12,8 @@ import type {
   Book,
   Correction,
   CorrectionPart,
+  GradeChange,
+  ItemGrade,
   Lesson,
   Settings,
   Topic,
@@ -19,6 +21,7 @@ import type {
   TranslationExercise,
   Verdict,
 } from "../types";
+import GradeChanges from "./GradeChanges";
 import PageHeader from "./PageHeader";
 import Seal from "./Seal";
 import Sheet from "./Sheet";
@@ -133,6 +136,11 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
   const [correcting, setCorrecting] = useState(false);
   const [done, setDone] = useState<Done[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // Bilan des grades (D115 A) : instantané pris au lancement, comparé à la fin de la série.
+  // Une promesse plutôt qu'un état : la première correction l'attend, pour que l'instantané
+  // soit toujours pris avant la première note.
+  const gradesBefore = useRef<Promise<ItemGrade[] | null>>(Promise.resolve(null));
+  const [gradeChanges, setGradeChanges] = useState<GradeChange[]>([]);
 
   // Numéro de la série en cours : une préparation lancée pour une ancienne série s'arrête d'elle-même.
   const seriesId = useRef(0);
@@ -223,6 +231,9 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
     setCorrection(null);
     setDone([]);
     setError(null);
+    setGradeChanges([]);
+    // Une erreur ici n'empêche pas l'exercice : le bilan des grades est seulement omis.
+    gradesBefore.current = api.getGradeSnapshot().catch(() => null);
     setLengthOpen(false);
     setPhase("running");
     prepareSeries(seriesId.current, length);
@@ -252,6 +263,7 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
     setCorrecting(true);
     setError(null);
     try {
+      await gradesBefore.current;
       const result = await api.correctTranslation(current, answer);
       setCorrection(result);
       setDone((d) => [...d, { exercise: current, answer, correction: result }]);
@@ -272,6 +284,21 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
     setCorrection(null);
     setError(null);
   }
+
+  // Fin de série : ce qui a monté ou baissé (carte "utilisation" et grade, D115 A).
+  useEffect(() => {
+    if (phase !== "summary") return;
+    let cancelled = false;
+    gradesBefore.current
+      .then((before) => (before === null ? [] : api.listGradeChanges(before)))
+      .then((changes) => {
+        if (!cancelled) setGradeChanges(changes);
+      })
+      .catch((e) => setError(errorMessage(e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [phase]);
 
   // Entrée hors du champ de réponse : passer à la suite (correction lue) ou relancer (bilan).
   // Écran caché (série en pause, D95) : aucune écoute.
@@ -459,6 +486,9 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
               </li>
             ))}
           </ul>
+
+          {/* Mots employés : utilisation et grade qui montent ou baissent (D115 A). */}
+          <GradeChanges changes={gradeChanges} />
 
           <div className="flex flex-wrap gap-2">
             <button className="btn-primary inline-flex min-h-10 items-center gap-2.5" onClick={startSeries}>

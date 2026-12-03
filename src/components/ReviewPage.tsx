@@ -7,8 +7,7 @@ import { groupLessons } from "../lessonGroups";
 import { GRADES, gradeText } from "../grades";
 import type {
   Book,
-  Grade,
-  GradeUp,
+  GradeChange,
   ItemGrade,
   Lesson,
   ReviewCard,
@@ -20,6 +19,7 @@ import type {
 } from "../types";
 import { VERB_FORM_LABELS } from "./ConjugationTable";
 import Furigana from "./Furigana";
+import GradeChanges from "./GradeChanges";
 import KanjiGrid from "./KanjiGrid";
 import KanjiWords from "./KanjiWords";
 import LessonOptions from "./LessonOptions";
@@ -232,16 +232,6 @@ function Toggle({
   );
 }
 
-// Grade avec son carré de couleur, dans le bilan (D81).
-function GradeChip({ grade }: { grade: Grade }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm">
-      <span aria-hidden="true" className={`h-2.5 w-2.5 ${GRADES[grade].bar}`} />
-      {gradeText(grade)}
-    </span>
-  );
-}
-
 const DIRECTION_LABELS = {
   fr_jp: "Français → japonais",
   jp_fr: "Japonais → français",
@@ -249,6 +239,7 @@ const DIRECTION_LABELS = {
   conjugation: "Conjugaison",
   kanji_meaning: "Kanji : sens",
   kanji_readings: "Kanji : lectures",
+  usage: "Utilisation", // jamais dans Réviser (D108 A) : présent pour couvrir tous les sens
 } as const; // as const : objet en lecture seule, valeurs gardées comme littéraux
 
 // Valeur du menu de leçons => portée de la session envoyée à Rust.
@@ -311,7 +302,7 @@ export default function ReviewPage({
   // Grades pris au début de la session, comparés à la fin (D78 A : annonce des montées).
   // Servent aussi au sceau de grade de la carte en cours (D100 A).
   const [gradesBefore, setGradesBefore] = useState<ItemGrade[] | null>(null);
-  const [gradeUps, setGradeUps] = useState<GradeUp[]>([]);
+  const [gradeChanges, setGradeChanges] = useState<GradeChange[]>([]);
   // Nouvelles cartes demandées en plus de la limite du jour, cumulées pendant la visite.
   const [extraNew, setExtraNew] = useState(0);
   const [moreNewAvailable, setMoreNewAvailable] = useState(false);
@@ -353,7 +344,7 @@ export default function ReviewPage({
   async function startSession(extra: number) {
     try {
       // Instantané des grades avant la moindre note (une erreur ici n'empêche pas de réviser).
-      setGradeUps([]);
+      setGradeChanges([]);
       setGradesBefore(await api.getGradeSnapshot().catch(() => null));
       const session = await api.getReviewSession({ ...toScope(choice), kanjiOnly }, extra);
       setQueue(shuffled(session.cards));
@@ -436,8 +427,8 @@ export default function ReviewPage({
   useEffect(() => {
     if (!finished || gradesBefore === null) return;
     api
-      .listGradeUps(gradesBefore)
-      .then(setGradeUps)
+      .listGradeChanges(gradesBefore)
+      .then(setGradeChanges)
       .catch((e) => setError(errorMessage(e)));
   }, [finished, gradesBefore]);
 
@@ -490,32 +481,8 @@ export default function ReviewPage({
             <Seal kanji="済" size={56} label="Session terminée" />
           </div>
 
-          {gradeUps.length > 0 && (
-            <div className="space-y-3 border-t border-dashed border-line pt-4">
-              <h4 className="font-medium">
-                Ça pousse : {plural(gradeUps.length, "grade en hausse", "grades en hausse")}
-              </h4>
-              <ul className="flex flex-col">
-                {gradeUps.map((up) => (
-                  <li
-                    key={up.item_id}
-                    className="flex flex-wrap items-center justify-between gap-3 border-b border-line-soft py-2"
-                  >
-                    <span className="flex items-baseline gap-2">
-                      <span className="font-jp text-lg">{up.kanji ?? up.kana}</span>
-                      {up.kanji && up.kana && <span className="text-sm text-muted">{up.kana}</span>}
-                      {up.meaning && <span className="text-sm text-muted">· {up.meaning}</span>}
-                    </span>
-                    <span className="flex items-center gap-2">
-                      <GradeChip grade={up.from} />
-                      <span aria-label="devient">→</span>
-                      <GradeChip grade={up.to} />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          {/* Montées et descentes (D115 A, remplace D52 : les baisses aussi). */}
+          <GradeChanges changes={gradeChanges} />
 
           <div className="flex flex-wrap gap-2">
             {moreNewAvailable && (

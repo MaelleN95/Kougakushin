@@ -18,6 +18,7 @@ import type {
 } from "../types";
 import { ItemConjugation } from "./ConjugationTable";
 import GradeBadge from "./GradeBadge";
+import SkillSegments from "./SkillSegments";
 import KanjiWords from "./KanjiWords";
 import ItemForm, { WORD_TYPE_LABELS } from "./ItemForm";
 import LessonOptions from "./LessonOptions";
@@ -347,11 +348,7 @@ export default function ItemsPage({ onAdd }: Props) {
                 onChange={() => toggleSelected(item.id)}
               />
               <div className="min-w-0 flex-1">
-                {progress.get(item.id)?.grade && (
-                  <span className="float-right ml-2">
-                    <GradeBadge grade={progress.get(item.id)?.grade ?? null} />
-                  </span>
-                )}
+                <ItemGrade progress={progress.get(item.id)} />
                 {/* Narrowing : dans chaque branche, TS connaît les champs disponibles. */}
                 {item.content.kind === "vocab" ? (
                   <>
@@ -472,5 +469,16 @@ export default function ItemsPage({ onAdd }: Props) {
         </ul>
       )}
     </section>
+  );
+}
+
+// Grade d'un élément et ses trois compétences (D112 A) ; rien s'il n'a pas de grade.
+function ItemGrade({ progress }: { progress: WordProgress | undefined }) {
+  if (!progress?.grade) return null;
+  return (
+    <span className="float-right ml-2 flex flex-col items-end gap-1">
+      <GradeBadge grade={progress.grade} />
+      <SkillSegments skills={progress.skills} />
+    </span>
   );
 }

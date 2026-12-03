@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import { GRADE_HELP, GRADE_ORDER, GRADES, gradeText } from "../grades";
 import { groupLabel, groupLessons, sectionLabel, hasTopics } from "../lessonGroups";
-import type { Book, Lesson, StatsOverview, Topic, WordProgress } from "../types";
+import type { Book, Lesson, StatsOverview, Topic, UsageStep, WordProgress } from "../types";
 import ActivityCalendar from "./ActivityCalendar";
 import GradeBar from "./GradeBar";
 import WordProgressList from "./WordProgressList";
@@ -13,7 +13,11 @@ import PageHeader from "./PageHeader";
 import { Loading, Skeleton } from "./Skeleton";
 import { pageKanji } from "../pages";
 
-export default function StatsPage() {
+type Props = {
+  onTranslate?: () => void; // bouton du bloc "Prochaine étape" (D113 A)
+};
+
+export default function StatsPage({ onTranslate }: Props) {
   const [overview, setOverview] = useState<StatsOverview | null>(null);
   const [words, setWords] = useState<WordProgress[]>([]);
   const [lessons, setLessons] = useState<Lesson[]>([]);
@@ -87,6 +91,9 @@ export default function StatsPage() {
         <KeyFigure value={rate} label="de réussite sur 30 jours" />
       </div>
 
+      {/* Prochaine étape (D113 A) : ce que les traductions débloqueraient. */}
+      <NextStep step={overview.next_step} onTranslate={onTranslate} />
+
       {/* 2. Régularité */}
       <div className="card space-y-2">
         <h3 className="font-medium">Régularité (12 semaines)</h3>
@@ -142,6 +149,43 @@ export default function StatsPage() {
       {/* 4. Liste des mots */}
       <WordProgressList words={words} lessons={lessons} groups={groups} />
     </section>
+  );
+}
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n > 1 ? many : one}`;
+}
+
+// "12 mots n'attendent qu'une phrase pour fleurir" : rien si aucune utilisation n'attend.
+function NextStep({ step, onTranslate }: { step: UsageStep; onTranslate?: () => void }) {
+  const lines = [
+    step.waiting_usage > 0 &&
+      `${plural(step.waiting_usage, "mot n'attend", "mots n'attendent")} qu'une phrase juste pour passer à 花 fleur.`,
+    step.usage_due > 0 &&
+      `${plural(step.usage_due, "mot déjà employé est", "mots déjà employés sont")} à réemployer.`,
+    step.never_used > 0 &&
+      `${plural(step.never_used, "mot vu dans Réviser n'a", "mots vus dans Réviser n'ont")} jamais servi dans une traduction.`,
+  ].filter((line): line is string => typeof line === "string");
+  if (lines.length === 0) return null;
+  return (
+    <div className="card flex flex-wrap items-center justify-between gap-4">
+      <div className="space-y-1">
+        <h3 className="font-medium">Prochaine étape</h3>
+        {lines.map((line) => (
+          <p key={line} className="text-sm">
+            {line}
+          </p>
+        ))}
+        <p className="text-xs text-muted">
+          Les traductions français → japonais leur donnent la priorité.
+        </p>
+      </div>
+      {onTranslate && (
+        <button className="btn-primary min-h-10" onClick={onTranslate}>
+          Traduire des phrases
+        </button>
+      )}
+    </div>
   );
 }
 

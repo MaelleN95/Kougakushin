@@ -177,7 +177,8 @@ export type Direction =
   | "kanji_read"
   | "conjugation"
   | "kanji_meaning" // fiche kanji : caractère => sens
-  | "kanji_readings"; // fiche kanji : caractère => lectures
+  | "kanji_readings" // fiche kanji : caractère => lectures
+  | "usage"; // employer le mot dans une traduction (D108 A), jamais dans Réviser
 
 // Question d'une carte de conjugaison (calculée par Rust).
 export type ConjugationQuiz = {
@@ -372,6 +373,7 @@ export type CardProgress = {
   next_review_at: string; // UTC, format "AAAA-MM-JJ HH:MM:SS"
   reps: number;
   real_recall: boolean;
+  has_success: boolean; // au moins une note "Difficile" ou mieux (pour "usage" : une phrase juste)
   again_count: number;
   recent_ratings: number[]; // 1 À revoir ... 4 Facile, la plus récente d'abord
 };
@@ -388,8 +390,35 @@ export type WordProgress = {
   grade: Grade | null;
   weakest_stability: number;
   next_review_at: string | null;
-  again_count: number;
+  again_count: number; // "À revoir" dans Réviser (sans les phrases ratées)
+  // Comprendre (jp_fr), Produire (fr_jp), Utiliser (carte "usage") : D112 A.
+  skills: Skills;
+  next_step: string | null; // "Pour atteindre 花 : ..." (null : 桜, fiche kanji)
   cards: CardProgress[];
+};
+
+// null : pas de carte pour cette compétence (fiche kanji, copule sans "Utiliser").
+export type Skills = {
+  comprehension: Grade | null;
+  production: Grade | null;
+  usage: Grade | null;
+};
+
+// Phrase de traduction où un mot a servi (D114 A), la plus récente d'abord.
+export type UsageSentence = {
+  reviewed_at: string; // UTC, format de la base
+  rating: number; // 3 juste, 1 en rouge
+  french: string;
+  answer: string;
+  correction: string;
+  verdict: Verdict; // verdict de toute la phrase
+};
+
+// Bloc "Prochaine étape" des statistiques (D113 A).
+export type UsageStep = {
+  waiting_usage: number; // n'attendent qu'une phrase juste pour passer à 花
+  usage_due: number; // à réemployer maintenant
+  never_used: number; // vus dans Réviser, jamais employés en traduction
 };
 
 export type DayCount = { date: string; count: number }; // date locale "AAAA-MM-JJ"
@@ -404,15 +433,19 @@ export type StatsOverview = {
   word_grades: GradeCounts;
   kanji_grades: GradeCounts;
   lessons: { lesson_id: number; grades: GradeCounts }[];
+  next_step: UsageStep;
 };
 
-export type ItemGrade = { item_id: number; grade: Grade };
+// Instantané pris au début d'une session ou d'une série (renvoyé tel quel à Rust).
+export type ItemGrade = { item_id: number; grade: Grade; usage: Grade | null };
 
-export type GradeUp = {
+// Montée ou descente du grade d'un mot, ou de sa compétence "Utiliser" (D115 A).
+export type GradeChange = {
   item_id: number;
   kana: string | null;
   kanji: string | null;
   meaning: string | null; // premier sens (D102 A)
+  kind: "grade" | "usage";
   from: Grade;
   to: Grade;
 };

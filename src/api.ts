@@ -21,7 +21,8 @@ import type {
   StatsOverview,
   WordProgress,
   ItemGrade,
-  GradeUp,
+  GradeChange,
+  UsageSentence,
   KanjiWord,
   SameKanaWord,
   Lesson,
@@ -92,7 +93,10 @@ export const api = {
   getStatsOverview: () => invoke<StatsOverview>("get_stats_overview"),
   listWordProgress: () => invoke<WordProgress[]>("list_word_progress"),
   getGradeSnapshot: () => invoke<ItemGrade[]>("get_grade_snapshot"),
-  listGradeUps: (before: ItemGrade[]) => invoke<GradeUp[]>("list_grade_ups", { before }),
+  listGradeChanges: (before: ItemGrade[]) =>
+    invoke<GradeChange[]>("list_grade_changes", { before }),
+  listUsageSentences: (itemId: number) =>
+    invoke<UsageSentence[]>("list_usage_sentences", { itemId }),
   getReviewSession: (scope: ReviewScope, extraNew = 0) =>
     invoke<ReviewSession>("get_review_session", { ...scope, extraNew }),
   reviewCard: (cardId: number, rating: ReviewRating) =>

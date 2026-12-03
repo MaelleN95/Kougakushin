@@ -1,22 +1,30 @@
 // Liste des mots et fiches kanji avec leur grade (V2 point 3), filtrable, triée "les plus
-// fragiles d'abord". Un clic déplie le détail des cartes. Les grades viennent de Rust : ici,
-// on ne fait que filtrer et trier pour l'affichage.
+// fragiles d'abord". Un clic déplie le détail du mot : ses trois compétences en français
+// courant et ce qui manque pour le grade suivant (D112 A), puis, sur demande, le détail brut
+// des cartes FSRS et les phrases où il a servi. Les grades viennent de Rust : ici, on ne fait
+// que filtrer et trier pour l'affichage.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { api, errorMessage } from "../api";
 import {
   CARD_LABELS,
   GRADE_ORDER,
   RATING_LABELS,
+  SKILLS,
   STATE_LABELS,
   dbDate,
   formatDays,
   formatDbDate,
   gradeText,
+  retentionText,
 } from "../grades";
 import type { LessonGroup } from "../lessonGroups";
-import type { Grade, Lesson, WordProgress } from "../types";
+import type { Grade, Lesson, UsageSentence, WordProgress } from "../types";
 import GradeBadge from "./GradeBadge";
+import { GradeChip } from "./GradeChanges";
 import LessonOptions from "./LessonOptions";
+import SkillSegments from "./SkillSegments";
+import { SkeletonLines } from "./Skeleton";
 
 type Props = {
   words: WordProgress[];
@@ -120,7 +128,10 @@ export default function WordProgressList({ words, lessons, groups }: Props) {
               className="grid w-full grid-cols-[6rem_1fr_auto] items-baseline gap-x-3 gap-y-0.5 py-1.5 text-left sm:grid-cols-[7rem_10rem_1fr_7rem_6rem]"
               onClick={() => setOpenId(openId === w.item_id ? null : w.item_id)}
             >
-              <GradeBadge grade={w.grade} />
+              <span className="flex flex-col items-start gap-1">
+                <GradeBadge grade={w.grade} />
+                <SkillSegments skills={w.skills} />
+              </span>
               <span className="font-medium">{wordLabel(w)}</span>
               <span className="truncate text-sm text-muted">{w.meanings.join(", ")}</span>
               <span className="hidden truncate text-xs text-muted sm:block">
@@ -131,7 +142,7 @@ export default function WordProgressList({ words, lessons, groups }: Props) {
                 {w.again_count > 0 && ` · ${w.again_count}× À revoir`}
               </span>
             </button>
-            {openId === w.item_id && <CardDetails word={w} />}
+            {openId === w.item_id && <WordDetail word={w} />}
           </li>
         ))}
       </ul>
@@ -144,9 +155,86 @@ function nextLabel(value: string): string {
   return dbDate(value) <= new Date() ? "à revoir" : `le ${formatDbDate(value)}`;
 }
 
+// Détail en français courant : "Comprendre · 葉 は - feuille · retenu ~12 jours".
+function WordDetail({ word }: { word: WordProgress }) {
+  const [raw, setRaw] = useState(false);
+  const card = (direction: string) => word.cards.find((c) => c.direction === direction);
+  const cardOf = { comprehension: card("jp_fr"), production: card("fr_jp"), usage: card("usage") };
+  return (
+    <div className="mb-2 space-y-2 rounded-xs bg-raised p-3 text-sm">
+      {word.kind === "vocab" && (
+        <ul className="space-y-1">
+          {SKILLS.map((s) => {
+            const grade = word.skills[s.key];
+            const c = cardOf[s.key];
+            if (grade === null || c === undefined) return null;
+            let text = retentionText(c.state, c.stability);
+            if (s.key === "usage" && c.state !== 0 && !c.has_success) {
+              text += ", jamais encore juste";
+            }
+            return (
+              <li key={s.key} className="grid grid-cols-[6.5rem_auto_1fr] items-center gap-3">
+                <span className="font-medium" title={s.help}>
+                  {s.label}
+                </span>
+                <GradeChip grade={grade} />
+                <span className="text-muted">{text}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {word.next_step && <p>{word.next_step}</p>}
+      <button type="button" className="text-xs text-muted underline" onClick={() => setRaw(!raw)}>
+        {raw ? "Masquer le détail des cartes" : "Voir le détail des cartes"}
+      </button>
+      {raw && (
+        <>
+          <CardDetails word={word} />
+          {word.skills.usage !== null && <UsageSentences itemId={word.item_id} />}
+        </>
+      )}
+    </div>
+  );
+}
+
+// Phrases de traduction où le mot a servi, lues à l'ouverture (D114 A).
+function UsageSentences({ itemId }: { itemId: number }) {
+  const [sentences, setSentences] = useState<UsageSentence[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api
+      .listUsageSentences(itemId)
+      .then(setSentences)
+      .catch((e) => setError(errorMessage(e)));
+  }, [itemId]);
+  if (error) return <p className="error">{error}</p>;
+  if (sentences === null) return <SkeletonLines lines={2} />;
+  return (
+    <div className="space-y-1">
+      <h5 className="text-xs font-medium text-muted">Phrases d'utilisation</h5>
+      {sentences.length === 0 ? (
+        <p className="text-xs text-muted">Pas encore employé dans une traduction.</p>
+      ) : (
+        <ul className="space-y-1.5">
+          {sentences.map((u, i) => (
+            <li key={i} className="flex flex-col">
+              <span className="text-xs text-muted">
+                {formatDbDate(u.reviewed_at)} · {u.rating >= 2 ? "juste" : "en rouge"} · {u.french}
+              </span>
+              <span className="font-jp">{u.answer}</span>
+              {u.verdict !== "correct" && <span className="font-jp text-copper">{u.correction}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function CardDetails({ word }: { word: WordProgress }) {
   return (
-    <div className="mb-2 overflow-x-auto rounded-xs bg-raised p-2 text-sm">
+    <div className="overflow-x-auto">
       <table className="w-full">
         <thead className="text-left text-xs text-muted">
           <tr>
@@ -176,8 +264,10 @@ function CardDetails({ word }: { word: WordProgress }) {
       </table>
       <p className="mt-1 text-xs text-muted">
         Le grade suit la carte la plus faible
-        {word.kind === "kanji" ? " (sens et lectures)" : " (français ↔ japonais)"}. La
-        conjugaison ne compte pas.
+        {word.kind === "kanji"
+          ? " (sens et lectures)"
+          : " (français ↔ japonais) ; 花 demande une phrase juste, 桜 une utilisation à 花"}
+        . La conjugaison ne compte pas.
       </p>
     </div>
   );

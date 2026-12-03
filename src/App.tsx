@@ -107,7 +107,7 @@ export default function App() {
           {page === "conversation" && <ConversationPage />}
           {page === "items" && <ItemsPage onAdd={openAdd} />}
           {page === "grammar" && <GrammarPage />}
-          {page === "stats" && <StatsPage />}
+          {page === "stats" && <StatsPage onTranslate={() => setPage("translation")} />}
           {page === "lessons" && <LessonsPage />}
           {page === "settings" && <SettingsPage />}
         </div>

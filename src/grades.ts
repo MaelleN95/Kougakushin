@@ -54,8 +54,8 @@ export const GRADE_HELP: Record<Grade, string> = {
   seed: "jamais révisé",
   sprout: "en apprentissage, ou retenu moins de 7 jours",
   leaf: "retenu 7 à 21 jours",
-  flower: "retenu 21 à 90 jours, retrouvé après une pause",
-  sakura: "retenu 90 jours et plus, retrouvé après une pause",
+  flower: "retenu 21 à 90 jours, retrouvé après une pause, employé juste en traduction",
+  sakura: "retenu 90 jours et plus, et employé en traduction jusqu'à 花",
 };
 
 // "芽 め - pousse".
@@ -71,7 +71,22 @@ export const CARD_LABELS: Record<Direction, string> = {
   conjugation: "Conjugaison",
   kanji_meaning: "Kanji → sens",
   kanji_readings: "Kanji → lectures",
+  usage: "Utilisation en traduction",
 };
+
+// Les trois compétences d'un mot (D112 A), dans l'ordre d'affichage.
+export const SKILLS: { key: "comprehension" | "production" | "usage"; label: string; help: string }[] = [
+  { key: "comprehension", label: "Comprendre", help: "japonais → français, dans Réviser" },
+  { key: "production", label: "Produire", help: "français → japonais, dans Réviser" },
+  { key: "usage", label: "Utiliser", help: "employé juste dans une traduction" },
+];
+
+// Phrase courante d'une carte : "retenu ~12 jours", "pas encore vu", "en apprentissage".
+export function retentionText(state: number, stability: number): string {
+  if (state === 0) return "pas encore fait";
+  if (state === 1 || state === 3) return "en apprentissage";
+  return `retenu ~${Math.max(1, Math.round(stability))} jour${Math.round(stability) > 1 ? "s" : ""}`;
+}
 
 export const STATE_LABELS = ["Nouvelle", "En apprentissage", "En révision", "En réapprentissage"];
 

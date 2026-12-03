@@ -1,25 +1,25 @@
-// Onglet Statistiques (V2 point 3, D76 A) : chiffres clés, régularité, grades au total et par
-// leçon, liste des mots avec leur stade. Tout est calculé en Rust ; cet écran affiche.
+// Onglet Statistiques (V2 point 3, D76 A) : chiffres clés, prochaine étape, régularité, grades
+// au total et par leçon. Le détail de chaque mot est dans l'onglet Éléments (D116 A). Tout est
+// calculé en Rust ; cet écran affiche.
 
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import { GRADE_HELP, GRADE_ORDER, GRADES, gradeText } from "../grades";
 import { groupLabel, groupLessons, sectionLabel, hasTopics } from "../lessonGroups";
-import type { Book, Lesson, StatsOverview, Topic, UsageStep, WordProgress } from "../types";
+import type { Book, Lesson, StatsOverview, Topic, UsageStep } from "../types";
 import ActivityCalendar from "./ActivityCalendar";
 import GradeBar from "./GradeBar";
-import WordProgressList from "./WordProgressList";
 import PageHeader from "./PageHeader";
 import { Loading, Skeleton } from "./Skeleton";
 import { pageKanji } from "../pages";
 
 type Props = {
   onTranslate?: () => void; // bouton du bloc "Prochaine étape" (D113 A)
+  onShowItems?: () => void; // "Voir chaque mot et son grade" (D116 A)
 };
 
-export default function StatsPage({ onTranslate }: Props) {
+export default function StatsPage({ onTranslate, onShowItems }: Props) {
   const [overview, setOverview] = useState<StatsOverview | null>(null);
-  const [words, setWords] = useState<WordProgress[]>([]);
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [books, setBooks] = useState<Book[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
@@ -28,14 +28,12 @@ export default function StatsPage({ onTranslate }: Props) {
   useEffect(() => {
     Promise.all([
       api.getStatsOverview(),
-      api.listWordProgress(),
       api.listLessons(),
       api.listBooks(),
       api.listTopics(),
     ])
-      .then(([o, w, l, b, t]) => {
+      .then(([o, l, b, t]) => {
         setOverview(o);
-        setWords(w);
         setLessons(l);
         setBooks(b);
         setTopics(t);
@@ -146,8 +144,12 @@ export default function StatsPage({ onTranslate }: Props) {
         </div>
       </div>
 
-      {/* 4. Liste des mots */}
-      <WordProgressList words={words} lessons={lessons} groups={groups} />
+      {/* Le détail de chaque mot est dans Éléments (D116 A). */}
+      {onShowItems && (
+        <button className="btn min-h-11 px-5" onClick={onShowItems}>
+          Voir chaque mot et son grade
+        </button>
+      )}
     </section>
   );
 }

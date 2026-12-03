@@ -1,8 +1,11 @@
-// Écran des éléments : filtres, formulaire rapide et liste.
+// Écran des éléments, au thème Nuit japonaise (maquette "Éléments") : recherche et filtres en
+// haut, liste regroupée par leçon à gauche, détail de l'élément choisi à droite (D116 A : le
+// détail des mots, compétences et cartes, vit ici et non plus dans Statistiques).
+// Clavier : Ctrl F place le curseur dans la recherche.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage } from "../api";
-import { GRADE_ORDER, gradeText } from "../grades";
+import { GRADES, GRADE_ORDER, byFragility } from "../grades";
 import { groupLessons } from "../lessonGroups";
 import type {
   Book,
@@ -16,30 +19,69 @@ import type {
   VerbWarning,
   WordProgress,
 } from "../types";
-import { ItemConjugation } from "./ConjugationTable";
-import GradeBadge from "./GradeBadge";
-import SkillSegments from "./SkillSegments";
-import KanjiWords from "./KanjiWords";
+import ItemDetail from "./ItemDetail";
 import ItemForm, { WORD_TYPE_LABELS } from "./ItemForm";
 import LessonOptions from "./LessonOptions";
-import MeaningTags from "./MeaningTags";
 import SelectionBar from "./SelectionBar";
-import { byFragility } from "./WordProgressList";
-import { isAdjectiveType } from "./AdjectiveNegativeField";
-import { isVerbType } from "./VerbFields";
+import SkillSegments from "./SkillSegments";
 import PageHeader from "./PageHeader";
+import Sheet from "./Sheet";
 import { Loading, SkeletonList } from "./Skeleton";
 import { pageKanji } from "../pages";
-
-// Message affiché sous un mot signalé par Rust (list_verb_warnings).
-const VERB_WARNING_LABELS = {
-  type_missing: "Type de verbe à préciser ? (le mot ressemble à un verbe)",
-  invalid_ending: "Type de verbe incompatible avec la terminaison : pas de conjugaison",
-} as const;
 
 type Props = {
   onAdd: () => void; // ouvre la page d'ajout (D94)
 };
+
+// Tri de la liste : par leçon (regroupée, la plus récente d'abord), ou à plat.
+type Sort = "lesson" | "fragile" | "kana";
+
+const KINDS: { id: ItemKind | undefined; label: string }[] = [
+  { id: undefined, label: "Tout" },
+  { id: "vocab", label: "Mots" },
+  { id: "kanji", label: "Kanji" },
+  { id: "grammar", label: "Grammaire" },
+];
+
+// Texte principal, texte secondaire, sens et type d'une ligne de la liste.
+function rowParts(item: Item) {
+  const c = item.content;
+  switch (c.kind) {
+    case "vocab":
+      return {
+        main: c.kana,
+        sub: c.kanji,
+        meaning: c.meanings.join(", "),
+        type: c.word_type ? WORD_TYPE_LABELS[c.word_type] : "Mot",
+      };
+    case "kanji":
+      return { main: c.character, sub: null, meaning: c.meanings.join(", "), type: "Kanji" };
+    case "grammar":
+      return { main: c.title, sub: null, meaning: c.explanation, type: "Grammaire" };
+  }
+}
+
+// Clé de l'ordre des kana : kana du mot, caractère du kanji, titre du point de grammaire.
+function kanaKey(item: Item): string {
+  const c = item.content;
+  return c.kind === "vocab" ? c.kana : c.kind === "kanji" ? c.character : c.title;
+}
+
+// "25 nov." : date d'une leçon (AAAA-MM-JJ), lue comme date locale.
+function shortDate(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+}
+
+// "種 3 · 葉 12" : effectifs par grade d'une liste d'éléments.
+function gradeSummary(items: Item[], progress: Map<number, WordProgress>): string {
+  return GRADE_ORDER.map((g) => {
+    const n = items.filter((i) => progress.get(i.id)?.grade === g).length;
+    return n > 0 ? `${GRADES[g].kanji} ${n}` : "";
+  })
+    .filter((part) => part)
+    .join(" · ");
+}
 
 export default function ItemsPage({ onAdd }: Props) {
   const [lessons, setLessons] = useState<Lesson[]>([]);
@@ -52,23 +94,22 @@ export default function ItemsPage({ onAdd }: Props) {
   const [filter, setFilter] = useState<ItemFilter>({ active: true });
   // Élément en cours de modification ; l'ajout se fait sur sa propre page (D94).
   const [editing, setEditing] = useState<Item | null>(null);
-  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
-  const [showRomaji, setShowRomaji] = useState(true); // réglage
   const [error, setError] = useState<string | null>(null);
+  // Élément affiché dans le panneau de détail.
+  const [openId, setOpenId] = useState<number | null>(null);
   // Éléments cochés ; limités aux éléments affichés, pour ne jamais agir sur un élément caché.
   const [selected, setSelected] = useState<number[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkMessage, setBulkMessage] = useState<string | null>(null);
-  // Verbes : formes connues (réglage), mots signalés, tableau de conjugaison déplié.
+  // Verbes : formes connues (réglage) et mots signalés par Rust.
   const [knownForms, setKnownForms] = useState<VerbForm[]>([]);
   const [verbWarnings, setVerbWarnings] = useState<VerbWarning[]>([]);
-  const [openConjugationId, setOpenConjugationId] = useState<number | null>(null);
-  // Fiche kanji dont la liste des mots est dépliée (D67 A).
-  const [openKanjiId, setOpenKanjiId] = useState<number | null>(null);
   // Grades (D78 A) : calculés en Rust, relus avec la liste. Filtre et tri faits ici.
   const [progress, setProgress] = useState<Map<number, WordProgress>>(new Map());
+  const [grammarCount, setGrammarCount] = useState(0); // points de grammaire actifs (en-tête)
   const [gradeFilter, setGradeFilter] = useState<Grade | "">("");
-  const [fragileFirst, setFragileFirst] = useState(false);
+  const [sort, setSort] = useState<Sort>("lesson");
+  const search = useRef<HTMLInputElement>(null);
 
   async function reloadItems() {
     try {
@@ -79,6 +120,8 @@ export default function ItemsPage({ onAdd }: Props) {
       setVerbWarnings(await api.listVerbWarnings());
       const words = await api.listWordProgress();
       setProgress(new Map(words.map((w) => [w.item_id, w])));
+      const grammar = await api.listItems({ kind: "grammar", active: true });
+      setGrammarCount(grammar.length);
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -98,10 +141,6 @@ export default function ItemsPage({ onAdd }: Props) {
       .catch((e) => setError(errorMessage(e)));
     api.listBooks().then(setBooks).catch((e) => setError(errorMessage(e)));
     api.listTopics().then(setTopics).catch((e) => setError(errorMessage(e)));
-    api
-      .getSettings()
-      .then((s) => setShowRomaji(s.show_romaji))
-      .catch((e) => setError(errorMessage(e)));
   }, []);
 
   // Relance la recherche à chaque changement de filtre.
@@ -109,22 +148,35 @@ export default function ItemsPage({ onAdd }: Props) {
     reloadItems();
   }, [filter]);
 
-  // Éléments affichés : filtre par grade (la grammaire n'a pas de grade) et tri "les plus
-  // fragiles d'abord" (même ordre que l'onglet Statistiques). Sinon, l'ordre de Rust.
+  // Ctrl F : curseur dans la recherche (au lieu de la recherche du navigateur intégré).
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.ctrlKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        search.current?.focus();
+        search.current?.select();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Éléments affichés : filtre par grade (la grammaire n'a pas de grade), puis tri.
   const shown = useMemo(() => {
     let list = items;
     if (gradeFilter !== "") list = list.filter((i) => progress.get(i.id)?.grade === gradeFilter);
-    if (fragileFirst) {
-      const rank = (i: Item) => progress.get(i.id);
+    if (sort === "fragile") {
       list = [...list].sort((a, b) => {
-        const pa = rank(a);
-        const pb = rank(b);
+        const pa = progress.get(a.id);
+        const pb = progress.get(b.id);
         if (!pa || !pb) return pa ? -1 : pb ? 1 : 0; // sans grade (grammaire) : à la fin
         return byFragility(pa, pb);
       });
+    } else if (sort === "kana") {
+      list = [...list].sort((a, b) => kanaKey(a).localeCompare(kanaKey(b), "ja"));
     }
     return list;
-  }, [items, progress, gradeFilter, fragileFirst]);
+  }, [items, progress, gradeFilter, sort]);
 
   // La sélection reste limitée aux éléments affichés, même quand le filtre de grade change.
   useEffect(() => {
@@ -169,26 +221,40 @@ export default function ItemsPage({ onAdd }: Props) {
   }
 
   async function handleDelete(id: number) {
-    if (pendingDeleteId !== id) {
-      setPendingDeleteId(id);
-      return;
-    }
-    setPendingDeleteId(null);
     try {
       await api.deleteItem(id);
       if (editing?.id === id) setEditing(null);
+      setOpenId(null);
       await reloadItems();
     } catch (e) {
       setError(errorMessage(e));
     }
   }
 
+  const header = (subtitle?: string) => (
+    <PageHeader
+      kanji={pageKanji("items")}
+      title="Éléments"
+      subtitle={subtitle}
+      actions={
+        <button
+          type="button"
+          onClick={onAdd}
+          className="btn-primary inline-flex min-h-11 items-center gap-2.5 px-4 text-[15px]"
+        >
+          <span aria-hidden="true">+</span> Ajouter un mot{" "}
+          <kbd className="text-[11px] font-medium opacity-75">Ctrl N</kbd>
+        </button>
+      }
+    />
+  );
+
   if (!lessonsLoaded) {
     return error ? (
       <p className="error">{error}</p>
     ) : (
       <section className="space-y-6">
-        <PageHeader kanji={pageKanji("items")} title="Éléments" />
+        {header()}
         <Loading label="Chargement des éléments">
           <SkeletonList />
         </Loading>
@@ -200,8 +266,8 @@ export default function ItemsPage({ onAdd }: Props) {
   }
 
   const lessonGroups = groupLessons(lessons, books, topics);
-  // Leçon affichée sous un élément, précédée de son manuel et de son topic (D62).
-  const lessonTitle = (id: number) => {
+  // Leçon d'un élément, précédée de son manuel et de son topic (D62).
+  const lessonLabel = (id: number) => {
     const lesson = lessons.find((l) => l.id === id);
     if (!lesson) return "?";
     const book = books.find((b) => b.id === lesson.book_id);
@@ -211,18 +277,74 @@ export default function ItemsPage({ onAdd }: Props) {
       .join(" - ");
   };
 
+  // En-tête : "330 mots · 19 kanji · 14 points de grammaire actifs".
+  const active = [...progress.values()].filter((w) => w.active);
+  const words = active.filter((w) => w.kind === "vocab").length;
+  const kanji = active.filter((w) => w.kind === "kanji").length;
+  const subtitle = `${words} mots · ${kanji} kanji · ${grammarCount} points de grammaire actifs`;
+
+  // Par leçon : les plus récentes d'abord (date du cours, puis ordre de création).
+  const groups =
+    sort === "lesson"
+      ? [...lessons]
+          .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+          .map((lesson) => ({ lesson, rows: shown.filter((i) => i.lesson_id === lesson.id) }))
+          .filter((g) => g.rows.length > 0)
+      : null;
+
+  const opened = shown.find((i) => i.id === openId) ?? null;
+
+  const row = (item: Item) => {
+    const parts = rowParts(item);
+    const p = progress.get(item.id);
+    const isOpen = item.id === openId;
+    return (
+      <li
+        key={item.id}
+        className={`flex items-center gap-1 border-b border-line-soft pl-2 ${isOpen ? "bg-sheet" : ""} ${
+          item.active ? "" : "opacity-50"
+        }`}
+      >
+        <input
+          type="checkbox"
+          className="h-4 w-4 shrink-0 accent-copper"
+          aria-label={`Sélectionner ${parts.main}`}
+          checked={selected.includes(item.id)}
+          onChange={() => toggleSelected(item.id)}
+        />
+        <button
+          type="button"
+          aria-pressed={isOpen}
+          onClick={() => setOpenId(isOpen ? null : item.id)}
+          className="grid min-h-[52px] min-w-0 flex-1 grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] items-center gap-3 px-2 text-left text-sm md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_110px_150px]"
+        >
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span
+              className={`truncate ${item.content.kind === "grammar" ? "font-medium" : "font-jp text-[19px]"}`}
+            >
+              {parts.main}
+            </span>
+            {parts.sub && <span className="truncate font-jp text-[15px] text-muted">{parts.sub}</span>}
+          </span>
+          <span className="truncate">{parts.meaning}</span>
+          <span className="hidden text-xs text-muted md:block">{parts.type}</span>
+          <span className="flex items-center gap-2 whitespace-nowrap text-[13px]">
+            {p?.grade && (
+              <>
+                <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 ${GRADES[p.grade].bar}`} />
+                {GRADES[p.grade].kanji} {GRADES[p.grade].label}
+                <SkillSegments skills={p.skills} />
+              </>
+            )}
+          </span>
+        </button>
+      </li>
+    );
+  };
 
   return (
-    <section className="space-y-6">
-      <PageHeader
-        kanji={pageKanji("items")}
-        title="Éléments"
-        actions={
-          <button type="button" onClick={onAdd} className="btn-primary inline-flex min-h-10 items-center gap-2.5">
-            Ajouter un mot <kbd className="text-[11px] font-medium opacity-75">Ctrl N</kbd>
-          </button>
-        }
-      />
+    <section className="space-y-5">
+      {header(subtitle)}
 
       {editing && (
         <ItemForm
@@ -239,69 +361,117 @@ export default function ItemsPage({ onAdd }: Props) {
         />
       )}
 
-      <div className="flex flex-wrap gap-3">
-        <input
-          className="field flex-1"
-          placeholder="Rechercher..."
-          value={filter.search ?? ""}
-          onChange={(e) => updateFilter({ search: e.target.value || undefined })}
-        />
-        <select
-          className="field w-auto"
-          value={filter.lesson_id ?? ""}
-          onChange={(e) =>
-            updateFilter({ lesson_id: e.target.value ? Number(e.target.value) : undefined })
-          }
-        >
-          <option value="">Toutes les leçons</option>
-          <LessonOptions groups={lessonGroups} />
-        </select>
-        <select
-          className="field w-auto"
-          value={filter.kind ?? ""}
-          onChange={(e) =>
-            updateFilter({ kind: (e.target.value || undefined) as ItemKind | undefined })
-          }
-        >
-          <option value="">Tous les types</option>
-          <option value="vocab">Vocabulaire</option>
-          <option value="grammar">Grammaire</option>
-          <option value="kanji">Kanji</option>
-        </select>
-        <select
-          className="field w-auto"
-          value={filter.active === undefined ? "" : String(filter.active)}
-          onChange={(e) =>
-            updateFilter({ active: e.target.value === "" ? undefined : e.target.value === "true" })
-          }
-        >
-          <option value="true">Actifs</option>
-          <option value="false">Inactifs</option>
-          <option value="">Actifs et inactifs</option>
-        </select>
-        <select
-          className="field w-auto"
-          value={gradeFilter}
-          onChange={(e) => setGradeFilter(e.target.value as Grade | "")}
-        >
-          <option value="">Tous les grades</option>
-          {GRADE_ORDER.map((g) => (
-            <option key={g} value={g}>
-              {gradeText(g)}
-            </option>
-          ))}
-        </select>
-        <label className="flex items-center gap-1 text-sm">
+      {/* Recherche, type, leçon, tri. */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <label className="flex min-h-[42px] flex-[2_1_260px] items-center gap-2.5 rounded-[2px] border border-line bg-deep px-3 focus-within:border-copper">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" className="shrink-0 text-muted">
+            <circle cx="7" cy="7" r="5" />
+            <line x1="11" y1="11" x2="15" y2="15" />
+          </svg>
+          <span className="sr-only">Rechercher</span>
           <input
-            type="checkbox"
-            checked={fragileFirst}
-            onChange={(e) => setFragileFirst(e.target.checked)}
+            ref={search}
+            type="search"
+            className="min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-muted"
+            placeholder="Kana, kanji, romaji ou sens"
+            value={filter.search ?? ""}
+            onChange={(e) => updateFilter({ search: e.target.value || undefined })}
           />
-          Les plus fragiles d'abord
+          <kbd className="text-[11px] font-medium text-muted">Ctrl F</kbd>
+        </label>
+        <div role="group" aria-label="Type" className="inline-flex rounded-[2px] border border-line">
+          {KINDS.map((k) => {
+            const on = filter.kind === k.id;
+            return (
+              <button
+                key={k.label}
+                type="button"
+                aria-pressed={on}
+                onClick={() => updateFilter({ kind: k.id })}
+                className={`min-h-10 px-3 text-[13px] font-medium ${
+                  on ? "bg-ink text-night" : "text-muted hover:text-ink"
+                }`}
+              >
+                {k.label}
+              </button>
+            );
+          })}
+        </div>
+        <label className="inline-flex min-h-[42px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm">
+          Leçon
+          <select
+            className="bg-transparent font-semibold text-ink outline-none"
+            value={filter.lesson_id ?? ""}
+            onChange={(e) =>
+              updateFilter({ lesson_id: e.target.value ? Number(e.target.value) : undefined })
+            }
+          >
+            <option value="">Toutes</option>
+            <LessonOptions groups={lessonGroups} />
+          </select>
+        </label>
+        <label className="inline-flex min-h-[42px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm">
+          Tri
+          <select
+            className="bg-transparent font-semibold text-ink outline-none"
+            value={sort}
+            onChange={(e) => setSort(e.target.value as Sort)}
+          >
+            <option value="lesson">Leçon la plus récente</option>
+            <option value="fragile">Les plus fragiles d'abord</option>
+            <option value="kana">Ordre des kana</option>
+          </select>
         </label>
       </div>
 
-      {shown.length > 0 && (
+      {/* Grades (avec leurs effectifs dans la liste en cours) et éléments désactivés. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="group" aria-label="Filtrer par grade" className="flex flex-wrap gap-1.5">
+          {[null, ...GRADE_ORDER].map((g) => {
+            const on = (g ?? "") === gradeFilter;
+            const count = g === null ? null : items.filter((i) => progress.get(i.id)?.grade === g).length;
+            return (
+              <button
+                key={g ?? "all"}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setGradeFilter(g ?? "")}
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-[2px] border px-2.5 text-[13px] font-medium ${
+                  on ? "border-copper bg-sheet" : "border-line hover:bg-raised"
+                }`}
+              >
+                {g === null ? (
+                  "Tous les grades"
+                ) : (
+                  <>
+                    <span aria-hidden="true" className={`h-2.5 w-2.5 ${GRADES[g].bar}`} />
+                    {GRADES[g].kanji} {GRADES[g].label}
+                    <span className="text-muted">{count}</span>
+                  </>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap items-center gap-4 text-[13px] text-muted">
+          {shown.length > 0 && selected.length < shown.length && (
+            <button type="button" className="hover:text-ink" onClick={() => setSelected(shown.map((i) => i.id))}>
+              Tout sélectionner ({shown.length})
+            </button>
+          )}
+          <label className="inline-flex items-center gap-2">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-copper"
+              checked={filter.active === undefined}
+              onChange={(e) => updateFilter({ active: e.target.checked ? undefined : true })}
+            />
+            Afficher les désactivés
+          </label>
+        </div>
+      </div>
+
+      {selected.length > 0 && (
         <SelectionBar
           count={selected.length}
           visibleCount={shown.length}
@@ -322,163 +492,56 @@ export default function ItemsPage({ onAdd }: Props) {
       {bulkMessage && <p className="text-sm text-muted">{bulkMessage}</p>}
       {error && <p className="error">{error}</p>}
 
-      {!itemsLoaded ? (
-        !error && (
-          <Loading label="Chargement des éléments">
-            <SkeletonList />
-          </Loading>
-        )
-      ) : shown.length === 0 ? (
-        <p className="text-muted">Aucun élément ne correspond.</p>
-      ) : (
-        <ul className="space-y-2">
-          {shown.map((item) => (
-            <li
-              key={item.id}
-              // Sélectionné : bordure et fond rouges légers (couleur d'accent de l'app).
-              className={`card flex items-start gap-3 ${item.active ? "" : "opacity-50"} ${
-                selected.includes(item.id) ? "border-copper bg-raised ring-1 ring-copper" : ""
-              }`}
-            >
-              <input
-                type="checkbox"
-                className="mt-1.5 shrink-0"
-                aria-label="Sélectionner"
-                checked={selected.includes(item.id)}
-                onChange={() => toggleSelected(item.id)}
-              />
-              <div className="min-w-0 flex-1">
-                <ItemGrade progress={progress.get(item.id)} />
-                {/* Narrowing : dans chaque branche, TS connaît les champs disponibles. */}
-                {item.content.kind === "vocab" ? (
-                  <>
-                    <p className="font-medium">
-                      {item.content.kanji ?? item.content.kana}
-                      {item.content.kanji && (
-                        <span className="ml-2 text-muted">{item.content.kana}</span>
-                      )}
-                      {showRomaji && item.content.romaji && (
-                        <span className="ml-2 text-sm text-muted">{item.content.romaji}</span>
-                      )}
-                    </p>
-                    <div className="mt-1">
-                      <MeaningTags meanings={item.content.meanings} />
-                    </div>
-                    {item.content.word_type && (
-                      <p className="text-sm text-muted">
-                        {WORD_TYPE_LABELS[item.content.word_type]}
-                      </p>
-                    )}
-                    {verbWarnings
-                      .filter((w) => w.item_id === item.id)
-                      .map((w) => (
-                        <p key={w.issue} className="text-sm text-warn">
-                          {VERB_WARNING_LABELS[w.issue]}
-                        </p>
-                      ))}
-                    {(isVerbType(item.content.word_type) ||
-                      isAdjectiveType(item.content.word_type)) && (
-                      <div className="mt-1">
-                        <button
-                          className="text-sm text-copper underline"
-                          onClick={() =>
-                            setOpenConjugationId(openConjugationId === item.id ? null : item.id)
-                          }
-                        >
-                          {isAdjectiveType(item.content.word_type)
-                            ? openConjugationId === item.id
-                              ? "Masquer la forme négative"
-                              : "Forme négative"
-                            : openConjugationId === item.id
-                              ? "Masquer la conjugaison"
-                              : "Conjugaison"}
-                        </button>
-                        {openConjugationId === item.id && (
-                          <ItemConjugation
-                            // Verbe modifié (kana, type...) : tableau rechargé.
-                            key={item.updated_at}
-                            itemId={item.id}
-                            // Adjectif : sa forme négative n'a pas d'interrupteur "connue".
-                            known={isVerbType(item.content.word_type) ? knownForms : undefined}
-                          />
-                        )}
-                      </div>
-                    )}
-                  </>
-                ) : item.content.kind === "kanji" ? (
-                  <>
-                    <p className="text-3xl">{item.content.character}</p>
-                    <div className="mt-1">
-                      <MeaningTags meanings={item.content.meanings} />
-                    </div>
-                    {item.content.on_readings && (
-                      <p className="text-sm">
-                        <span className="text-muted">On : </span>
-                        {item.content.on_readings}
-                      </p>
-                    )}
-                    {item.content.kun_readings && (
-                      <p className="text-sm">
-                        <span className="text-muted">Kun : </span>
-                        {item.content.kun_readings}
-                      </p>
-                    )}
-                    <div className="mt-1">
-                      <button
-                        className="text-sm text-copper underline"
-                        onClick={() =>
-                          setOpenKanjiId(openKanjiId === item.id ? null : item.id)
-                        }
-                      >
-                        {openKanjiId === item.id ? "Masquer les mots" : "Mots qui l'utilisent"}
-                      </button>
-                      {openKanjiId === item.id && (
-                        <div className="mt-1">
-                          <KanjiWords character={item.content.character} />
-                        </div>
-                      )}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <p className="font-medium">{item.content.title}</p>
-                    <p className="whitespace-pre-line">{item.content.explanation}</p>
-                  </>
-                )}
-                {item.example_jp && (
-                  <p className="mt-1 text-sm">
-                    {item.example_jp}
-                    {item.example_fr && <span className="text-muted"> - {item.example_fr}</span>}
-                  </p>
-                )}
-                <p className="mt-1 text-xs text-muted">{lessonTitle(item.lesson_id)}</p>
+      <div className="flex flex-wrap items-start gap-5">
+        <section aria-label="Liste des éléments" className="flex min-w-0 flex-[3_1_520px] flex-col gap-5">
+          {!itemsLoaded ? (
+            !error && (
+              <Loading label="Chargement des éléments">
+                <SkeletonList />
+              </Loading>
+            )
+          ) : shown.length === 0 ? (
+            <p className="text-muted">Aucun élément ne correspond.</p>
+          ) : groups ? (
+            groups.map(({ lesson, rows }) => (
+              <div key={lesson.id} className="flex flex-col">
+                <div className="flex items-baseline justify-between gap-3 border-b border-line px-1 pb-2">
+                  <h3 className="text-sm font-semibold">
+                    {lessonLabel(lesson.id)}{" "}
+                    <span className="font-normal text-muted">
+                      · {rows.length} élément(s) · {shortDate(lesson.date)}
+                    </span>
+                  </h3>
+                  <span className="text-xs text-muted">{gradeSummary(rows, progress)}</span>
+                </div>
+                <ul>{rows.map(row)}</ul>
               </div>
-              <div className="flex shrink-0 flex-col gap-1 sm:flex-row">
-                <button className="btn" onClick={() => setEditing(item)}>
-                  Modifier
-                </button>
-                <button className="btn" onClick={() => toggleActive(item)}>
-                  {item.active ? "Désactiver" : "Activer"}
-                </button>
-                <button className="btn-danger" onClick={() => handleDelete(item.id)}>
-                  {pendingDeleteId === item.id ? "Confirmer ?" : "Supprimer"}
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
+            ))
+          ) : (
+            <ul className="border-t border-line">{shown.map(row)}</ul>
+          )}
+        </section>
 
-// Grade d'un élément et ses trois compétences (D112 A) ; rien s'il n'a pas de grade.
-function ItemGrade({ progress }: { progress: WordProgress | undefined }) {
-  if (!progress?.grade) return null;
-  return (
-    <span className="float-right ml-2 flex flex-col items-end gap-1">
-      <GradeBadge grade={progress.grade} />
-      <SkillSegments skills={progress.skills} />
-    </span>
+        <aside aria-label="Détail de l'élément" className="min-w-0 flex-[1_1_300px] lg:sticky lg:top-6">
+          {opened ? (
+            <ItemDetail
+              item={opened}
+              progress={progress.get(opened.id)}
+              lessonLabel={lessonLabel(opened.lesson_id)}
+              warnings={verbWarnings.filter((w) => w.item_id === opened.id)}
+              knownForms={knownForms}
+              onEdit={() => setEditing(opened)}
+              onToggleActive={() => toggleActive(opened)}
+              onDelete={() => handleDelete(opened.id)}
+            />
+          ) : (
+            <Sheet className="p-6 text-sm text-muted">
+              Choisis un élément dans la liste pour voir son détail : ses compétences, ce qui lui
+              manque pour le grade suivant et ses cartes.
+            </Sheet>
+          )}
+        </aside>
+      </div>
+    </section>
   );
 }

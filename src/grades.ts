@@ -1,7 +1,7 @@
 // Affichage des grades (V2 point 3) et des cartes dans l'onglet Statistiques.
 // Le calcul des grades est en Rust (src-tauri/src/stats/model.rs) ; ici, seulement les libellés.
 
-import type { Direction, Grade } from "./types";
+import type { Direction, Grade, WordProgress } from "./types";
 
 // Du plus faible au plus fort : sert à l'ordre des barres, des filtres et du tri.
 export const GRADE_ORDER: Grade[] = ["seed", "sprout", "leaf", "flower", "sakura"];
@@ -104,4 +104,18 @@ export function dbDate(value: string): Date {
 // Stabilité en jours, arrondie : "12,3 j".
 export function formatDays(days: number): string {
   return `${days.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} j`;
+}
+
+// Rang d'un grade pour le tri ; sans grade (aucune carte) : à la fin.
+function gradeRank(grade: Grade | null): number {
+  return grade === null ? GRADE_ORDER.length : GRADE_ORDER.indexOf(grade);
+}
+
+// "Les plus fragiles d'abord" : grade croissant, puis stabilité croissante.
+export function byFragility(a: WordProgress, b: WordProgress): number {
+  return (
+    gradeRank(a.grade) - gradeRank(b.grade) ||
+    a.weakest_stability - b.weakest_stability ||
+    a.item_id - b.item_id
+  );
 }

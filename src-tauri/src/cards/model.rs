@@ -434,11 +434,14 @@ pub(super) struct KanjiProgressRow {
     pub(super) lesson_id: i64,
     #[sqlx(json)]
     pub(super) meanings: Vec<String>,
+    pub(super) on_readings: Option<String>,
+    pub(super) kun_readings: Option<String>,
     pub(super) seen: i64, // cartes déjà révisées
     pub(super) due: i64,  // cartes révisées et dues maintenant
 }
 
-// Case de la grille des kanji, envoyée au front.
+// Case de la grille des kanji, envoyée au front, avec de quoi remplir sa fiche (lectures).
+// Le grade n'est pas ici : il vient de list_word_progress (module stats, D77 A).
 #[derive(Debug, serde::Serialize)]
 pub(crate) struct KanjiProgress {
     id: i64,
@@ -446,6 +449,8 @@ pub(crate) struct KanjiProgress {
     active: bool,
     lesson_id: i64,
     meanings: Vec<String>,
+    on_readings: Option<String>,
+    kun_readings: Option<String>,
     status: KanjiStatus,
 }
 
@@ -464,6 +469,8 @@ impl From<KanjiProgressRow> for KanjiProgress {
             active: row.active,
             lesson_id: row.lesson_id,
             meanings: row.meanings,
+            on_readings: row.on_readings,
+            kun_readings: row.kun_readings,
             status,
         }
     }

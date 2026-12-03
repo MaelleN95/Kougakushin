@@ -99,6 +99,7 @@ pub(super) async fn find_kanji_progress(
         SELECT i.id, i.kanji AS character, i.active, i.lesson_id,
                (SELECT json_group_array(m.meaning ORDER BY m.position)
                 FROM item_meaning m WHERE m.item_id = i.id) AS meanings,
+               i.on_readings, i.kun_readings,
                COUNT(CASE WHEN c.state <> 0 THEN 1 END) AS seen,
                COUNT(CASE WHEN c.state <> 0 AND c.next_review_at <= ?1 THEN 1 END) AS due
         FROM item i

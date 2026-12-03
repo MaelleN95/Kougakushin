@@ -383,6 +383,16 @@ mod tests {
                 }
             };
             assert_eq!(status(noon()).await, "new");
+            // Lectures de la fiche, renseignées ou non.
+            let rows = super::super::repository::find_kanji_progress(&pool, "2026-11-22 12:00:00")
+                .await
+                .unwrap();
+            let json = serde_json::to_value(KanjiProgress::from(rows.into_iter().next().unwrap()))
+                .unwrap();
+            assert_eq!(
+                (json["on_readings"].clone(), json["kun_readings"].clone()),
+                ("ショク".into(), serde_json::Value::Null)
+            );
             let card_id: i64 =
                 sqlx::query_scalar("SELECT id FROM card WHERE direction = 'kanji_meaning'")
                     .fetch_one(&pool)

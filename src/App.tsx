@@ -118,7 +118,9 @@ export default function App() {
           {page === "add" && <AddPage paused={paused} onResume={setPage} onClose={closeAdd} />}
           {page === "conversation" && <ConversationPage />}
           {page === "items" && <ItemsPage onAdd={openAdd} initialFilter={itemsFilter} />}
-          {page === "grammar" && <GrammarPage />}
+          {page === "grammar" && (
+            <GrammarPage onShowGrammarItems={() => showItems({ active: true, kind: "grammar" })} />
+          )}
           {page === "stats" && <StatsPage onTranslate={() => setPage("translation")} onShowItems={() => setPage("items")} />}
           {page === "lessons" && (
             <LessonsPage onShowItems={(id) => showItems({ active: true, lesson_id: id })} />

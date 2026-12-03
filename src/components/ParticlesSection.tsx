@@ -1,218 +1,288 @@
-// Section "Particules" de l'onglet Grammaire : catalogue fourni par l'application, un
-// interrupteur "je connais" par emploi (D38 A), et correction du catalogue (D45) :
-// modifier, ajouter ou supprimer un emploi, ajouter une particule.
+// Section "Particules" de l'onglet Grammaire (D38 A, D45, D126 A) : une grille d'une case par
+// particule (emplois connus et petite barre), et la fiche de la particule choisie, avec un
+// interrupteur "je connais" par emploi. On y corrige aussi le catalogue : modifier, ajouter
+// ou supprimer un emploi, ajouter une particule.
+// Grand écran : fiche à droite. Écran étroit : fiche insérée sous la rangée de la case choisie.
 
-import { useEffect, useState } from "react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { ParticleUsage } from "../types";
+import { WIDE_QUERY, useMediaQuery } from "../useMediaQuery";
 import ParticleUsageForm from "./ParticleUsageForm";
+import Sheet from "./Sheet";
 import { Loading, Skeleton } from "./Skeleton";
+import Switch from "./Switch";
 
 // Emplois regroupés par particule, dans l'ordre du catalogue (la liste arrive déjà triée).
 function groupByParticle(usages: ParticleUsage[]): { particle: string; usages: ParticleUsage[] }[] {
   const groups: { particle: string; usages: ParticleUsage[] }[] = [];
   for (const usage of usages) {
     const last = groups[groups.length - 1];
-    if (last && last.particle === usage.particle) {
-      last.usages.push(usage);
-    } else {
-      groups.push({ particle: usage.particle, usages: [usage] });
-    }
+    if (last && last.particle === usage.particle) last.usages.push(usage);
+    else groups.push({ particle: usage.particle, usages: [usage] });
   }
   return groups;
 }
 
-// Formulaire ouvert : correction d'un emploi, ajout à une particule, ou nouvelle particule.
-type Editing =
-  | { kind: "usage"; usage: ParticleUsage }
-  | { kind: "add"; particle: string }
-  | { kind: "new-particle" }
-  | null;
+type Props = {
+  usages: ParticleUsage[] | null; // null = pas encore lus
+  onChange: (usages: ParticleUsage[]) => void;
+  reload: () => Promise<void>;
+};
 
-export default function ParticlesSection() {
-  const [usages, setUsages] = useState<ParticleUsage[]>([]);
-  const [editing, setEditing] = useState<Editing>(null);
-  // Suppression en deux clics, comme ailleurs dans l'application.
-  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
+export default function ParticlesSection({ usages, onChange, reload }: Props) {
+  const [selected, setSelected] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false); // formulaire "nouvelle particule" ouvert
   const [error, setError] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false); // première lecture faite
+  const wide = useMediaQuery(WIDE_QUERY);
+  // Nombre de colonnes de la grille, lu sur le rendu (comme la grille Kanji).
+  const grid = useRef<HTMLDivElement>(null);
+  const [columns, setColumns] = useState(1);
 
-  async function reload() {
+  useLayoutEffect(() => {
+    const el = grid.current;
+    if (!el) return;
+    const measure = () =>
+      setColumns(Math.max(1, getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [usages !== null]);
+
+  const groups = groupByParticle(usages ?? []);
+
+  async function act(action: () => Promise<void>) {
     try {
-      setUsages(await api.listParticleUsages());
-      setLoaded(true);
+      await action();
       setError(null);
     } catch (e) {
       setError(errorMessage(e));
     }
   }
 
-  useEffect(() => {
-    reload();
-  }, []);
-
-  async function toggleUsage(usage: ParticleUsage) {
-    try {
+  const toggleUsage = (usage: ParticleUsage) =>
+    act(async () => {
       const updated = await api.setParticleUsageActive(usage.id, !usage.active);
-      setUsages((current) => current.map((u) => (u.id === updated.id ? updated : u)));
-      setError(null);
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  }
+      onChange((usages ?? []).map((u) => (u.id === updated.id ? updated : u)));
+    });
 
-  async function setParticle(particle: string, active: boolean) {
-    try {
+  const setParticle = (particle: string, active: boolean) =>
+    act(async () => {
       await api.setParticleActive(particle, active);
       await reload();
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  }
+    });
 
-  async function handleDelete(id: number) {
-    if (pendingDeleteId !== id) {
-      setPendingDeleteId(id);
-      return;
-    }
-    setPendingDeleteId(null);
-    try {
-      await api.deleteParticleUsage(id);
-      await reload();
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  }
+  const header = (
+    <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <h3 className="text-[17px] font-semibold">Particules</h3>
+      <button
+        type="button"
+        aria-pressed={creating}
+        className="btn min-h-10 px-3.5 max-sm:flex-auto"
+        onClick={() => setCreating((c) => !c)}
+      >
+        + Ajouter une particule
+      </button>
+    </div>
+  );
 
-  function saved() {
-    setEditing(null);
-    reload();
-  }
-
-  const knownCount = usages.filter((u) => u.active).length;
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-baseline gap-3">
-        <h3 className="text-lg font-semibold">Particules</h3>
-        {loaded && (
-          <span className="text-sm text-muted">
-            {knownCount} / {usages.length} emplois connus
-          </span>
-        )}
-        <button className="btn ml-auto" onClick={() => setEditing({ kind: "new-particle" })}>
-          + Nouvelle particule
-        </button>
-      </div>
-      <p className="text-sm text-muted">
-        Coche les emplois que tu connais : l'IA n'utilisera que ceux-là. Une particule dont aucun
-        emploi n'est coché est signalée si elle apparaît dans une phrase. Si une explication ne
-        correspond pas à ton cours, corrige-la.
-      </p>
-
-      {error && <p className="error">{error}</p>}
-
-      {editing?.kind === "new-particle" && (
-        <ParticleUsageForm editing={null} onSaved={saved} onCancel={() => setEditing(null)} />
-      )}
-
-      {!loaded && !error && (
-        // Forme des cadres de particules : la particule, puis deux emplois.
-        <Loading label="Chargement des particules" className="space-y-4">
-          {[0, 1].map((i) => (
-            <div key={i} className="card space-y-3">
-              <Skeleton className="h-8 w-10" />
-              <Skeleton className="h-4 w-3/4" />
-              <Skeleton className="h-4 w-1/2" />
-            </div>
+  if (usages === null) {
+    return (
+      <section className="flex flex-col gap-3.5">
+        {header}
+        <Loading label="Chargement des particules" className="grid grid-cols-[repeat(auto-fill,minmax(72px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2">
+          {Array.from({ length: 12 }, (_, i) => (
+            <Skeleton key={i} className="h-[84px]" />
           ))}
         </Loading>
-      )}
+      </section>
+    );
+  }
 
-      {groupByParticle(usages).map((group) => {
-        const allActive = group.usages.every((u) => u.active);
-        const activeCount = group.usages.filter((u) => u.active).length;
-        return (
-          <div key={group.particle} className="card space-y-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <h4 className="text-2xl font-bold">{group.particle}</h4>
-              <span className="text-sm text-muted">
-                {activeCount} / {group.usages.length} emploi(s) connu(s)
-              </span>
-              <div className="ml-auto flex gap-2">
+  // Grand écran : la fiche n'est jamais vide, la première particule est choisie d'office.
+  const current = groups.find((g) => g.particle === selected) ?? (wide ? groups[0] : undefined);
+  const pick = (particle: string) => setSelected(!wide && current?.particle === particle ? null : particle);
+  const selectedIndex = current ? groups.indexOf(current) : -1;
+  const rowEnd =
+    selectedIndex < 0 ? -1 : Math.min(groups.length - 1, (Math.floor(selectedIndex / columns) + 1) * columns - 1);
+
+  const newParticleForm = creating && (
+    <Sheet className="p-6">
+      <h4 className="mb-4 text-lg font-semibold">Nouvelle particule</h4>
+      <ParticleUsageForm
+        editing={null}
+        onSaved={async (saved) => {
+          setCreating(false);
+          await reload();
+          setSelected(saved.particle);
+        }}
+        onCancel={() => setCreating(false)}
+      />
+    </Sheet>
+  );
+
+  return (
+    <section aria-labelledby="particles-title" className="flex flex-col gap-3.5">
+      {header}
+      <p className="text-[13px] text-muted">
+        L'IA n'utilise que les emplois que tu connais. Une particule dont aucun emploi n'est connu
+        est signalée si elle apparaît dans une phrase. Si une explication ne correspond pas à ton
+        cours, corrige-la.
+      </p>
+      {error && <p className="error">{error}</p>}
+      {!wide && newParticleForm}
+
+      <div className={`flex items-start gap-6 ${wide ? "" : "flex-col"}`}>
+        <div
+          ref={grid}
+          role="group"
+          aria-label="Choisir une particule"
+          className={`grid w-full min-w-0 grid-cols-[repeat(auto-fill,minmax(72px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2 ${wide ? "flex-[2_1_380px]" : ""}`}
+        >
+          {groups.map((group, i) => {
+            const known = group.usages.filter((u) => u.active).length;
+            const total = group.usages.length;
+            const on = current?.particle === group.particle;
+            return (
+              // Fragment : la case et la fiche éventuelle sont deux enfants directs de la grille.
+              <Fragment key={group.particle}>
                 <button
-                  className="btn"
-                  onClick={() => setEditing({ kind: "add", particle: group.particle })}
+                  type="button"
+                  aria-pressed={on}
+                  aria-label={`${group.particle}, ${known} emploi${known > 1 ? "s" : ""} connu${known > 1 ? "s" : ""} sur ${total}`}
+                  onClick={() => pick(group.particle)}
+                  className={`flex min-h-[76px] flex-col sm:min-h-[84px] items-center justify-center gap-1.5 border-2 transition-colors ${
+                    on ? "border-copper bg-line" : "border-transparent bg-raised hover:border-line"
+                  }`}
                 >
-                  + Emploi
+                  <span className="font-jp text-[26px] leading-none">{group.particle}</span>
+                  <span className="text-[11px] text-muted">
+                    {known}/{total}
+                  </span>
+                  <span aria-hidden="true" className="block h-[3px] w-[70%] bg-line-soft">
+                    <span className="block h-full bg-copper" style={{ width: `${Math.round((known / total) * 100)}%` }} />
+                  </span>
                 </button>
-                <button className="btn" onClick={() => setParticle(group.particle, !allActive)}>
-                  {allActive ? "Tout décocher" : "Tout cocher"}
-                </button>
+                {!wide && i === rowEnd && current && (
+                  <div className="col-span-full py-1">
+                    <ParticleDetail
+                      key={current.particle}
+                      particle={current.particle}
+                      usages={current.usages}
+                      onToggle={toggleUsage}
+                      onSetAll={setParticle}
+                      reload={reload}
+                    />
+                  </div>
+                )}
+              </Fragment>
+            );
+          })}
+        </div>
+        {wide && (
+          <aside aria-label="Emplois de la particule" className="sticky top-6 min-w-0 flex-[3_1_420px]">
+            {newParticleForm ||
+              (current && (
+                <ParticleDetail
+                  key={current.particle}
+                  particle={current.particle}
+                  usages={current.usages}
+                  onToggle={toggleUsage}
+                  onSetAll={setParticle}
+                  reload={reload}
+                />
+              ))}
+          </aside>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// Fiche d'une particule : ses emplois avec leur interrupteur, correction et ajout.
+function ParticleDetail({
+  particle,
+  usages,
+  onToggle,
+  onSetAll,
+  reload,
+}: {
+  particle: string;
+  usages: ParticleUsage[];
+  onToggle: (usage: ParticleUsage) => void;
+  onSetAll: (particle: string, active: boolean) => void;
+  reload: () => Promise<void>;
+}) {
+  // Emploi en cours de correction, ou "add" pour l'ajout d'un emploi.
+  const [editing, setEditing] = useState<number | "add" | null>(null);
+  const known = usages.filter((u) => u.active).length;
+  const allKnown = known === usages.length;
+
+  async function saved() {
+    setEditing(null);
+    await reload();
+  }
+
+  return (
+    <Sheet className="flex flex-col gap-4 p-6 max-sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-4">
+          <span className="font-jp text-[56px] leading-none">{particle}</span>
+          <span className="text-sm text-muted">
+            {known} emploi{known > 1 ? "s" : ""} connu{known > 1 ? "s" : ""} sur {usages.length}
+          </span>
+        </div>
+        <button type="button" className="btn min-h-10 px-3.5 max-sm:flex-auto" onClick={() => onSetAll(particle, !allKnown)}>
+          {allKnown ? `Tout marquer "pas encore"` : "Je les connais tous"}
+        </button>
+      </div>
+      <ul className="flex flex-col">
+        {usages.map((usage) => (
+          <li key={usage.id} className="border-t border-dashed border-line py-3.5">
+            {editing === usage.id ? (
+              <ParticleUsageForm editing={usage} onSaved={saved} onCancel={() => setEditing(null)} onDeleted={saved} />
+            ) : (
+              <div className="flex items-start gap-3.5">
+                <div className="pt-0.5">
+                  <Switch label={`${usage.usage} : je connais`} checked={usage.active} onChange={() => onToggle(usage)} />
+                </div>
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  {/* "Modifier" sur la ligne du titre : l'explication garde toute la largeur. */}
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-[15px] font-semibold">{usage.usage}</span>
+                    <button
+                      type="button"
+                      className="-mt-1.5 min-h-9 flex-none px-2.5 text-[13px] font-medium text-copper hover:text-ink"
+                      onClick={() => setEditing(usage.id)}
+                    >
+                      Modifier
+                    </button>
+                  </div>
+                  <span className="text-[13px] leading-normal text-muted">{usage.explanation}</span>
+                  <span className="text-sm">
+                    <span className="font-jp text-base">{usage.example_jp}</span>
+                    <span className="text-muted"> - {usage.example_fr}</span>
+                  </span>
+                </div>
               </div>
-            </div>
-            <ul className="space-y-2">
-              {group.usages.map((usage) =>
-                editing?.kind === "usage" && editing.usage.id === usage.id ? (
-                  <li key={usage.id} className="border-t border-line-soft pt-2">
-                    <ParticleUsageForm
-                      editing={usage}
-                      onSaved={saved}
-                      onCancel={() => setEditing(null)}
-                    />
-                  </li>
-                ) : (
-                  <li
-                    key={usage.id}
-                    className={`flex items-start gap-3 border-t border-line-soft pt-2 ${
-                      usage.active ? "" : "opacity-60"
-                    }`}
-                  >
-                    <input
-                      id={`particle-usage-${usage.id}`}
-                      type="checkbox"
-                      className="mt-1.5 shrink-0"
-                      checked={usage.active}
-                      onChange={() => toggleUsage(usage)}
-                    />
-                    <label htmlFor={`particle-usage-${usage.id}`} className="min-w-0 flex-1">
-                      <p className="font-medium">{usage.usage}</p>
-                      <p className="text-sm">{usage.explanation}</p>
-                      <p className="mt-1 text-sm">
-                        {usage.example_jp}
-                        <span className="text-muted"> - {usage.example_fr}</span>
-                      </p>
-                    </label>
-                    <div className="flex shrink-0 gap-1">
-                      <button
-                        className="btn"
-                        onClick={() => setEditing({ kind: "usage", usage })}
-                      >
-                        Corriger
-                      </button>
-                      <button
-                        className="btn-danger"
-                        onClick={() => handleDelete(usage.id)}
-                        onBlur={() => setPendingDeleteId(null)}
-                      >
-                        {pendingDeleteId === usage.id ? "Confirmer ?" : "Supprimer"}
-                      </button>
-                    </div>
-                  </li>
-                ),
-              )}
-            </ul>
-            {editing?.kind === "add" && editing.particle === group.particle && (
-              <ParticleUsageForm
-                editing={null}
-                particle={group.particle}
-                onSaved={saved}
-                onCancel={() => setEditing(null)}
-              />
             )}
-          </div>
-        );
-      })}
-    </div>
+          </li>
+        ))}
+      </ul>
+      {editing === "add" ? (
+        <div className="border-t border-dashed border-line pt-3.5">
+          <ParticleUsageForm editing={null} particle={particle} onSaved={saved} onCancel={() => setEditing(null)} />
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="min-h-10 self-start rounded-[2px] border border-dashed border-line px-3.5 text-sm font-medium text-muted hover:border-copper hover:text-ink"
+          onClick={() => setEditing("add")}
+        >
+          + Ajouter un emploi de <span className="font-jp">{particle}</span>
+        </button>
+      )}
+    </Sheet>
   );
 }

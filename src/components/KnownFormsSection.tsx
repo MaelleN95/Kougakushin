@@ -1,29 +1,43 @@
-// Section "Formes verbales connues" de l'onglet Grammaire (D40, D41, D47) : un interrupteur par forme.
-// Une forme connue est utilisée par l'IA et a ses flashcards de conjugaison.
-// Chaque clic est enregistré tout de suite (pas besoin du bouton "Enregistrer" des réglages).
+// Section "Formes verbales que je connais" de l'onglet Grammaire (D40, D41, D47, D126 A) :
+// une case par forme, avec un exemple et un interrupteur. Une forme connue est utilisée par
+// l'IA et a ses flashcards de conjugaison. Chaque clic est enregistré tout de suite ;
+// désactiver une forme demande confirmation (ses cartes sont supprimées).
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api, errorMessage } from "../api";
 import type { ConjugationFormState, VerbForm } from "../types";
 import { VERB_FORM_LABELS } from "./ConjugationTable";
 import { Loading, Skeleton } from "./Skeleton";
 
-export default function KnownFormsSection() {
-  const [forms, setForms] = useState<ConjugationFormState[] | null>(null); // null = pas encore lues
+// Exemple de chaque forme, sur le même verbe.
+const EXAMPLES: Record<VerbForm, string> = {
+  dictionary: "たべる",
+  masu: "たべます",
+  masen: "たべません",
+  mashita: "たべました",
+  masen_deshita: "たべませんでした",
+  te: "たべて",
+  ta: "たべた",
+  nai: "たべない",
+  nakatta: "たべなかった",
+};
+
+type Props = {
+  forms: ConjugationFormState[] | null; // null = pas encore lues
+  onChange: (forms: ConjugationFormState[]) => void;
+};
+
+export default function KnownFormsSection({ forms, onChange }: Props) {
   // Forme dont la désactivation attend une confirmation (elle supprime des cartes).
   const [pendingOff, setPendingOff] = useState<VerbForm | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    api.listConjugationForms().then(setForms).catch((e) => setError(errorMessage(e)));
-  }, []);
-
   async function save(form: VerbForm, known: boolean) {
     setBusy(true);
     setPendingOff(null);
     try {
-      setForms(await api.setConjugationFormKnown(form, known));
+      onChange(await api.setConjugationFormKnown(form, known));
       setError(null);
     } catch (e) {
       setError(errorMessage(e));
@@ -33,58 +47,70 @@ export default function KnownFormsSection() {
   }
 
   function toggle(state: ConjugationFormState) {
-    if (state.known) {
-      setPendingOff(state.form); // désactiver : confirmation d'abord
-    } else {
-      save(state.form, true);
-    }
+    if (state.known) setPendingOff(state.form); // désactiver : confirmation d'abord
+    else save(state.form, true);
   }
 
   return (
-    <div className="card space-y-3">
-      <h3 className="font-medium">Formes verbales connues</h3>
-      <p className="text-xs text-muted">
-        L'IA ne conjugue les verbes qu'avec les formes cochées, et chaque forme cochée crée une
-        flashcard par verbe (ex. "たべる - forme en て ?").
-      </p>
-      {forms === null && (
-        <Loading label="Chargement des formes" className="grid gap-2 sm:grid-cols-2">
-          {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-5 w-40" />
+    <section aria-labelledby="forms-title" className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 id="forms-title" className="text-[17px] font-semibold">
+          Formes verbales que je connais
+        </h3>
+        <p className="text-[13px] text-muted">
+          Une forme connue : l'IA s'en sert, et chaque verbe gagne sa carte de conjugaison.
+        </p>
+      </div>
+      {forms === null ? (
+        <Loading label="Chargement des formes" className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-2">
+          {Array.from({ length: 9 }, (_, i) => (
+            <Skeleton key={i} className="h-[60px]" />
           ))}
         </Loading>
+      ) : (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-2">
+          {forms.map((state) => (
+            <button
+              key={state.form}
+              type="button"
+              role="switch"
+              aria-checked={state.known}
+              aria-label={`${VERB_FORM_LABELS[state.form]} (${EXAMPLES[state.form]})`}
+              disabled={busy}
+              onClick={() => toggle(state)}
+              className={`flex min-h-[60px] items-center justify-between gap-3 rounded-[2px] border px-3.5 py-2.5 text-left disabled:opacity-60 ${
+                state.known ? "border-copper/55 bg-copper/10" : "border-line hover:bg-raised"
+              }`}
+            >
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="font-jp text-[17px]">{EXAMPLES[state.form]}</span>
+                <span className="text-xs text-muted">{VERB_FORM_LABELS[state.form]}</span>
+              </span>
+              {/* Interrupteur dessiné : la case entière est le bouton. */}
+              <span aria-hidden="true" className={`relative h-[22px] w-[38px] flex-none rounded-full ${state.known ? "bg-copper" : "bg-line"}`}>
+                <span className={`absolute top-[3px] h-4 w-4 rounded-full ${state.known ? "left-[19px] bg-night" : "left-[3px] bg-muted"}`} />
+              </span>
+            </button>
+          ))}
+        </div>
       )}
-      <ul className="grid gap-1 sm:grid-cols-2">
-        {forms?.map((state) => (
-          <li key={state.form}>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={state.known}
-                disabled={busy}
-                onChange={() => toggle(state)}
-              />
-              {VERB_FORM_LABELS[state.form]}
-              <span className="text-muted">{state.known ? "je connais" : "pas encore"}</span>
-            </label>
-          </li>
-        ))}
-      </ul>
       {pendingOff !== null && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span>
-            Désactiver la {VERB_FORM_LABELS[pendingOff]} supprime ses flashcards et leur
-            progression.
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-[2px] border border-danger bg-danger-soft px-4 py-3 text-sm">
+          <span className="min-w-0 flex-[1_1_280px]">
+            Ne plus connaître la {VERB_FORM_LABELS[pendingOff]} supprime ses cartes de conjugaison et
+            leur progression.
           </span>
-          <button className="btn-danger" disabled={busy} onClick={() => save(pendingOff, false)}>
-            Confirmer
-          </button>
-          <button className="btn" onClick={() => setPendingOff(null)}>
-            Annuler
-          </button>
+          <div className="flex gap-2 max-sm:w-full">
+            <button type="button" className="btn-danger min-h-10 px-4 max-sm:flex-auto" disabled={busy} onClick={() => save(pendingOff, false)}>
+              Confirmer
+            </button>
+            <button type="button" className="btn min-h-10 px-4 max-sm:flex-auto" onClick={() => setPendingOff(null)}>
+              Annuler
+            </button>
+          </div>
         </div>
       )}
       {error && <p className="error">{error}</p>}
-    </div>
+    </section>
   );
 }

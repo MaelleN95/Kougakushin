@@ -15,6 +15,7 @@ use super::knowledge_prompt::{
     pick_index, prompt_sample, unknown_words, writing_rule,
 };
 use super::to_french::to_french;
+use super::usage::{UsageContext, record_usage, word_notes};
 use crate::conjugation::is_copula;
 use crate::error::AppError;
 use crate::items::{self, Knowledge};
@@ -57,6 +58,17 @@ pub(crate) enum Verdict {
     Correct,
     Almost, // presque : petite erreur
     Wrong,
+}
+
+impl Verdict {
+    // Valeur de la colonne usage_context.verdict (même texte qu'en JSON).
+    fn as_str(self) -> &'static str {
+        match self {
+            Verdict::Correct => "correct",
+            Verdict::Almost => "almost",
+            Verdict::Wrong => "wrong",
+        }
+    }
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -772,7 +784,27 @@ pub(crate) async fn correct_translation(
     }
     let model = settings::load(pool.inner()).await?.ollama_model;
     let knowledge = items::find_knowledge(pool.inner(), &[]).await?; // toute ma base
-    correct_with(ollama.inner(), &model, &exercise, answer.trim(), &knowledge).await
+    let answer = answer.trim();
+    let correction = correct_with(ollama.inner(), &model, &exercise, answer, &knowledge).await?;
+
+    // Vers le japonais seulement (D109 A) : utiliser un mot, c'est le produire.
+    if exercise.direction == TranslationDirection::FrJp {
+        let notes = word_notes(
+            &correction.parts,
+            correction.verdict == Verdict::Correct,
+            &correction.correction,
+            &exercise.japanese,
+            &knowledge,
+        );
+        let context = UsageContext {
+            french: &exercise.french,
+            answer,
+            correction: &correction.correction,
+            verdict: correction.verdict.as_str(),
+        };
+        record_usage(pool.inner(), &notes, &context, chrono::Utc::now()).await?;
+    }
+    Ok(correction)
 }
 
 #[cfg(test)]

@@ -8,6 +8,7 @@ mod family_words;
 mod knowledge_prompt;
 mod to_french;
 mod translation;
+mod usage;
 
 // Client partagé, enregistré au démarrage dans lib.rs.
 pub(crate) use client::Ollama;

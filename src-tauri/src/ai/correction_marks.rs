@@ -4,7 +4,7 @@
 // puis comparée à ma réponse par plus longue sous-suite commune (LCS). Un mot de la correction
 // dont une partie ne se retrouve pas, dans l'ordre, dans ma réponse est marqué "changé".
 
-use super::knowledge_prompt::normalize_japanese;
+use super::knowledge_prompt::{is_kanji, normalize_japanese};
 use crate::items::Knowledge;
 
 // Morceau de la correction affichée : texte tel quel (espaces compris) et drapeau d'erreur.
@@ -160,6 +160,63 @@ pub(super) fn mark_french(answer: &str, correction: &str) -> Vec<CorrectionPart>
     build_parts(&units, &changed)
 }
 
+// --- Ma réponse : ce qui est en trop ou faux (absent de la correction) ---
+// Sans ce côté, une erreur par ajout (おとうとさん pour おとうと) ne laissait rien en rouge :
+// la correction n'a pas de mot manquant (cas réel du 2026-12-03).
+
+// Ma réponse japonaise découpée : chaque kana seul, et chaque suite de kanji d'un bloc
+// (学校 se normalise en がっこう ; 学 et 校 séparés ne se normaliseraient pas).
+fn japanese_units(text: &str) -> Vec<(&str, bool)> {
+    let mut units: Vec<(&str, bool)> = Vec::new();
+    let mut kanji_start: Option<usize> = None;
+    for (index, c) in text.char_indices() {
+        if is_kanji(c) {
+            kanji_start.get_or_insert(index);
+            continue;
+        }
+        if let Some(start) = kanji_start.take() {
+            units.push((&text[start..index], false));
+        }
+        units.push((&text[index..index + c.len_utf8()], c.is_whitespace()));
+    }
+    if let Some(start) = kanji_start {
+        units.push((&text[start..], false));
+    }
+    units
+}
+
+pub(super) fn mark_japanese_answer(
+    answer: &str,
+    correction: &str,
+    knowledge: &Knowledge,
+) -> Vec<CorrectionPart> {
+    let units = japanese_units(answer);
+    let correction: Vec<char> = normalize_japanese(correction, knowledge).chars().collect();
+    let mut chars: Vec<char> = Vec::new();
+    let mut owners: Vec<usize> = Vec::new();
+    for (index, (text, is_space)) in units.iter().enumerate() {
+        if *is_space {
+            continue;
+        }
+        for c in normalize_japanese(text, knowledge).chars() {
+            chars.push(c);
+            owners.push(index);
+        }
+    }
+    let mut changed = vec![false; units.len()];
+    for (position, found) in matched_in_b(&correction, &chars).into_iter().enumerate() {
+        if !found {
+            changed[owners[position]] = true;
+        }
+    }
+    build_parts(&units, &changed)
+}
+
+pub(super) fn mark_french_answer(answer: &str, correction: &str) -> Vec<CorrectionPart> {
+    // Même calcul que mark_french, réponse et correction échangées.
+    mark_french(correction, answer)
+}
+
 // Correction sans marque (verdict "correct") : un seul morceau.
 pub(super) fn unmarked(correction: &str) -> Vec<CorrectionPart> {
     vec![CorrectionPart {
@@ -225,6 +282,38 @@ mod tests {
         assert_eq!(red(&parts), ["le"]);
         let parts = mark_french("Mon pays est France.", "Mon pays est la France.");
         assert_eq!(red(&parts), ["la"]);
+    }
+
+    #[test]
+    fn mot_en_trop_marque_dans_ma_reponse() {
+        // Cas réel du 2026-12-03 : "Mon petit frère est étudiant.", さん en trop.
+        let answer = "おとうとさんはがくせいです。";
+        let correction = "おとうと は がくせい です";
+        assert!(red(&mark_japanese(answer, correction, &Knowledge::default())).is_empty());
+        let parts = mark_japanese_answer(answer, correction, &Knowledge::default());
+        assert_eq!(red(&parts), ["さん"]);
+        assert_eq!(joined(&parts), answer);
+        // Français : mot en trop dans ma réponse.
+        let parts = mark_french_answer("Mon pays est la belle France.", "Mon pays est la France.");
+        assert_eq!(red(&parts), ["belle"]);
+        // Suite de kanji normalisée d'un bloc : 学校 = がっこう, rien en rouge.
+        let knowledge = Knowledge {
+            words: vec![KnownWord {
+                kana: "がっこう".into(),
+                kanji: Some("学校".into()),
+                meanings: vec!["école".into()],
+                word_type: None,
+            }],
+            ..Knowledge::default()
+        };
+        assert!(
+            red(&mark_japanese_answer(
+                "学校です",
+                "がっこう です",
+                &knowledge
+            ))
+            .is_empty()
+        );
     }
 
     #[test]

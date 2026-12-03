@@ -6,7 +6,9 @@ use sqlx::SqlitePool;
 use tauri::State;
 
 use super::client::{ChatRequest, ChatTurn, Ollama};
-use super::correction_marks::{CorrectionPart, mark_french, mark_japanese, unmarked};
+use super::correction_marks::{
+    CorrectionPart, mark_french, mark_french_answer, mark_japanese, mark_japanese_answer, unmarked,
+};
 use super::family_words::same_up_to_family;
 use super::knowledge_prompt::{
     NO_PLURAL_IN_JAPANESE, is_kanji, kanji_reminder, knowledge_rules, normalize_japanese,
@@ -64,6 +66,8 @@ pub(crate) struct Correction {
     explanation: String,
     // La correction découpée, mots qui diffèrent de ma réponse marqués (D106) : calculé par le code.
     parts: Vec<CorrectionPart>,
+    // Ma réponse découpée, mots en trop ou faux marqués (D106).
+    answer_parts: Vec<CorrectionPart>,
 }
 
 // --- Consignes envoyées à l'IA ---
@@ -646,10 +650,18 @@ async fn correct_with(
 
     // Mots en rouge (D106), une fois le verdict et la correction définitifs. Rien en rouge
     // quand c'est correct : la correction peut alors différer sans être une erreur.
-    correction.parts = match (correction.verdict, exercise.direction) {
-        (Verdict::Correct, _) => unmarked(&correction.correction),
-        (_, TranslationDirection::FrJp) => mark_japanese(answer, &correction.correction, knowledge),
-        (_, TranslationDirection::JpFr) => mark_french(answer, &correction.correction),
+    // Des deux côtés : mots manquants ou faux dans la correction, mots en trop dans ma réponse.
+    let fixed = &correction.correction;
+    (correction.parts, correction.answer_parts) = match (correction.verdict, exercise.direction) {
+        (Verdict::Correct, _) => (unmarked(fixed), unmarked(answer)),
+        (_, TranslationDirection::FrJp) => (
+            mark_japanese(answer, fixed, knowledge),
+            mark_japanese_answer(answer, fixed, knowledge),
+        ),
+        (_, TranslationDirection::JpFr) => (
+            mark_french(answer, fixed),
+            mark_french_answer(answer, fixed),
+        ),
     };
     Ok(correction)
 }
@@ -685,6 +697,7 @@ async fn ask_correction(
                 correction: raw.correction,
                 explanation: raw.explanation,
                 parts: Vec::new(), // rempli par correct_with
+                answer_parts: Vec::new(),
             });
         }
         log::info!(
@@ -709,6 +722,7 @@ async fn ask_correction(
             raw.explanation
         ),
         parts: Vec::new(), // rempli par correct_with
+        answer_parts: Vec::new(),
     })
 }
 

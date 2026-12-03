@@ -429,67 +429,72 @@ export default function ItemsPage({ onAdd }: Props) {
         />
       )}
 
-      {/* Recherche, type, leçon, tri. */}
-      <div className="flex flex-wrap items-center gap-2.5">
-        <label className="flex min-h-[42px] flex-[2_1_260px] items-center gap-2.5 rounded-[2px] border border-line bg-deep px-3 focus-within:border-copper">
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" className="shrink-0 text-muted">
-            <circle cx="7" cy="7" r="5" />
-            <line x1="11" y1="11" x2="15" y2="15" />
-          </svg>
-          <span className="sr-only">Rechercher</span>
-          <input
-            ref={search}
-            type="search"
-            className="min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-muted"
-            placeholder="Kana, kanji, romaji ou sens"
-            value={filter.search ?? ""}
-            onChange={(e) => updateFilter({ search: e.target.value || undefined })}
-          />
-          <kbd className="text-[11px] font-medium text-muted">Ctrl F</kbd>
-        </label>
-        <div role="group" aria-label="Type" className="inline-flex rounded-[2px] border border-line">
-          {KINDS.map((k) => {
-            const on = filter.kind === k.id;
-            return (
-              <button
-                key={k.label}
-                type="button"
-                aria-pressed={on}
-                onClick={() => chooseKind(k.id)}
-                className={`min-h-10 px-3 text-[13px] font-medium ${
-                  on ? "bg-ink text-night" : "text-muted hover:text-ink"
-                }`}
-              >
-                {k.label}
-              </button>
-            );
-          })}
+      {/* Recherche et type sur une ligne (le type passe dessous si la place manque), puis
+          leçon et tri toujours sous la recherche : rien ne bouge d'un écran à l'autre. */}
+      <div className="flex flex-col gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label className="flex min-h-[42px] flex-[1_1_320px] items-center gap-2.5 rounded-[2px] border border-line bg-deep px-3 focus-within:border-copper">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" className="shrink-0 text-muted">
+              <circle cx="7" cy="7" r="5" />
+              <line x1="11" y1="11" x2="15" y2="15" />
+            </svg>
+            <span className="sr-only">Rechercher</span>
+            <input
+              ref={search}
+              type="search"
+              className="min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-muted"
+              placeholder="Kana, kanji, romaji ou sens"
+              value={filter.search ?? ""}
+              onChange={(e) => updateFilter({ search: e.target.value || undefined })}
+            />
+            <kbd className="text-[11px] font-medium text-muted">Ctrl F</kbd>
+          </label>
+          <div role="group" aria-label="Type" className="inline-flex rounded-[2px] border border-line">
+            {KINDS.map((k) => {
+              const on = filter.kind === k.id;
+              return (
+                <button
+                  key={k.label}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => chooseKind(k.id)}
+                  className={`min-h-10 px-3 text-[13px] font-medium ${
+                    on ? "bg-ink text-night" : "text-muted hover:text-ink"
+                  }`}
+                >
+                  {k.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
-        <label className="inline-flex min-h-[42px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm">
-          Leçon
-          <select
-            className="bg-transparent font-semibold text-ink outline-none"
-            value={filter.lesson_id ?? ""}
-            onChange={(e) =>
-              updateFilter({ lesson_id: e.target.value ? Number(e.target.value) : undefined })
-            }
-          >
-            <option value="">Toutes</option>
-            <LessonOptions groups={lessonGroups} />
-          </select>
-        </label>
-        <label className="inline-flex min-h-[42px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm">
-          Tri
-          <select
-            className="bg-transparent font-semibold text-ink outline-none"
-            value={sort}
-            onChange={(e) => setSort(e.target.value as Sort)}
-          >
-            <option value="lesson">Leçon la plus récente</option>
-            {!isGrammar && <option value="fragile">Les plus fragiles d'abord</option>}
-            <option value="kana">Ordre des kana</option>
-          </select>
-        </label>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label className="inline-flex min-h-[42px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm">
+            Leçon
+            <select
+              className="bg-transparent font-semibold text-ink outline-none"
+              value={filter.lesson_id ?? ""}
+              onChange={(e) =>
+                updateFilter({ lesson_id: e.target.value ? Number(e.target.value) : undefined })
+              }
+            >
+              <option value="">Toutes</option>
+              <LessonOptions groups={lessonGroups} />
+            </select>
+          </label>
+          <label className="inline-flex min-h-[42px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm">
+            Tri
+            <select
+              className="bg-transparent font-semibold text-ink outline-none"
+              value={sort}
+              onChange={(e) => setSort(e.target.value as Sort)}
+            >
+              <option value="lesson">Leçon la plus récente</option>
+              {!isGrammar && <option value="fragile">Les plus fragiles d'abord</option>}
+              <option value="kana">Ordre des kana</option>
+            </select>
+          </label>
+        </div>
       </div>
 
       {/* Grades (avec leurs effectifs dans la liste en cours) et éléments désactivés. */}

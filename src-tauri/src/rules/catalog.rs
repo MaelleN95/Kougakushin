@@ -34,6 +34,7 @@ pub(crate) struct Part {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct Counter {
     pub(crate) symbol: &'static str,   // "本"
+    pub(crate) reading: &'static str,  // lecture du symbole seul, pour ses furigana : "ほん"
     pub(crate) what: &'static str,     // "objets longs : stylos, bouteilles"
     pub(crate) question: &'static str, // pour demander combien : "なんぼん"
 }
@@ -107,81 +108,102 @@ pub(crate) const PARTS: [Part; 32] = [
     counter_part(
         "counters.tsu",
         "Compteur つ (choses)",
-        "つ",
-        "choses, sans compteur précis",
-        "いくつ",
+        Counter {
+            symbol: "つ",
+            reading: "つ",
+            what: "choses, sans compteur précis",
+            question: "いくつ",
+        },
         "Série japonaise ancienne (ひとつ, ふたつ, みっつ...) : elle s'apprend d'un bloc et s'arrête à 10. Au-delà, on dit じゅういち, sans つ.",
         &["L7"],
     ),
     counter_part(
         "counters.ko",
-        "Compteur 個 (objets compacts)",
-        "個",
-        "objets compacts : pommes, gâteaux",
-        "なんこ",
+        "Compteur 個 (こ, objets compacts)",
+        Counter {
+            symbol: "個",
+            reading: "こ",
+            what: "objets compacts : pommes, gâteaux",
+            question: "なんこ",
+        },
         "Le chiffre suivi de こ. 1, 6, 8 et 10 se contractent avec un petit っ.",
         &[],
     ),
     counter_part(
         "counters.nin",
-        "Compteur 人 (personnes)",
-        "人",
-        "personnes",
-        "なんにん",
+        "Compteur 人 (にん, personnes)",
+        Counter {
+            symbol: "人",
+            reading: "にん",
+            what: "personnes",
+            question: "なんにん",
+        },
         "Le chiffre suivi de にん, sauf 1 et 2 (ひとり, ふたり) et 4 (よにん).",
         &["L4"],
     ),
     counter_part(
         "counters.satsu",
-        "Compteur 冊 (livres)",
-        "冊",
-        "livres, cahiers",
-        "なんさつ",
+        "Compteur 冊 (さつ, livres)",
+        Counter {
+            symbol: "冊",
+            reading: "さつ",
+            what: "livres, cahiers",
+            question: "なんさつ",
+        },
         "Le chiffre suivi de さつ. 1, 8 et 10 se contractent avec un petit っ.",
         &[],
     ),
     counter_part(
         "counters.hon",
-        "Compteur 本 (objets longs)",
-        "本",
-        "objets longs : stylos, bouteilles",
-        "なんぼん",
+        "Compteur 本 (ほん, objets longs)",
+        Counter {
+            symbol: "本",
+            reading: "ほん",
+            what: "objets longs : stylos, bouteilles",
+            question: "なんぼん",
+        },
         "Le chiffre suivi de ほん. 1, 6, 8 et 10 se contractent et ほ devient ぽ ; après さん, ほ devient ぼ.",
         &[],
     ),
     counter_part(
         "counters.mai",
-        "Compteur 枚 (objets plats)",
-        "枚",
-        "objets plats : feuilles, t-shirts",
-        "なんまい",
+        "Compteur 枚 (まい, objets plats)",
+        Counter {
+            symbol: "枚",
+            reading: "まい",
+            what: "objets plats : feuilles, t-shirts",
+            question: "なんまい",
+        },
         "Le chiffre suivi de まい, sans aucun changement.",
         &[],
     ),
     counter_part(
         "counters.sai",
-        "Compteur 歳 (âge)",
-        "歳",
-        "l'âge",
-        "なんさい",
+        "Compteur 歳 (さい, âge)",
+        Counter {
+            symbol: "歳",
+            reading: "さい",
+            what: "l'âge",
+            question: "なんさい",
+        },
         "Le chiffre suivi de さい. 1, 8 et 10 se contractent avec un petit っ. 20 ans se dit はたち.",
         &["L4"],
     ),
     tools_part(
         "kosoado.thing",
-        "こそあど : une chose",
+        "これ, それ, あれ, どれ (une chose)",
         "これ, それ, あれ, どれ : la chose près de moi, près de toi, loin de nous deux, ou laquelle.",
         &[],
     ),
     tools_part(
         "kosoado.place",
-        "こそあど : un lieu",
+        "ここ, そこ, あそこ, どこ (un lieu)",
         "ここ, そこ, あそこ, どこ : ici, là près de toi, là-bas, ou où. あそこ prend un そ en plus.",
         &[],
     ),
     tools_part(
         "kosoado.noun",
-        "こそあど : + nom",
+        "この, その, あの, どの (+ nom)",
         "この, その, あの, どの : toujours suivis d'un nom (この ほん).",
         &[],
     ),
@@ -448,9 +470,7 @@ const KOSOADO_NOUN_RULE: &str = "Toujours suivi d'un nom : この ほん, あの
 const fn counter_part(
     id: &'static str,
     name: &'static str,
-    symbol: &'static str,
-    what: &'static str,
-    question: &'static str,
+    counter: Counter,
     summary: &'static str,
     lessons: &'static [&'static str],
 ) -> Part {
@@ -460,11 +480,7 @@ const fn counter_part(
         name,
         summary,
         lessons,
-        counter: Some(Counter {
-            symbol,
-            what,
-            question,
-        }),
+        counter: Some(counter),
     }
 }
 

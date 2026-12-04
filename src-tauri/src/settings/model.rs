@@ -11,6 +11,7 @@ const OLLAMA_MODEL: &str = "ollama_model";
 const TRANSLATION_MODEL: &str = "translation_model";
 const THEME: &str = "theme";
 const TRANSLATION_SERIES_LENGTH: &str = "translation_series_length";
+const KANJI_HINTS: &str = "kanji_hints";
 
 // Modèle retenu après le comparatif du 2026-11-23 (consignes respectées, corrections justes).
 const DEFAULT_OLLAMA_MODEL: &str = "gemma4:e4b-it-q4_K_M";
@@ -68,6 +69,9 @@ pub(crate) struct Settings {
     pub(super) theme: Theme,
     // Nombre de phrases d'une série de traduction, retenu d'une série à l'autre.
     pub(super) translation_series_length: i64,
+    // Kanji de l'interface (titres, sceaux, grades) : lecture et sens au survol de la souris.
+    // Affichage seulement ; les kanji des cours ne sont pas concernés.
+    pub(super) kanji_hints: bool,
 }
 
 // Valeurs utilisées tant que l'utilisatrice n'a rien modifié.
@@ -82,6 +86,7 @@ impl Default for Settings {
             translation_model: DEFAULT_TRANSLATION_MODEL.to_string(),
             theme: Theme::Dark, // sombre par défaut (D82)
             translation_series_length: 10,
+            kanji_hints: true,
         }
     }
 }
@@ -144,6 +149,11 @@ impl Settings {
                         .parse()
                         .map_err(|_| AppError::InvalidData("translation_series_length"))?;
                 }
+                KANJI_HINTS => {
+                    settings.kanji_hints = value
+                        .parse()
+                        .map_err(|_| AppError::InvalidData("kanji_hints"))?;
+                }
                 _ => {} // clé inconnue : ignorée
             }
         }
@@ -151,7 +161,7 @@ impl Settings {
     }
 
     // Réglages => lignes à enregistrer.
-    pub(super) fn to_pairs(&self) -> [(&'static str, String); 8] {
+    pub(super) fn to_pairs(&self) -> [(&'static str, String); 9] {
         [
             (THEME, self.theme.as_str().to_string()),
             (NEW_CARDS_PER_DAY, self.new_cards_per_day.to_string()),
@@ -164,6 +174,7 @@ impl Settings {
                 TRANSLATION_SERIES_LENGTH,
                 self.translation_series_length.to_string(),
             ),
+            (KANJI_HINTS, self.kanji_hints.to_string()),
         ]
     }
 }
@@ -183,6 +194,7 @@ mod tests {
             translation_model: "autre:traducteur".to_string(),
             theme: Theme::Light,
             translation_series_length: 15,
+            kanji_hints: false,
         };
         let pairs = settings
             .to_pairs()

@@ -22,16 +22,26 @@ pub(crate) struct Part {
     pub(crate) name: &'static str,
     pub(crate) summary: &'static str, // la règle de la partie en une phrase
     pub(crate) lessons: &'static [&'static str],
+    pub(crate) counter: Option<Counter>, // seulement pour un compteur (本, 人...)
+}
+
+// Ce qu'un compteur ajoute à sa partie, pour la case de l'onglet Compter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct Counter {
+    pub(crate) symbol: &'static str,   // "本"
+    pub(crate) what: &'static str,     // "objets longs : stylos, bouteilles"
+    pub(crate) question: &'static str, // pour demander combien : "なんぼん"
 }
 
 // Toutes les parties, dans l'ordre d'affichage.
-pub(crate) const PARTS: [Part; 8] = [
+pub(crate) const PARTS: [Part; 15] = [
     Part {
         id: "calendar.months",
         module: RuleModule::Calendar,
         name: "Les mois",
         summary: "Le chiffre suivi de がつ. Seuls 4, 7 et 9 changent de lecture.",
         lessons: &[],
+        counter: None,
     },
     Part {
         id: "calendar.weekdays",
@@ -39,6 +49,7 @@ pub(crate) const PARTS: [Part; 8] = [
         name: "Les jours de la semaine",
         summary: "Le kanji du jour suivi de ようび.",
         lessons: &[],
+        counter: None,
     },
     Part {
         id: "calendar.days",
@@ -46,6 +57,7 @@ pub(crate) const PARTS: [Part; 8] = [
         name: "Les jours du mois",
         summary: "Du 1er au 10, puis le 14, le 20 et le 24 : lectures à part, à apprendre par cœur. Les autres jours : le nombre suivi de にち.",
         lessons: &[],
+        counter: None,
     },
     Part {
         id: "numbers.units",
@@ -53,6 +65,7 @@ pub(crate) const PARTS: [Part; 8] = [
         name: "De 1 à 10",
         summary: "Les chiffres de base. 4, 7 et 9 ont deux lectures.",
         lessons: &[],
+        counter: None,
     },
     Part {
         id: "numbers.tens",
@@ -60,6 +73,7 @@ pub(crate) const PARTS: [Part; 8] = [
         name: "De 11 à 99",
         summary: "Le chiffre des dizaines suivi de じゅう, puis les unités : にじゅういち = 21.",
         lessons: &[],
+        counter: None,
     },
     Part {
         id: "numbers.hundreds",
@@ -67,6 +81,7 @@ pub(crate) const PARTS: [Part; 8] = [
         name: "Centaines",
         summary: "Le chiffre suivi de ひゃく. 300, 600 et 800 changent de son.",
         lessons: &[],
+        counter: None,
     },
     Part {
         id: "numbers.thousands",
@@ -74,6 +89,7 @@ pub(crate) const PARTS: [Part; 8] = [
         name: "Milliers",
         summary: "Le chiffre suivi de せん. 3 000 et 8 000 changent de son.",
         lessons: &[],
+        counter: None,
     },
     Part {
         id: "numbers.man",
@@ -81,8 +97,96 @@ pub(crate) const PARTS: [Part; 8] = [
         name: "Dizaines de milliers (万)",
         summary: "Au-delà de 9 999, on compte par 万 (10 000) : 100 000 = 10 × 万 = じゅうまん.",
         lessons: &[],
+        counter: None,
     },
+    counter_part(
+        "counters.tsu",
+        "Compteur つ (choses)",
+        "つ",
+        "choses, sans compteur précis",
+        "いくつ",
+        "Série japonaise ancienne (ひとつ, ふたつ, みっつ...) : elle s'apprend d'un bloc et s'arrête à 10. Au-delà, on dit じゅういち, sans つ.",
+        &["L7"],
+    ),
+    counter_part(
+        "counters.ko",
+        "Compteur 個 (objets compacts)",
+        "個",
+        "objets compacts : pommes, gâteaux",
+        "なんこ",
+        "Le chiffre suivi de こ. 1, 6, 8 et 10 se contractent avec un petit っ.",
+        &[],
+    ),
+    counter_part(
+        "counters.nin",
+        "Compteur 人 (personnes)",
+        "人",
+        "personnes",
+        "なんにん",
+        "Le chiffre suivi de にん, sauf 1 et 2 (ひとり, ふたり) et 4 (よにん).",
+        &["L4"],
+    ),
+    counter_part(
+        "counters.satsu",
+        "Compteur 冊 (livres)",
+        "冊",
+        "livres, cahiers",
+        "なんさつ",
+        "Le chiffre suivi de さつ. 1, 8 et 10 se contractent avec un petit っ.",
+        &[],
+    ),
+    counter_part(
+        "counters.hon",
+        "Compteur 本 (objets longs)",
+        "本",
+        "objets longs : stylos, bouteilles",
+        "なんぼん",
+        "Le chiffre suivi de ほん. 1, 6, 8 et 10 se contractent et ほ devient ぽ ; après さん, ほ devient ぼ.",
+        &[],
+    ),
+    counter_part(
+        "counters.mai",
+        "Compteur 枚 (objets plats)",
+        "枚",
+        "objets plats : feuilles, t-shirts",
+        "なんまい",
+        "Le chiffre suivi de まい, sans aucun changement.",
+        &[],
+    ),
+    counter_part(
+        "counters.sai",
+        "Compteur 歳 (âge)",
+        "歳",
+        "l'âge",
+        "なんさい",
+        "Le chiffre suivi de さい. 1, 8 et 10 se contractent avec un petit っ. 20 ans se dit はたち.",
+        &["L4"],
+    ),
 ];
+
+// Partie d'un compteur, rangée dans le module Compter (avec les nombres).
+const fn counter_part(
+    id: &'static str,
+    name: &'static str,
+    symbol: &'static str,
+    what: &'static str,
+    question: &'static str,
+    summary: &'static str,
+    lessons: &'static [&'static str],
+) -> Part {
+    Part {
+        id,
+        module: RuleModule::Numbers,
+        name,
+        summary,
+        lessons,
+        counter: Some(Counter {
+            symbol,
+            what,
+            question,
+        }),
+    }
+}
 
 pub(crate) fn find_part(id: &str) -> Option<&'static Part> {
     PARTS.iter().find(|p| p.id == id)
@@ -97,6 +201,8 @@ pub(crate) struct RuleElement {
     pub(crate) written: String, // écriture : "四月", "三百"
     pub(crate) irregular: bool, // sceau rouge 例 (D136 B)
     pub(crate) rule: Option<&'static str>, // explication propre à l'élément
+    // Lecture avec la partie qui change entre crochets : "い[っぽ]ん" (fiche, D132 A).
+    pub(crate) marked: Option<&'static str>,
 }
 
 // --- Données ---
@@ -330,6 +436,125 @@ const MAN: [NumberRow; 3] = [
     ),
 ];
 
+// Un compteur pour chaque valeur : (nombre, lecture avec la partie qui change entre crochets,
+// règle propre). Une lecture avec des crochets est irrégulière (sceau 例).
+type CounterRow = (u32, &'static str, Option<&'static str>);
+
+const CONTRACT_RULE: &str =
+    "Le chiffre se contracte avec un petit っ : いち → いっ, はち → はっ, じゅう → じゅっ.";
+const PEOPLE_RULE: &str = "Une et deux personnes : mots à part, à apprendre tels quels.";
+
+const TSU: [CounterRow; 10] = [
+    (1, "ひとつ", None),
+    (2, "ふたつ", None),
+    (3, "みっつ", None),
+    (4, "よっつ", None),
+    (5, "いつつ", None),
+    (6, "むっつ", None),
+    (7, "ななつ", None),
+    (8, "やっつ", None),
+    (9, "ここのつ", None),
+    (10, "[とお]", Some("10 se dit とお, sans つ.")),
+];
+
+const KO: [CounterRow; 10] = [
+    (1, "い[っ]こ", None),
+    (2, "にこ", None),
+    (3, "さんこ", None),
+    (4, "よんこ", None),
+    (5, "ごこ", None),
+    (
+        6,
+        "ろ[っ]こ",
+        Some("Avec 個, ろく se contracte aussi : ろっこ."),
+    ),
+    (7, "ななこ", None),
+    (8, "は[っ]こ", None),
+    (9, "きゅうこ", None),
+    (10, "じゅ[っ]こ", None),
+];
+
+const NIN: [CounterRow; 10] = [
+    (1, "[ひとり]", Some(PEOPLE_RULE)),
+    (2, "[ふたり]", Some(PEOPLE_RULE)),
+    (3, "さんにん", None),
+    (
+        4,
+        "[よ]にん",
+        Some("Quatre personnes : よにん, ni よんにん ni しにん."),
+    ),
+    (5, "ごにん", None),
+    (6, "ろくにん", None),
+    (7, "ななにん", None),
+    (8, "はちにん", None),
+    (9, "きゅうにん", None),
+    (10, "じゅうにん", None),
+];
+
+const SATSU: [CounterRow; 10] = [
+    (1, "い[っ]さつ", None),
+    (2, "にさつ", None),
+    (3, "さんさつ", None),
+    (4, "よんさつ", None),
+    (5, "ごさつ", None),
+    (6, "ろくさつ", None),
+    (7, "ななさつ", None),
+    (8, "は[っ]さつ", None),
+    (9, "きゅうさつ", None),
+    (10, "じゅ[っ]さつ", None),
+];
+
+const HON: [CounterRow; 10] = [
+    (1, "い[っぽ]ん", None),
+    (2, "にほん", None),
+    (
+        3,
+        "さん[ぼ]ん",
+        Some(
+            "Après さん, ほ devient ぼ : さんぼん. C'est aussi pour ça que la question est なんぼん.",
+        ),
+    ),
+    (4, "よんほん", None),
+    (5, "ごほん", None),
+    (6, "ろ[っぽ]ん", None),
+    (7, "ななほん", None),
+    (8, "は[っぽ]ん", None),
+    (9, "きゅうほん", None),
+    (10, "じゅ[っぽ]ん", None),
+];
+const HON_RULE: &str = "1, 6, 8 et 10 se contractent (petit っ) et ほ devient ぽ.";
+
+const MAI: [CounterRow; 10] = [
+    (1, "いちまい", None),
+    (2, "にまい", None),
+    (3, "さんまい", None),
+    (4, "よんまい", None),
+    (5, "ごまい", None),
+    (6, "ろくまい", None),
+    (7, "ななまい", None),
+    (8, "はちまい", None),
+    (9, "きゅうまい", None),
+    (10, "じゅうまい", None),
+];
+
+const SAI: [CounterRow; 11] = [
+    (1, "い[っ]さい", None),
+    (2, "にさい", None),
+    (3, "さんさい", None),
+    (4, "よんさい", None),
+    (5, "ごさい", None),
+    (6, "ろくさい", None),
+    (7, "ななさい", None),
+    (8, "は[っ]さい", None),
+    (9, "きゅうさい", None),
+    (10, "じゅ[っ]さい", None),
+    (
+        20,
+        "[はたち]",
+        Some("20 ans : はたち, un mot à part (にじゅっさい existe aussi)."),
+    ),
+];
+
 // --- Écritures ---
 
 const KANJI_DIGITS: [&str; 10] = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
@@ -370,6 +595,86 @@ pub(crate) fn french_number(n: u32) -> String {
     out
 }
 
+// --- Lecture d'un prix par blocs (fiche "les grands nombres, par les prix") ---
+
+// Un bloc : 万, puis milliers, centaines, dizaines, unités. `why` : seulement pour un bloc
+// irrégulier (さんびゃく, はっせん...).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct NumberBlock {
+    pub(crate) value: String, // "3 000"
+    pub(crate) kana: String,  // "さんぜん"
+    pub(crate) why: Option<&'static str>,
+}
+
+const DIGITS_KANA: [&str; 10] = [
+    "",
+    "いち",
+    "に",
+    "さん",
+    "よん",
+    "ご",
+    "ろく",
+    "なな",
+    "はち",
+    "きゅう",
+];
+
+// Bloc des centaines ou des milliers, lu dans la table de la partie (mêmes irrégularités).
+fn table_block(rows: &[NumberRow], value: u32) -> Option<NumberBlock> {
+    let &(n, kana, irregular, rule) = rows.iter().find(|row| row.0 == value)?;
+    Some(NumberBlock {
+        value: french_number(n),
+        kana: kana.to_string(),
+        why: if irregular { rule } else { None },
+    })
+}
+
+// Blocs d'un nombre de 1 à 99 999 ; None en dehors.
+pub(crate) fn read_number(n: u32) -> Option<Vec<NumberBlock>> {
+    if !(1..=99_999).contains(&n) {
+        return None;
+    }
+    let mut blocks = Vec::new();
+    let man = n / 10_000;
+    if man > 0 {
+        blocks.push(NumberBlock {
+            value: french_number(man * 10_000),
+            kana: format!("{}まん", DIGITS_KANA[man as usize]),
+            why: (man == 1).then_some("10 000 se dit いちまん : le いち est obligatoire."),
+        });
+    }
+    let thousands = n / 1000 % 10;
+    if thousands > 0 {
+        blocks.push(table_block(&THOUSANDS, thousands * 1000)?);
+    }
+    let hundreds = n / 100 % 10;
+    if hundreds > 0 {
+        blocks.push(table_block(&HUNDREDS, hundreds * 100)?);
+    }
+    let tens = n / 10 % 10;
+    if tens > 0 {
+        let prefix = if tens == 1 {
+            ""
+        } else {
+            DIGITS_KANA[tens as usize]
+        };
+        blocks.push(NumberBlock {
+            value: (tens * 10).to_string(),
+            kana: format!("{prefix}じゅう"),
+            why: None,
+        });
+    }
+    let units = n % 10;
+    if units > 0 {
+        blocks.push(NumberBlock {
+            value: units.to_string(),
+            kana: DIGITS_KANA[units as usize].to_string(),
+            why: None,
+        });
+    }
+    Some(blocks)
+}
+
 fn day_prompt(day: u32) -> String {
     if day == 1 {
         "le 1er du mois".to_string()
@@ -388,6 +693,7 @@ fn element(part: &str, value: u32, prompt: String, kana: &str, written: String) 
         written,
         irregular: false,
         rule: None,
+        marked: None,
     }
 }
 
@@ -397,6 +703,36 @@ fn number_elements(part: &str, rows: &[NumberRow]) -> Vec<RuleElement> {
             irregular,
             rule,
             ..element(part, n, french_number(n), kana, kanji_number(n))
+        })
+        .collect()
+}
+
+// Éléments d'un compteur. `noun` : (singulier, pluriel) pour la consigne "3 stylos (本)".
+// `default_rule` : explication d'une lecture irrégulière sans règle propre.
+fn counter_elements(
+    part: &str,
+    symbol: &str,
+    noun: (&str, &str),
+    rows: &[CounterRow],
+    default_rule: &'static str,
+) -> Vec<RuleElement> {
+    rows.iter()
+        .map(|&(n, marked, rule)| {
+            let irregular = marked.contains('[');
+            let kana: String = marked.chars().filter(|c| *c != '[' && *c != ']').collect();
+            let noun = if n > 1 { noun.1 } else { noun.0 };
+            // つ s'arrête à 9 : 10 s'écrit 十, sans つ.
+            let written = if symbol == "つ" && n == 10 {
+                kanji_number(n)
+            } else {
+                format!("{}{symbol}", kanji_number(n))
+            };
+            RuleElement {
+                irregular,
+                rule: rule.or(irregular.then_some(default_rule)),
+                marked: irregular.then_some(marked),
+                ..element(part, n, format!("{n} {noun} ({symbol})"), &kana, written)
+            }
         })
         .collect()
 }
@@ -445,6 +781,23 @@ pub(crate) fn elements(part: &str) -> Vec<RuleElement> {
         "numbers.hundreds" => number_elements(part, &HUNDREDS),
         "numbers.thousands" => number_elements(part, &THOUSANDS),
         "numbers.man" => number_elements(part, &MAN),
+        "counters.tsu" => counter_elements(part, "つ", ("chose", "choses"), &TSU, ""),
+        "counters.ko" => counter_elements(
+            part,
+            "個",
+            ("objet compact", "objets compacts"),
+            &KO,
+            CONTRACT_RULE,
+        ),
+        "counters.nin" => counter_elements(part, "人", ("personne", "personnes"), &NIN, ""),
+        "counters.satsu" => {
+            counter_elements(part, "冊", ("livre", "livres"), &SATSU, CONTRACT_RULE)
+        }
+        "counters.hon" => {
+            counter_elements(part, "本", ("objet long", "objets longs"), &HON, HON_RULE)
+        }
+        "counters.mai" => counter_elements(part, "枚", ("objet plat", "objets plats"), &MAI, ""),
+        "counters.sai" => counter_elements(part, "歳", ("an", "ans"), &SAI, CONTRACT_RULE),
         _ => Vec::new(),
     }
 }
@@ -536,8 +889,9 @@ mod tests {
                 assert!(keys.insert(e.key.clone()), "clé en double : {}", e.key);
             }
         }
-        // 12 mois, 7 jours, 31 jours, puis 10 + 10 + 9 + 9 + 3 nombres.
-        assert_eq!(keys.len(), 12 + 7 + 31 + 10 + 10 + 9 + 9 + 3);
+        // 12 mois, 7 jours, 31 jours, puis 10 + 10 + 9 + 9 + 3 nombres, 7 compteurs de 10
+        // formes et はたち.
+        assert_eq!(keys.len(), 12 + 7 + 31 + 10 + 10 + 9 + 9 + 3 + 7 * 10 + 1);
     }
 
     #[test]
@@ -589,6 +943,61 @@ mod tests {
             ("8 000", "はっせん")
         );
         assert!(!find_element("numbers.hundreds:200").unwrap().1.irregular);
+    }
+
+    #[test]
+    fn compteurs() {
+        let (part, three) = find_element("counters.hon:3").unwrap();
+        assert_eq!(part.counter.map(|c| c.question), Some("なんぼん"));
+        assert_eq!(three.prompt, "3 objets longs (本)");
+        assert_eq!(three.kana, "さんぼん");
+        assert_eq!(three.written, "三本");
+        assert!(three.irregular);
+        assert_eq!(three.marked, Some("さん[ぼ]ん"));
+
+        let (_, one) = find_element("counters.hon:1").unwrap();
+        assert_eq!((one.kana.as_str(), one.rule), ("いっぽん", Some(HON_RULE)));
+        let (_, two) = find_element("counters.hon:2").unwrap();
+        assert!(!two.irregular && two.rule.is_none() && two.marked.is_none());
+
+        let (_, person) = find_element("counters.nin:1").unwrap();
+        assert_eq!(
+            (person.prompt.as_str(), person.kana.as_str()),
+            ("1 personne (人)", "ひとり")
+        );
+        let (_, ten) = find_element("counters.tsu:10").unwrap();
+        assert_eq!((ten.kana.as_str(), ten.written.as_str()), ("とお", "十"));
+        let (_, twenty) = find_element("counters.sai:20").unwrap();
+        assert_eq!(
+            (twenty.kana.as_str(), twenty.written.as_str()),
+            ("はたち", "二十歳")
+        );
+        // Aucune forme régulière de 枚.
+        assert!(elements("counters.mai").iter().all(|e| !e.irregular));
+    }
+
+    #[test]
+    fn prix_par_blocs() {
+        let kana = |n| {
+            read_number(n)
+                .unwrap()
+                .iter()
+                .map(|b| b.kana.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(kana(3800), ["さんぜん", "はっぴゃく"]);
+        assert_eq!(kana(12_800), ["いちまん", "にせん", "はっぴゃく"]);
+        assert_eq!(kana(1500), ["せん", "ごひゃく"]);
+        assert_eq!(kana(615), ["ろっぴゃく", "じゅう", "ご"]);
+        assert_eq!(kana(99), ["きゅうじゅう", "きゅう"]);
+
+        let blocks = read_number(3800).unwrap();
+        assert_eq!(blocks[0].value, "3 000");
+        assert!(blocks[0].why.is_some() && blocks[1].why.is_some());
+        // 1 000 n'est pas irrégulier : pas d'explication dans la fiche.
+        assert_eq!(read_number(1000).unwrap()[0].why, None);
+        assert_eq!(read_number(0), None);
+        assert_eq!(read_number(100_000), None);
     }
 
     #[test]

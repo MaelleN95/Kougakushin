@@ -5,7 +5,7 @@ use chrono::{Datelike, Local};
 use sqlx::SqlitePool;
 use tauri::State;
 
-use super::catalog::{self, JapaneseDate, PARTS, RuleElement, RuleModule};
+use super::catalog::{self, Counter, JapaneseDate, NumberBlock, PARTS, RuleElement, RuleModule};
 use super::repository;
 use crate::cards;
 use crate::error::AppError;
@@ -17,6 +17,7 @@ pub(crate) struct RulePartView {
     name: &'static str,
     summary: &'static str,
     lessons: &'static [&'static str],
+    counter: Option<Counter>,
     seen: bool,
     elements: Vec<RuleElement>,
 }
@@ -27,6 +28,7 @@ fn view(part: &catalog::Part, seen: bool) -> RulePartView {
         name: part.name,
         summary: part.summary,
         lessons: part.lessons,
+        counter: part.counter,
         seen,
         elements: catalog::elements(part.id),
     }
@@ -90,6 +92,12 @@ pub(crate) fn get_japanese_date() -> Result<JapaneseDate, AppError> {
         today.weekday().num_days_from_sunday(),
     )
     .ok_or(AppError::InvalidData("date"))
+}
+
+// JS : invoke("read_number", { n: 3800 }) : blocs de lecture d'un prix (1 à 99 999).
+#[tauri::command]
+pub(crate) fn read_number(n: u32) -> Result<Vec<NumberBlock>, AppError> {
+    catalog::read_number(n).ok_or(AppError::InvalidData("nombre (1 à 99 999)"))
 }
 
 #[cfg(test)]

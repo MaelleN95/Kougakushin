@@ -6,7 +6,7 @@ mod commands;
 mod repository;
 
 // Commandes pour `generate_handler!` dans lib.rs.
-pub(crate) use commands::{get_japanese_date, list_rule_parts, set_rule_part_seen};
+pub(crate) use commands::{get_japanese_date, list_rule_parts, read_number, set_rule_part_seen};
 
 // Lus par `cards` : contenu d'une carte du carnet dans Réviser.
 pub(crate) use catalog::{RuleElement, find_element};

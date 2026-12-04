@@ -36,7 +36,7 @@ use particles::{
     create_particle_usage, delete_particle_usage, list_particle_usages, set_particle_active,
     set_particle_usage_active, update_particle_usage,
 };
-use rules::{get_japanese_date, list_rule_parts, set_rule_part_seen};
+use rules::{get_japanese_date, list_rule_parts, read_number, set_rule_part_seen};
 use settings::{get_settings, update_settings};
 use stats::{
     get_grade_snapshot, get_stats_overview, list_grade_changes, list_usage_sentences,
@@ -139,6 +139,7 @@ pub fn run() {
             delete_particle_usage,
             list_rule_parts,
             set_rule_part_seen,
+            read_number,
             get_japanese_date
         ])
         .run(tauri::generate_context!())

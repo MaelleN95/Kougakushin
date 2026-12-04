@@ -4,6 +4,18 @@
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use tauri::{AppHandle, Manager};
 
+// Dossier des données : %APPDATA%\com.kougakushin.app\ (dérivé de l'identifier).
+// En développement seulement, KOUGAKUSHIN_DATA_DIR le remplace : on teste alors sur une copie
+// de la base, sans toucher à la vraie. Ignoré dans l'application installée (build release).
+pub fn data_dir(app: &AppHandle) -> Result<std::path::PathBuf, tauri::Error> {
+    if cfg!(debug_assertions)
+        && let Some(dir) = std::env::var_os("KOUGAKUSHIN_DATA_DIR").filter(|d| !d.is_empty())
+    {
+        return Ok(dir.into());
+    }
+    app.path().app_data_dir()
+}
+
 // Ouvre (ou crée) la base dans le dossier de données de l'application,
 // applique les migrations en attente, puis renvoie le pool de connexions.
 //
@@ -12,7 +24,7 @@ use tauri::{AppHandle, Manager};
 pub async fn init(app: &AppHandle) -> Result<SqlitePool, Box<dyn std::error::Error>> {
     // Dossier propre à l'application, dérivé de l'identifier : %APPDATA%\com.kougakushin.app\
     // Le `?` à la fin : si la ligne échoue, on sort immédiatement de la fonction avec l'erreur.
-    let dir = app.path().app_data_dir()?;
+    let dir = data_dir(app)?;
     // Crée le dossier et ses parents s'ils n'existent pas, et ne fait rien s'ils existent déjà. C'est l'équivalent de mkdir -p
     std::fs::create_dir_all(&dir)?;
 

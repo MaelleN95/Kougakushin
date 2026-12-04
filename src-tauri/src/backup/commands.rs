@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::Utc;
 use sqlx::SqlitePool;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
 use super::model::{Backup, ImportReport};
@@ -22,9 +22,7 @@ async fn export_json(pool: &SqlitePool) -> Result<String, AppError> {
 // Sauvegarde automatique avant un import (D23), dans le dossier de l'application :
 // %APPDATA%\com.kougakushin.app\backups\avant-import-AAAAMMJJ-HHMMSS.json
 async fn write_safety_backup(app: &AppHandle, pool: &SqlitePool) -> Result<PathBuf, AppError> {
-    let dir = app
-        .path()
-        .app_data_dir()
+    let dir = crate::db::data_dir(app)
         .map_err(|e| AppError::InvalidBackup(e.to_string()))?
         .join("backups");
     std::fs::create_dir_all(&dir)?;

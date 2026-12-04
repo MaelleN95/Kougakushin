@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { RulePart } from "../types";
 import MarkedReading from "./MarkedReading";
+import RecentDots from "./RecentDots";
 import RulePartsBar from "./RulePartsBar";
 import { Loading, Skeleton } from "./Skeleton";
 
@@ -114,6 +115,7 @@ function KosoadoSection({ rows }: { rows: RulePart[] }) {
                       className={`px-2.5 py-3 font-jp text-lg ${i === zone ? "bg-copper/15 font-bold" : ""}`}
                     >
                       <MarkedReading text={e.marked ?? e.kana} />
+                      <RecentDots answers={row.recent[e.key]} className="ml-2 align-middle" />
                     </td>
                   ))}
                 </tr>
@@ -166,7 +168,10 @@ function QuestionsSection({ questions }: { questions: RulePart[] }) {
                   {!q.seen && " · pas encore vu"}
                 </span>
               </span>
-              <span className="text-sm font-semibold">{e.prompt}</span>
+              <span className="flex w-full items-center justify-between gap-2 text-sm font-semibold">
+                {e.prompt}
+                <RecentDots answers={q.recent[e.key]} />
+              </span>
               {e.example_jp && <span className="font-jp text-[15px] text-muted">{e.example_jp}</span>}
               {on && e.example_fr && <span className="text-[13px] text-ok">{e.example_fr}</span>}
               {e.rule && <span className="text-xs text-copper">{e.rule}</span>}

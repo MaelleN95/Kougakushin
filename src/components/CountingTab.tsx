@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { NumberBlock, RuleElement, RulePart } from "../types";
+import RecentDots from "./RecentDots";
 import RulePartsBar from "./RulePartsBar";
 import Seal from "./Seal";
 import MarkedReading from "./MarkedReading";
@@ -75,7 +76,10 @@ function CountersSection({ counters }: { counters: RulePart[] }) {
             </span>
             {element.irregular && <Seal kanji="例" size={28} label="Lecture irrégulière" />}
           </div>
-          <p className="text-sm text-muted">{element.prompt}</p>
+          <p className="flex flex-wrap items-center gap-3 text-sm text-muted">
+            {element.prompt}
+            <RecentDots answers={part.recent[element.key]} />
+          </p>
           <p className="text-sm leading-relaxed">
             {element.rule ?? (part.id === "counters.tsu" ? part.summary : regular)}
           </p>
@@ -280,6 +284,7 @@ export default function CountingTab() {
                   <span className={`font-jp text-sm ${e.irregular ? "font-bold text-copper" : ""}`}>
                     {e.kana}
                   </span>
+                  <RecentDots answers={part.recent[e.key]} />
                   {e.irregular && <IrregularMark className="absolute right-1.5 top-1.5" />}
                 </button>
               );

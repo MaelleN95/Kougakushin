@@ -24,6 +24,11 @@ import type {
   GradeChange,
   JapaneseDate,
   AdjectiveForms,
+  ChallengeKind,
+  ChallengeReport,
+  ChallengeStart,
+  ChallengeSummary,
+  GivenAnswer,
   NumberBlock,
   RuleModule,
   RulePart,
@@ -180,6 +185,11 @@ export const api = {
   readNumber: (n: number) => invoke<NumberBlock[]>("read_number", { n }),
   // Mes adjectifs et leurs 4 formes polies (onglet Adjectifs).
   listAdjectiveForms: () => invoke<AdjectiveForms[]>("list_adjective_forms"),
+  // Défis de 60 s (D138 A) : liste, tirage, puis réponses vérifiées et enregistrées par Rust.
+  listChallenges: () => invoke<ChallengeSummary[]>("list_challenges"),
+  startChallenge: (kind: ChallengeKind) => invoke<ChallengeStart>("start_challenge", { kind }),
+  finishChallenge: (kind: ChallengeKind, answers: GivenAnswer[]) =>
+    invoke<ChallengeReport>("finish_challenge", { kind, answers }),
 
   // null : fenêtre fermée sans choisir de fichier.
   exportData: () => invoke<string | null>("export_data"),

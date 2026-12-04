@@ -14,6 +14,12 @@ function partSize(part: RulePart): string {
   return part.seen ? `${part.card_count} cartes` : "4 cartes par adjectif";
 }
 
+// Taux de réussite en défi sur 30 jours (D138 A) ; rien si la partie n'a pas été interrogée.
+function partRate(part: RulePart): string {
+  if (part.answered_30d === 0) return "";
+  return ` · ${Math.round((part.correct_30d / part.answered_30d) * 100)} % en défi`;
+}
+
 type Props = {
   title: string;
   parts: RulePart[];
@@ -114,6 +120,7 @@ export default function RulePartsBar({ title, parts, onChange, groups, hint }: P
                     <span className="text-[13px] font-medium">{part.name}</span>
                     <span className="text-[11px] text-muted">
                       {partSize(part)}
+                      {partRate(part)}
                       {/* Mobile : l'interrupteur suffit à dire l'état. */}
                       <span className="max-sm:hidden">
                         {" "}

@@ -1,6 +1,6 @@
 // Onglet "Grammaire" (D47, D126 A), devenu le carnet de règles (D131 A) : une rubrique par
 // onglet. Conjugaison (formes verbales connues), Adjectifs (D144 B), Particules, Compter (nombres et compteurs),
-// Calendrier, Mots-outils (こそあど et mots interrogatifs).
+// Calendrier, Mots-outils (こそあど et mots interrogatifs), Défis de 60 s (D132 A).
 // Les points de grammaire des leçons restent dans Éléments (lien).
 // L'écran lit les formes et les emplois une fois, et les sections les mettent à jour : les
 // comptes de l'en-tête suivent chaque clic.
@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import AdjectivesTab from "./AdjectivesTab";
 import CalendarTab from "./CalendarTab";
+import ChallengesTab from "./ChallengesTab";
 import CountingTab from "./CountingTab";
 import ToolsTab from "./ToolsTab";
 import { api, errorMessage } from "../api";
@@ -25,6 +26,7 @@ const TABS = [
   { id: "counting", label: "Compter" },
   { id: "calendar", label: "Calendrier" },
   { id: "tools", label: "Mots-outils" },
+  { id: "challenges", label: "Défis" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"]; // "conjugation" | "particles" | ...
 
@@ -104,6 +106,7 @@ export default function GrammarPage({ onShowGrammarItems }: Props) {
       {tab === "counting" && <CountingTab />}
       {tab === "calendar" && <CalendarTab />}
       {tab === "tools" && <ToolsTab />}
+      {tab === "challenges" && <ChallengesTab />}
     </section>
   );
 }

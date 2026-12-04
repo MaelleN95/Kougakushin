@@ -514,6 +514,76 @@ export type RulePart = {
   seen: boolean;
   card_count: number; // cartes existantes, supprimées si on décoche
   elements: RuleElement[];
+  // Défis (D138 A) : 5 dernières réponses par clé d'élément, de la plus ancienne à la plus
+  // récente (true = juste), et réponses justes / données sur 30 jours.
+  recent: Record<string, boolean[]>;
+  correct_30d: number;
+  answered_30d: number;
+};
+
+// --- Défis de 60 s (D132 A, D138 A) ---
+
+// Un défi : un module du carnet, ou "Mes erreurs".
+export type ChallengeKind = RuleModule | "errors";
+
+export type ChallengeSummary = {
+  kind: ChallengeKind;
+  name: string;
+  question_count: number; // éléments des parties cochées
+  failed_count: number; // éléments ratés à leur dernière réponse
+  record: number;
+  seal: boolean; // record >= objectif du sceau
+};
+
+// Une question : `choices` commence par la bonne réponse ; le front les mélange.
+export type ChallengeQuestion = {
+  key: string;
+  part: string;
+  module: RuleModule;
+  prompt: string;
+  written: string | null; // "三本", seulement s'il diffère de la réponse
+  answer: string;
+  choices: string[];
+  rule: string;
+  priority: boolean; // "Mes erreurs" : ratée à sa dernière réponse, posée en premier
+};
+
+export type ChallengeStart = {
+  seconds: number;
+  seal_goal: number;
+  record: number;
+  questions: ChallengeQuestion[];
+};
+
+// Réponse donnée, envoyée à Rust à la fin, qui vérifie lui-même si elle est juste.
+export type GivenAnswer = { key: string; given: string };
+
+export type ChallengeMistake = {
+  key: string;
+  prompt: string;
+  written: string | null;
+  given: string;
+  answer: string;
+  rule: string;
+};
+
+export type ChallengePartRate = {
+  part: string;
+  name: string;
+  correct: number;
+  answered: number;
+};
+
+export type ChallengeReport = {
+  score: number;
+  answered: number;
+  best_streak: number;
+  previous_record: number;
+  record: number;
+  seal_goal: number;
+  new_seal: boolean;
+  mistakes: ChallengeMistake[];
+  parts: ChallengePartRate[]; // parties interrogées, taux sur 30 jours
 };
 
 // Date du jour en japonais (bandeau de Réviser et du Calendrier).

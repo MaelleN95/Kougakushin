@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { RuleElement, RulePart } from "../types";
+import RecentDots, { recentOf } from "./RecentDots";
 import RulePartsBar from "./RulePartsBar";
 import Seal from "./Seal";
 import { Loading, Skeleton } from "./Skeleton";
@@ -135,6 +136,7 @@ export default function CalendarTab() {
                 {day.irregular && <Seal kanji="例" size={28} label="Lecture irrégulière" />}
               </span>
               <span className="font-jp text-4xl leading-tight">{day.kana}</span>
+              <RecentDots answers={recentOf(parts, day.key)} />
               <span className="text-[13px] text-muted">
                 {dayWeekday?.prompt} {selectedDay} {monthElement?.prompt} · {dayWeekday?.kana}
               </span>
@@ -167,6 +169,7 @@ export default function CalendarTab() {
                   {m.kana}
                 </span>
                 <span className="text-[11px] text-muted">{m.prompt}</span>
+                <RecentDots answers={months.recent[m.key]} />
               </div>
             ))}
           </div>

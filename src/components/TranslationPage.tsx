@@ -27,6 +27,9 @@ import Seal from "./Seal";
 import Sheet from "./Sheet";
 import { Loading, Skeleton, SkeletonLines } from "./Skeleton";
 import { pageKanji } from "../pages";
+import { useDisplay } from "../displaySettings";
+import { uiKanji } from "../uiKanji";
+import { useHint } from "./UiText";
 
 // Verdict de l'IA : un tampon à l'encre de sa couleur (correct, presque, faux).
 const VERDICTS: Record<Verdict, { label: string; kanji: string; color: string }> = {
@@ -70,17 +73,23 @@ function countLabel(done: Done[]): string {
     .join(", ");
 }
 
-// Tampon du verdict, penché comme un coup de tampon.
+// Tampon du verdict, penché comme un coup de tampon. Furigana au-dessus du tampon et sens au
+// survol, comme les sceaux (réglages d'affichage).
 function VerdictStamp({ verdict, size }: { verdict: Verdict; size: "large" | "small" }) {
   const v = VERDICTS[verdict];
+  const { furigana } = useDisplay();
+  const entry = uiKanji(v.kanji);
+  const hover = useHint(v.kanji, entry);
   return (
-    <span
-      aria-hidden="true"
-      className={`inline-flex shrink-0 -rotate-6 items-center justify-center rounded-xs border-2 font-mincho font-bold ${v.color} ${
-        size === "large" ? "h-[52px] w-[52px] text-[30px]" : "h-7 w-7 text-base"
-      }`}
-    >
-      {v.kanji}
+    <span aria-hidden="true" className="inline-flex shrink-0 flex-col items-center gap-0.5" {...hover}>
+      {furigana && entry && <span className="font-jp text-[10px] leading-none text-muted">{entry.kana}</span>}
+      <span
+        className={`inline-flex -rotate-6 items-center justify-center rounded-xs border-2 font-mincho font-bold ${v.color} ${
+          size === "large" ? "h-[52px] w-[52px] text-[30px]" : "h-7 w-7 text-base"
+        }`}
+      >
+        {v.kanji}
+      </span>
     </span>
   );
 }

@@ -82,12 +82,7 @@ export default function ChallengeReportView({ name, seal, report, onReplay, onEr
         {sealWon ? (
           <Seal kanji={seal} size={48} label={`Sceau ${seal} gagné`} />
         ) : (
-          <span
-            aria-hidden="true"
-            className="inline-flex size-12 shrink-0 items-center justify-center rounded-xs border border-dashed border-muted font-mincho text-2xl text-muted"
-          >
-            {seal}
-          </span>
+          <Seal kanji={seal} size={48} pending />
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="text-sm font-semibold">

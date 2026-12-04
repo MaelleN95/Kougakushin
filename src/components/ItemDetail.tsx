@@ -23,7 +23,9 @@ import { GradeChip } from "./GradeChanges";
 import { WORD_TYPE_LABELS } from "./ItemForm";
 import KanjiWords from "./KanjiWords";
 import MeaningTags from "./MeaningTags";
+import GradeName from "./GradeName";
 import Seal from "./Seal";
+import UiText from "./UiText";
 import Sheet from "./Sheet";
 import { SkeletonLines } from "./Skeleton";
 import { isAdjectiveType } from "./AdjectiveNegativeField";
@@ -91,9 +93,14 @@ export default function ItemDetail(props: Props) {
       </div>
       {content.kind !== "grammar" && <MeaningTags meanings={content.meanings} />}
       <p className="text-[13px] text-muted">
-        {[typeLabel, lessonLabel, grade && gradeText(grade), !item.active && "désactivé"]
+        {[typeLabel, lessonLabel, grade && <GradeName key="grade" grade={grade} />, !item.active && "désactivé"]
           .filter((part) => part)
-          .join(" · ")}
+          .map((part, i) => (
+            <span key={i}>
+              {i > 0 && " · "}
+              {part}
+            </span>
+          ))}
       </p>
 
       {warnings.map((w) => (
@@ -263,7 +270,7 @@ function CardDetails({ word }: { word: WordProgress }) {
         Le grade suit la carte la plus faible
         {word.kind === "kanji"
           ? " (sens et lectures)"
-          : " (français ↔ japonais) ; 花 demande une phrase juste, 桜 une utilisation à 花"}
+          : <UiText text=" (français ↔ japonais) ; 花 demande une phrase juste, 桜 une utilisation à 花" />}
         . La conjugaison ne compte pas.
       </p>
     </div>

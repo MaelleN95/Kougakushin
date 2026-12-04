@@ -6,7 +6,9 @@ import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { RuleElement, RulePart } from "../types";
 import RecentDots, { recentOf } from "./RecentDots";
-import RulePartsBar from "./RulePartsBar";
+import Furigana from "./Furigana";
+import RulePartsBar, { PartSwitch } from "./RulePartsBar";
+import { useDisplay } from "../displaySettings";
 import Seal from "./Seal";
 import { Loading, Skeleton } from "./Skeleton";
 import TodayBanner from "./TodayBanner";
@@ -31,6 +33,7 @@ export default function CalendarTab({ onChallenge }: Props) {
   // Mois affiché : celui d'aujourd'hui (heure locale).
   const [today] = useState(() => new Date());
   const [selectedDay, setSelectedDay] = useState(today.getDate());
+  const { furigana } = useDisplay();
 
   useEffect(() => {
     api
@@ -60,6 +63,8 @@ export default function CalendarTab({ onChallenge }: Props) {
   const day = find(parts, "calendar.days", selectedDay);
   const dayWeekday = weekdays[(offset + selectedDay - 1) % 7];
   const months = parts.find((p) => p.id === "calendar.months");
+  const weekdayPart = parts.find((p) => p.id === "calendar.weekdays");
+  const dayPart = parts.find((p) => p.id === "calendar.days");
   // "Décembre" : le nom français du mois, avec sa majuscule.
   const monthName = monthElement
     ? monthElement.prompt.charAt(0).toUpperCase() + monthElement.prompt.slice(1)
@@ -67,7 +72,7 @@ export default function CalendarTab({ onChallenge }: Props) {
 
   return (
     <div className="flex flex-col gap-6">
-      <RulePartsBar title="Calendrier" onChallenge={onChallenge} parts={parts} onChange={setParts} />
+      <RulePartsBar title="Calendrier" onChallenge={onChallenge} parts={parts} setParts={setParts} />
       <TodayBanner />
 
       <div className="flex flex-wrap items-start gap-5">
@@ -78,12 +83,21 @@ export default function CalendarTab({ onChallenge }: Props) {
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <h3 id="month-title" className="text-[17px] font-semibold">
               {monthName} {year}{" "}
-              <span className="font-jp font-normal text-muted">{monthElement?.written}</span>
+              {monthElement && (
+                <span className="font-jp font-normal text-muted">
+                  <Furigana kanji={monthElement.written} kana={monthElement.kana} show={furigana} />
+                </span>
+              )}
             </h3>
             <span className="inline-flex items-center gap-1.5 text-xs text-muted">
               <IrregularMark />
               lecture irrégulière
             </span>
+          </div>
+          {/* Interrupteurs des deux parties de la grille (D151 A). */}
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            {weekdayPart && <PartSwitch part={weekdayPart} setParts={setParts} withName />}
+            {dayPart && <PartSwitch part={dayPart} setParts={setParts} withName />}
           </div>
           <div className="grid grid-cols-7 gap-1">
             {weekdays.map((w, i) => (
@@ -155,9 +169,12 @@ export default function CalendarTab({ onChallenge }: Props) {
       {months && (
         <section aria-labelledby="months-title" className="flex flex-col gap-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 id="months-title" className="text-[17px] font-semibold">
-              {months.name}
-            </h3>
+            <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <h3 id="months-title" className="text-[17px] font-semibold">
+                {months.name}
+              </h3>
+              <PartSwitch part={months} setParts={setParts} />
+            </span>
             <p className="text-[13px] text-muted">{months.summary}</p>
           </div>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-2">

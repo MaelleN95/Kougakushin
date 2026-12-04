@@ -2,15 +2,16 @@
 // qui a baissé (D115 A ; remplace D52, qui n'annonçait que les montées). Une ligne "Utiliser"
 // signale la compétence d'emploi en traduction, une ligne sans mention le grade du mot.
 
-import { GRADES, GRADE_ORDER, gradeText } from "../grades";
+import { GRADES, GRADE_ORDER } from "../grades";
 import type { Grade, GradeChange } from "../types";
+import GradeName from "./GradeName";
 
 // Petite pastille de couleur et grade en toutes lettres.
 export function GradeChip({ grade }: { grade: Grade }) {
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm">
       <span aria-hidden="true" className={`h-2.5 w-2.5 ${GRADES[grade].bar}`} />
-      {gradeText(grade)}
+      <GradeName grade={grade} />
     </span>
   );
 }

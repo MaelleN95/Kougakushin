@@ -7,6 +7,7 @@ import { api } from "../api";
 import { PAGES, type Page } from "../pages";
 import Seal from "./Seal";
 import { Loading, Skeleton } from "./Skeleton";
+import UiText from "./UiText";
 
 type Props = {
   page: Page;
@@ -64,7 +65,9 @@ export default function Sidebar({ page, onNavigate, onAdd, paused }: Props) {
         <Logo />
         <div className={`flex flex-col ${NARROW_HIDDEN}`}>
           <span className="text-[17px] font-bold tracking-wide">Kōgakushin</span>
-          <span className="font-mincho text-[13px] text-muted">日本語の復習</span>
+          <span className="font-mincho text-[13px] text-muted">
+            <UiText text="日本語の復習" />
+          </span>
         </div>
       </div>
 
@@ -104,7 +107,7 @@ export default function Sidebar({ page, onNavigate, onAdd, paused }: Props) {
                   aria-hidden="true"
                   className={`relative w-6 text-center font-mincho text-lg ${current ? "text-copper" : "text-muted"}`}
                 >
-                  {p.kanji}
+                  <UiText text={p.kanji} />
                   {/* Pastille de pause, visible même quand la barre est réduite. */}
                   {isPaused && (
                     <span className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-copper" />

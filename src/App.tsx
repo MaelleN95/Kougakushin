@@ -7,6 +7,7 @@ import ItemsPage from "./components/ItemsPage";
 import LessonsPage from "./components/LessonsPage";
 import GrammarPage from "./components/GrammarPage";
 import LeaveChallengeDialog from "./components/LeaveChallengeDialog";
+import { HintLayer } from "./components/UiText";
 import ReviewPage from "./components/ReviewPage";
 import SettingsPage from "./components/SettingsPage";
 import Sidebar from "./components/Sidebar";
@@ -157,6 +158,7 @@ export default function App() {
           {page === "settings" && <SettingsPage />}
         </div>
       </main>
+      <HintLayer />
       {leaving !== null && (
         <LeaveChallengeDialog
           onStay={stayInChallenge}

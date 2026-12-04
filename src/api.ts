@@ -1,6 +1,7 @@
 // Appels typés aux commandes Tauri : le seul fichier qui connaît leurs noms et leurs arguments.
 
 import { invoke } from "@tauri-apps/api/core";
+import { publishSettings } from "./displaySettings";
 import type {
   AdjectiveType,
   AssistantMessage,
@@ -130,8 +131,11 @@ export const api = {
     invoke<ConjugationFormState[]>("set_conjugation_form_known", { form, known }),
   listVerbWarnings: () => invoke<VerbWarning[]>("list_verb_warnings"),
 
-  getSettings: () => invoke<Settings>("get_settings"),
-  updateSettings: (settings: Settings) => invoke<Settings>("update_settings", { settings }),
+  // Les réglages lus ou enregistrés sont aussi publiés pour l'affichage (furigana, romaji,
+  // sens au survol), que tous les écrans suivent.
+  getSettings: async () => publishSettings(await invoke<Settings>("get_settings")),
+  updateSettings: async (settings: Settings) =>
+    publishSettings(await invoke<Settings>("update_settings", { settings })),
 
   checkOllama: () => invoke<OllamaStatus>("check_ollama"),
   // lessonIds vide = toutes les leçons ; previous : phrases déjà proposées (pas de répétition).

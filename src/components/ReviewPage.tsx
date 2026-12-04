@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, errorMessage } from "../api";
 import { groupLessons } from "../lessonGroups";
 import { GRADES, gradeText } from "../grades";
+import { useDisplay } from "../displaySettings";
 import type {
   Book,
   GradeChange,
@@ -348,6 +349,7 @@ export default function ReviewPage({
   // Réglages : romaji, furigana (modifiables ici par R et F, D84) et pas des nouvelles cartes.
   const [settings, setSettings] = useState<Settings | null>(null);
   // null = session pas encore lancée.
+  const display = useDisplay(); // furigana et sens au survol des kanji d'interface
   const [queue, setQueue] = useState<ReviewCard[] | null>(null);
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
@@ -657,9 +659,14 @@ export default function ReviewPage({
         {grade && (
           <div className="absolute right-5 top-5 flex flex-col items-center gap-1">
             <Seal kanji={GRADES[grade].kanji} size={40} label={`Grade : ${gradeText(grade)}`} />
-            <span className="text-[11px] text-muted">
-              {GRADES[grade].kana} - {GRADES[grade].label}
-            </span>
+            {/* Le sceau porte déjà la lecture (furigana) et le sens (survol) ; sans survol, la
+                traduction est écrite dessous. */}
+            {!display.hints && (
+              <span className="text-[11px] text-muted">
+                {!display.furigana && `${GRADES[grade].kana} - `}
+                {GRADES[grade].label}
+              </span>
+            )}
           </div>
         )}
         <p className="text-xs uppercase tracking-[0.08em] text-muted">

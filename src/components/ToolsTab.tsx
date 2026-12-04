@@ -1,32 +1,38 @@
-// Onglet "Mots-outils" du carnet de règles : こそあど (une scène où l'on choisit où est la
+// Onglet "Mots-outils" du carnet de règles : こそあど言葉 (une scène où l'on choisit où est la
 // chose, et le tableau des trois lignes), puis les mots pour poser une question, chacun avec
 // un exemple dont la traduction s'affiche au clic. Contenu : catalogue Rust (list_rule_parts).
+// Interrupteurs "vu en cours" sur chaque ligne et chaque carte (D151 A) ; titre こそあど言葉
+// et explication du nom pour un francophone (D152).
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { api, errorMessage } from "../api";
 import type { RulePart } from "../types";
 import MarkedReading from "./MarkedReading";
 import RecentDots from "./RecentDots";
-import RulePartsBar from "./RulePartsBar";
+import RulePartsBar, { PartSwitch } from "./RulePartsBar";
+import UiText from "./UiText";
 import { Loading, Skeleton } from "./Skeleton";
+
+type SetParts = Dispatch<SetStateAction<RulePart[] | null>>;
 
 // Les quatre zones de こそあど, dans l'ordre des éléments (valeurs 0 à 3).
 // x, y : position de la chose dans la scène (わたし à gauche, あなた à droite).
+// meaning : sens du premier son, écrit sous lui dans le tableau.
 const ZONES = [
-  { kana: "こ", label: "Près de moi", x: 98, y: 62, caption: "la chose est près de moi." },
-  { kana: "そ", label: "Près de toi", x: 322, y: 62, caption: "la chose est près de toi." },
-  { kana: "あ", label: "Loin des deux", x: 395, y: 28, caption: "la chose est loin de nous deux." },
-  { kana: "ど", label: "Laquelle ?", x: 210, y: 190, caption: "je demande laquelle." },
+  { kana: "こ", label: "Près de moi", meaning: "près de moi", x: 98, y: 62, caption: "la chose est près de moi." },
+  { kana: "そ", label: "Près de toi", meaning: "près de toi", x: 322, y: 62, caption: "la chose est près de toi." },
+  { kana: "あ", label: "Loin des deux", meaning: "loin de nous deux", x: 395, y: 28, caption: "la chose est loin de nous deux." },
+  { kana: "ど", label: "Laquelle ?", meaning: "question", x: 210, y: 190, caption: "je demande laquelle." },
 ];
 
 // Libellés des lignes du tableau, par partie.
 const ROW_LABELS: Record<string, string> = {
-  "kosoado.thing": "Une chose",
-  "kosoado.place": "Un lieu",
-  "kosoado.noun": "+ nom",
+  "kosoado.thing": "Une chose (ceci, cela)",
+  "kosoado.place": "Un lieu (ici, là)",
+  "kosoado.noun": "Devant un nom (ce...)",
 };
 
-function KosoadoSection({ rows }: { rows: RulePart[] }) {
+function KosoadoSection({ rows, setParts }: { rows: RulePart[]; setParts: SetParts }) {
   const [zone, setZone] = useState(1);
   const z = ZONES[zone];
   const thing = rows.find((r) => r.id === "kosoado.thing")?.elements[zone];
@@ -37,11 +43,11 @@ function KosoadoSection({ rows }: { rows: RulePart[] }) {
   return (
     <section aria-labelledby="kosoado-title" className="flex flex-col gap-3.5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 id="kosoado-title" className="text-[17px] font-semibold">
-          こそあど : montrer du doigt
+        <h3 id="kosoado-title" className="font-jp text-xl font-semibold">
+          <UiText text="こそあど言葉" />
         </h3>
-        <p className="text-[13px] text-muted">
-          Le premier son dit où est la chose, par rapport à toi et à l'autre.
+        <p className="min-w-0 flex-[1_1_360px] text-[13px] leading-normal text-muted">
+          <UiText text={'Les mots pour montrer et demander : ceci, ici, ce... Le nom vient de leurs quatre premiers sons, こ, そ, あ, ど, qui disent où est la chose par rapport à toi et à l\'autre. 言葉 veut dire "mots".'} />
         </p>
       </div>
       <div role="group" aria-label="Où est la chose ?" className="flex flex-wrap gap-2">
@@ -95,9 +101,10 @@ function KosoadoSection({ rows }: { rows: RulePart[] }) {
                   <th
                     key={option.kana}
                     scope="col"
-                    className={`px-2.5 py-2 text-left font-jp text-base ${i === zone ? "text-copper" : "text-muted"}`}
+                    className={`px-2.5 py-2 text-left align-bottom ${i === zone ? "text-copper" : "text-muted"}`}
                   >
-                    {option.kana}
+                    <span className="block font-jp text-base">{option.kana}</span>
+                    <span className="block text-[11px] font-normal leading-tight">{option.meaning}</span>
                   </th>
                 ))}
               </tr>
@@ -105,14 +112,15 @@ function KosoadoSection({ rows }: { rows: RulePart[] }) {
             <tbody>
               {rows.map((row) => (
                 <tr key={row.id} className={`border-t border-dashed border-line ${row.seen ? "" : "opacity-65"}`}>
-                  <th scope="row" className="px-2.5 py-3 text-left font-medium text-muted">
-                    {ROW_LABELS[row.id] ?? row.name}
+                  <th scope="row" className="min-w-44 px-2.5 py-3 text-left align-top font-medium text-muted">
+                    <span className="mb-1.5 block">{ROW_LABELS[row.id] ?? row.name}</span>
+                    <PartSwitch part={row} setParts={setParts} />
                   </th>
                   {row.elements.map((e, i) => (
                     <td
                       key={e.key}
                       title={e.prompt}
-                      className={`px-2.5 py-3 font-jp text-lg ${i === zone ? "bg-copper/15 font-bold" : ""}`}
+                      className={`px-2.5 py-3 align-top font-jp text-lg ${i === zone ? "bg-copper/15 font-bold" : ""}`}
                     >
                       <MarkedReading text={e.marked ?? e.kana} />
                       <RecentDots answers={row.recent[e.key]} className="ml-2 align-middle" />
@@ -133,7 +141,7 @@ function KosoadoSection({ rows }: { rows: RulePart[] }) {
 }
 
 // Mots interrogatifs : une carte par mot ; un clic affiche la traduction de l'exemple.
-function QuestionsSection({ questions }: { questions: RulePart[] }) {
+function QuestionsSection({ questions, setParts }: { questions: RulePart[]; setParts: SetParts }) {
   const [open, setOpen] = useState<string[]>([]);
 
   return (
@@ -143,7 +151,7 @@ function QuestionsSection({ questions }: { questions: RulePart[] }) {
           Les mots pour poser une question
         </h3>
         <p className="text-[13px] text-muted">
-          Clique sur une carte pour voir la traduction de l'exemple. どこ est avec こそあど.
+          Clique sur une carte pour voir la traduction de l'exemple. どこ est avec こそあど言葉.
         </p>
       </div>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-2.5">
@@ -152,30 +160,34 @@ function QuestionsSection({ questions }: { questions: RulePart[] }) {
           if (e === undefined) return null;
           const on = open.includes(q.id);
           return (
-            <button
+            <div
               key={q.id}
-              type="button"
-              aria-expanded={on}
-              onClick={() => setOpen((o) => (on ? o.filter((id) => id !== q.id) : [...o, q.id]))}
-              className={`flex flex-col items-start gap-1.5 rounded-[2px] border px-4.5 py-4 text-left ${
-                on ? "border-copper/55 bg-line-soft" : "border-line bg-raised hover:bg-line-soft"
-              } ${q.seen ? "" : "opacity-65"}`}
+              className={`flex flex-col gap-3 rounded-[2px] border px-4.5 py-4 ${
+                on ? "border-copper/55 bg-line-soft" : "border-line bg-raised"
+              }`}
             >
-              <span className="flex w-full items-baseline justify-between gap-2">
-                <span className="font-jp text-2xl">{e.kana}</span>
-                <span className="text-[11px] text-muted">
-                  {q.lessons.join(" · ")}
-                  {!q.seen && " · pas encore vu"}
+              <button
+                type="button"
+                aria-expanded={on}
+                onClick={() => setOpen((o) => (on ? o.filter((id) => id !== q.id) : [...o, q.id]))}
+                className={`flex flex-col items-start gap-1.5 text-left ${q.seen ? "" : "opacity-65"}`}
+              >
+                <span className="flex w-full items-baseline justify-between gap-2">
+                  <span className="font-jp text-2xl">{e.kana}</span>
+                  <span className="text-[11px] text-muted">{q.lessons.join(" · ")}</span>
                 </span>
+                <span className="flex w-full items-center justify-between gap-2 text-sm font-semibold">
+                  {e.prompt}
+                  <RecentDots answers={q.recent[e.key]} />
+                </span>
+                {e.example_jp && <span className="font-jp text-[15px] text-muted">{e.example_jp}</span>}
+                {on && e.example_fr && <span className="text-[13px] text-ok">{e.example_fr}</span>}
+                {e.rule && <span className="text-xs text-copper">{e.rule}</span>}
+              </button>
+              <span className="mt-auto border-t border-dashed border-line pt-2.5">
+                <PartSwitch part={q} setParts={setParts} />
               </span>
-              <span className="flex w-full items-center justify-between gap-2 text-sm font-semibold">
-                {e.prompt}
-                <RecentDots answers={q.recent[e.key]} />
-              </span>
-              {e.example_jp && <span className="font-jp text-[15px] text-muted">{e.example_jp}</span>}
-              {on && e.example_fr && <span className="text-[13px] text-ok">{e.example_fr}</span>}
-              {e.rule && <span className="text-xs text-copper">{e.rule}</span>}
-            </button>
+            </div>
           );
         })}
       </div>
@@ -219,14 +231,10 @@ export default function ToolsTab({ onChallenge }: Props) {
         title="Mots-outils"
         onChallenge={onChallenge}
         parts={parts}
-        onChange={setParts}
-        groups={[
-          { label: "こそあど", ids: kosoado.map((p) => p.id) },
-          { label: "Mots interrogatifs", ids: questions.map((p) => p.id) },
-        ]}
+        setParts={setParts}
       />
-      <KosoadoSection rows={kosoado} />
-      <QuestionsSection questions={questions} />
+      <KosoadoSection rows={kosoado} setParts={setParts} />
+      <QuestionsSection questions={questions} setParts={setParts} />
       {error && <p className="error">{error}</p>}
     </div>
   );

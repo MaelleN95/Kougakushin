@@ -9,6 +9,7 @@ import type { ChallengeKind, ChallengeReport, ChallengeStart, ChallengeSummary, 
 import ChallengeReportView from "./ChallengeReportView";
 import ChallengeRun from "./ChallengeRun";
 import Seal from "./Seal";
+import UiText from "./UiText";
 import { Loading, Skeleton } from "./Skeleton";
 
 // Kanji du sceau de chaque défi, ce qu'il interroge, et l'onglet où cocher ses parties
@@ -28,7 +29,7 @@ const CHALLENGES: Record<ChallengeKind, { seal: string; about: string; empty: st
   },
   tools: {
     seal: "指",
-    about: "こそあど et mots pour poser une question.",
+    about: "こそあど言葉 (ceci, ici, ce...) et mots pour poser une question.",
     empty: "Aucune partie cochée \"vu en cours\" pour l'instant.",
     tab: "Mots-outils",
   },
@@ -218,12 +219,7 @@ export default function ChallengesTab({ autoStart, onAutoStarted, onRunningChang
                 {c.seal ? (
                   <Seal kanji={info.seal} size={40} label={`Sceau ${info.seal} gagné`} />
                 ) : (
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex size-10 shrink-0 items-center justify-center rounded-xs border border-dashed border-muted font-mincho text-xl text-muted"
-                  >
-                    {info.seal}
-                  </span>
+                  <Seal kanji={info.seal} size={40} pending />
                 )}
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <span className={`text-[15px] font-semibold ${playable ? "" : "text-muted"}`}>{c.name}</span>
@@ -232,7 +228,9 @@ export default function ChallengesTab({ autoStart, onAutoStarted, onRunningChang
                   </span>
                 </div>
               </div>
-              <p className="flex-1 text-[13px] leading-normal text-muted">{playable ? info.about : info.empty}</p>
+              <p className="flex-1 text-[13px] leading-normal text-muted">
+                <UiText text={playable ? info.about : info.empty} />
+              </p>
               {/* Défi vide : pas de bouton grisé, mais le chemin pour le remplir. */}
               {playable ? (
                 <button

@@ -14,6 +14,7 @@ import { GradeChip } from "./GradeChanges";
 import KanjiWords from "./KanjiWords";
 import PageHeader from "./PageHeader";
 import Sheet from "./Sheet";
+import UiText from "./UiText";
 import { Loading, Skeleton } from "./Skeleton";
 
 // Où en sont les cartes du kanji, en clair (Record : tsc exige un texte par état).
@@ -197,7 +198,7 @@ function KanjiTile({
         <span className="font-jp text-[34px] leading-none">{k.character}</span>
         {/* Hauteur réservée même sans grade : toutes les cases restent alignées. */}
         <span aria-hidden="true" className={`h-4 font-jp text-xs leading-4 ${grade && k.active ? GRADES[grade].text : ""}`}>
-          {grade && k.active ? GRADES[grade].kanji : ""}
+          {grade && k.active ? <UiText text={GRADES[grade].kanji} /> : ""}
         </span>
       </button>
       {children}

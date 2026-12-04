@@ -4,9 +4,15 @@
 
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
+import type { Dispatch, SetStateAction } from "react";
 import type { NumberBlock, RuleElement, RulePart } from "../types";
+
+type SetParts = Dispatch<SetStateAction<RulePart[] | null>>;
 import RecentDots from "./RecentDots";
-import RulePartsBar from "./RulePartsBar";
+import Furigana from "./Furigana";
+import RulePartsBar, { PartSwitch } from "./RulePartsBar";
+import UiText from "./UiText";
+import { useDisplay } from "../displaySettings";
 import Seal from "./Seal";
 import MarkedReading from "./MarkedReading";
 import { Loading, Skeleton } from "./Skeleton";
@@ -20,7 +26,8 @@ function IrregularMark({ className = "" }: { className?: string }) {
 }
 
 // Choix d'un compteur, puis du nombre : la lecture, la partie qui change et la règle.
-function CountersSection({ counters }: { counters: RulePart[] }) {
+function CountersSection({ counters, setParts }: { counters: RulePart[]; setParts: SetParts }) {
+  const { furigana } = useDisplay();
   const [counterId, setCounterId] = useState(counters[0]?.id ?? "");
   const [index, setIndex] = useState(2); // 3, comme dans "3 stylos"
   const part = counters.find((c) => c.id === counterId) ?? counters[0];
@@ -54,7 +61,9 @@ function CountersSection({ counters }: { counters: RulePart[] }) {
                 on ? "border-copper bg-raised" : "border-transparent bg-line-soft hover:bg-raised"
               } ${c.seen ? "" : "opacity-65"}`}
             >
-              <span className="font-jp text-[26px] leading-none">{c.counter?.symbol}</span>
+              <span className="font-jp text-[26px] leading-none">
+                {c.counter && <Furigana kanji={c.counter.symbol} kana={c.counter.reading} show={furigana} />}
+              </span>
               <span className="text-xs text-muted">{c.counter?.what}</span>
               <span className="text-[11px] text-muted">
                 {c.lessons.length > 0 && `${c.lessons.join(", ")} · `}
@@ -88,6 +97,8 @@ function CountersSection({ counters }: { counters: RulePart[] }) {
             Pour demander combien :{" "}
             <span className="font-jp text-base text-ink">{part.counter.question}</span>
           </p>
+          {/* Interrupteur du compteur affiché (D151 A). */}
+          <PartSwitch part={part} setParts={setParts} withName />
         </div>
         <div
           role="group"
@@ -148,7 +159,7 @@ function PriceSection() {
           Les grands nombres, par les prix
         </h3>
         <p className="text-[13px] text-muted">
-          On lit par blocs : 万 (10 000), puis 千, 百, 十, unités.
+          <UiText text="On lit par blocs : 万 (10 000), puis 千, 百, 十, unités." />
         </p>
       </div>
       <div role="group" aria-label="Choisir un prix" className="flex flex-wrap items-center gap-2">
@@ -162,7 +173,7 @@ function PriceSection() {
               p === price ? "border-ink bg-ink text-night" : "border-line hover:bg-raised"
             }`}
           >
-            {p.toLocaleString("fr-FR")} 円
+            {p.toLocaleString("fr-FR")} <UiText text="円" />
           </button>
         ))}
         <label className="inline-flex items-center gap-2 text-sm text-muted">
@@ -181,7 +192,7 @@ function PriceSection() {
               if (Number.isInteger(n) && n >= 1 && n <= 99999) setPrice(n);
             }}
           />
-          円
+          <UiText text="円" />
         </label>
       </div>
       {blocks !== null && (
@@ -242,17 +253,8 @@ export default function CountingTab({ onChallenge }: Props) {
 
   return (
     <div className="flex flex-col gap-6">
-      <RulePartsBar
-        title="Compter"
-        onChallenge={onChallenge}
-        parts={parts}
-        onChange={setParts}
-        groups={[
-          { label: "Compteurs", ids: counters.map((p) => p.id) },
-          { label: "Nombres", ids: numbers.map((p) => p.id) },
-        ]}
-      />
-      <CountersSection counters={counters} />
+      <RulePartsBar title="Compter" parts={parts} setParts={setParts} onChallenge={onChallenge} />
+      <CountersSection counters={counters} setParts={setParts} />
       <PriceSection />
 
       <p className="flex items-center gap-2 border-t border-line-soft pt-6 text-[13px] text-muted">
@@ -262,9 +264,12 @@ export default function CountingTab({ onChallenge }: Props) {
       {numbers.map((part) => (
         <section key={part.id} aria-labelledby={`${part.id}-title`} className="flex flex-col gap-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 id={`${part.id}-title`} className="text-[17px] font-semibold">
-              {part.name}
-            </h3>
+            <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <h3 id={`${part.id}-title`} className="text-[17px] font-semibold">
+                <UiText text={part.name} />
+              </h3>
+              <PartSwitch part={part} setParts={setParts} />
+            </span>
             <p className="text-[13px] text-muted">{part.summary}</p>
           </div>
           {/* 160 px : きゅうじゅうきゅう (99) tient sur une ligne. */}

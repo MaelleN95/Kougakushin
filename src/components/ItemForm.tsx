@@ -10,6 +10,7 @@ import type { Item, ItemContent, ItemInput, ItemKind, SameKanaWord, WordType } f
 import { emptyToNull } from "../utils";
 import LessonOptions from "./LessonOptions";
 import MeaningsField from "./MeaningsField";
+import UiText from "./UiText";
 import AdjectiveNegativeField, { isAdjectiveType } from "./AdjectiveNegativeField";
 import VerbFields, { isVerbType } from "./VerbFields";
 
@@ -440,7 +441,7 @@ export default function ItemForm({
                     className="inline-flex min-h-8 items-center gap-1.5 rounded-xs border border-line px-2.5 text-[13px] font-medium text-copper hover:bg-sheet"
                   >
                     <span aria-hidden="true" className="font-mincho font-bold">
-                      字
+                      <UiText text="字" />
                     </span>
                     {helpOpen ? "Masquer les règles" : "Règles du romaji"}
                   </button>
@@ -598,7 +599,7 @@ function SameKanaAlert({
   return (
     <div role="status" className="flex gap-2.5 rounded-xs border border-warn px-3 py-2 text-[13px]">
       <span aria-hidden="true" className="font-mincho text-base font-bold text-warn">
-        既
+        <UiText text="既" />
       </span>
       <div className="flex flex-col gap-0.5">
         <span>Déjà dans ta base :</span>

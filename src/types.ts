@@ -265,6 +265,7 @@ export type Settings = {
   translation_model: string; // traducteur dédié japonais => français
   theme: Theme; // D82
   translation_series_length: number; // 3 à 20, retenu d'une série à l'autre
+  kanji_hints: boolean; // lecture et sens des kanji de l'interface au survol
 };
 
 // "system" : suit le mode clair ou sombre de Windows.
@@ -497,6 +498,7 @@ export type RuleElement = {
 // Ce qu'un compteur ajoute à sa partie (case de l'onglet Compter).
 export type Counter = {
   symbol: string; // "本"
+  reading: string; // lecture du symbole seul, pour ses furigana : "ほん"
   what: string; // "objets longs : stylos, bouteilles"
   question: string; // pour demander combien : "なんぼん"
 };

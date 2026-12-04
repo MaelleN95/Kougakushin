@@ -3,12 +3,12 @@
 // mes adjectifs avec leurs 4 formes polies (calculées par Rust, corrections comprises).
 // Cocher un type d'adjectif donne 4 cartes à chacun de ses adjectifs (D142 A).
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { api, errorMessage } from "../api";
 import { ADJECTIVE_FORMS } from "../adjectiveForms";
 import type { AdjectiveForm, AdjectiveForms, RulePart } from "../types";
 import MarkedReading from "./MarkedReading";
-import RulePartsBar from "./RulePartsBar";
+import RulePartsBar, { PartSwitch } from "./RulePartsBar";
 import { Loading, Skeleton } from "./Skeleton";
 
 const FORM_ORDER: AdjectiveForm[] = ["adj_present", "adj_negative", "adj_past", "adj_past_negative"];
@@ -43,7 +43,13 @@ const PITFALLS = [
   { word: "しずかな", text: "Le な ne sert que devant un nom (しずかな へや) ; devant です, il disparaît." },
 ];
 
-function FormsTable({ parts }: { parts: RulePart[] }) {
+function FormsTable({
+  parts,
+  setParts,
+}: {
+  parts: RulePart[];
+  setParts: Dispatch<SetStateAction<RulePart[] | null>>;
+}) {
   return (
     <section aria-labelledby="adj-table-title" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -66,6 +72,12 @@ function FormsTable({ parts }: { parts: RulePart[] }) {
             >
               <div className="flex flex-col gap-0.5">
                 <span className="text-[15px] font-semibold">{part?.name}</span>
+                {/* Interrupteur du type, dans sa carte (D151 A). */}
+                {part && (
+                  <span className="mt-1.5">
+                    <PartSwitch part={part} setParts={setParts} />
+                  </span>
+                )}
                 <span className="font-jp text-sm text-muted">{example.title}</span>
               </div>
               <table className="w-full border-collapse break-keep text-sm">
@@ -232,10 +244,10 @@ export default function AdjectivesTab({ onChallenge }: Props) {
         title="Adjectifs"
         onChallenge={onChallenge}
         parts={parts}
-        onChange={setParts}
-        hint="Coche chaque type quand il a été vu en cours : chacun de tes adjectifs de ce type reçoit 4 cartes (ses formes polies), et le nom + です ses 4 fins."
+        setParts={setParts}
+        hint='Coche "vu en cours" sur chaque type vu en classe : chacun de tes adjectifs de ce type reçoit 4 cartes (ses formes polies), et le nom + です ses 4 fins.'
       />
-      <FormsTable parts={parts} />
+      <FormsTable parts={parts} setParts={setParts} />
       <Pitfalls />
       <MyAdjectives adjectives={adjectives} parts={parts} />
       {error && <p className="error">{error}</p>}

@@ -5,13 +5,15 @@
 
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
-import { GRADE_HELP, GRADE_ORDER, GRADES, gradeText } from "../grades";
+import { GRADE_HELP, GRADE_ORDER, GRADES } from "../grades";
 import { groupLabel, groupLessons, sectionLabel, hasTopics } from "../lessonGroups";
 import type { Book, GradeCounts, Lesson, SealStatus, StatsOverview, Topic, UsageStep } from "../types";
 import ActivityCalendar from "./ActivityCalendar";
 import GradeBar from "./GradeBar";
 import PageHeader from "./PageHeader";
+import GradeName from "./GradeName";
 import Seal from "./Seal";
+import UiText from "./UiText";
 import Sheet from "./Sheet";
 import { Loading, Skeleton } from "./Skeleton";
 import { pageKanji } from "../pages";
@@ -152,7 +154,9 @@ export default function StatsPage({ onTranslate, onShowItems }: Props) {
             <li key={g} className="flex items-start gap-2">
               <span aria-hidden="true" className={`mt-1 inline-block h-3 w-3 shrink-0 ${GRADES[g].bar}`} />
               <span>
-                <span className="font-semibold">{gradeText(g)}</span>
+                <span className="font-semibold">
+                  <GradeName grade={g} withLabel />
+                </span>
                 <span className="text-muted"> : {GRADE_HELP[g]}</span>
               </span>
             </li>
@@ -213,7 +217,7 @@ function NextStep({ step, onTranslate }: { step: UsageStep; onTranslate?: () => 
         <h3 className="text-base font-semibold">Prochaine étape</h3>
         {lines.map((line) => (
           <p key={line} className="text-sm">
-            {line}
+            <UiText text={line} />
           </p>
         ))}
         <p className="text-xs text-muted">Les traductions français → japonais leur donnent la priorité.</p>
@@ -236,13 +240,13 @@ function SealBook({ seals }: { seals: SealStatus[] }) {
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h3 className="flex items-baseline gap-2.5 text-base font-semibold">
           <span aria-hidden="true" className="font-mincho text-[22px] text-copper">
-            御朱印帳
+            <UiText text="御朱印帳" />
           </span>
           Carnet de sceaux
         </h3>
         {next && (
           <p className="text-[13px] text-muted">
-            Prochain : {next.kanji} {next.label}, {next.remaining}
+            Prochain : <UiText text={next.kanji} /> {next.label}, {next.remaining}
           </p>
         )}
       </div>
@@ -252,12 +256,7 @@ function SealBook({ seals }: { seals: SealStatus[] }) {
             {s.earned ? (
               <Seal kanji={s.kanji} size={52} />
             ) : (
-              <span
-                aria-hidden="true"
-                className="inline-flex h-[52px] w-[52px] items-center justify-center rounded-xs border border-dashed border-line font-mincho text-[28px] font-bold text-line"
-              >
-                {s.kanji}
-              </span>
+              <Seal kanji={s.kanji} size={52} pending />
             )}
             <span className={`text-xs ${s.earned ? "text-ink" : "text-muted"}`}>
               {s.label}
@@ -287,9 +286,12 @@ function GradeLine({ label, counts, thin = false }: GradeLineProps) {
       <div className="flex flex-col gap-0.5">
         <GradeBar counts={counts} thin={thin} label={label} />
         <p className="text-xs text-muted">
-          {GRADE_ORDER.filter((g) => counts[g] > 0)
-            .map((g) => `${GRADES[g].kanji} ${counts[g]}`)
-            .join(" · ")}
+          {GRADE_ORDER.filter((g) => counts[g] > 0).map((g, i) => (
+            <span key={g}>
+              {i > 0 && " · "}
+              <UiText text={GRADES[g].kanji} /> {counts[g]}
+            </span>
+          ))}
         </p>
       </div>
     </div>

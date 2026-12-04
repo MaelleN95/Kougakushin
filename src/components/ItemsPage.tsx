@@ -3,7 +3,7 @@
 // détail des mots, compétences et cartes, vit ici et non plus dans Statistiques).
 // Clavier : Ctrl F place le curseur dans la recherche.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, errorMessage } from "../api";
 import { GRADES, GRADE_ORDER, byFragility } from "../grades";
 import { groupLessons } from "../lessonGroups";
@@ -24,6 +24,8 @@ import ItemForm, { WORD_TYPE_LABELS } from "./ItemForm";
 import LessonOptions from "./LessonOptions";
 import SelectionBar from "./SelectionBar";
 import SkillSegments from "./SkillSegments";
+import GradeName from "./GradeName";
+import UiText from "./UiText";
 import PageHeader from "./PageHeader";
 import Sheet from "./Sheet";
 import { Loading, SkeletonList } from "./Skeleton";
@@ -81,14 +83,17 @@ const ROW_GRID = {
   bare: "grid-cols-[minmax(0,1fr)_minmax(0,2fr)]",
 };
 
-// "種 3 · 葉 12" : effectifs par grade d'une liste d'éléments.
-function gradeSummary(items: Item[], progress: Map<number, WordProgress>): string {
-  return GRADE_ORDER.map((g) => {
-    const n = items.filter((i) => progress.get(i.id)?.grade === g).length;
-    return n > 0 ? `${GRADES[g].kanji} ${n}` : "";
-  })
-    .filter((part) => part)
-    .join(" · ");
+// "種 3 · 葉 12" : effectifs par grade d'une liste d'éléments (kanji avec furigana et survol).
+function gradeSummary(items: Item[], progress: Map<number, WordProgress>): ReactNode {
+  const counts = GRADE_ORDER.map((g) => ({ g, n: items.filter((i) => progress.get(i.id)?.grade === g).length })).filter(
+    (c) => c.n > 0,
+  );
+  return counts.map(({ g, n }, i) => (
+    <span key={g}>
+      {i > 0 && " · "}
+      <UiText text={GRADES[g].kanji} /> {n}
+    </span>
+  ));
 }
 
 export default function ItemsPage({ onAdd, initialFilter }: Props) {
@@ -378,7 +383,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
                 {p?.grade && (
                   <>
                     <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 ${GRADES[p.grade].bar}`} />
-                    {GRADES[p.grade].kanji} {GRADES[p.grade].label}
+                    <GradeName grade={p.grade} />
                     <SkillSegments skills={p.skills} />
                   </>
                 )}
@@ -506,7 +511,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
                   ) : (
                     <>
                       <span aria-hidden="true" className={`h-2.5 w-2.5 ${GRADES[g].bar}`} />
-                      {GRADES[g].kanji} {GRADES[g].label}
+                      <GradeName grade={g} withLabel />
                       <span className="text-muted">{count}</span>
                     </>
                   )}

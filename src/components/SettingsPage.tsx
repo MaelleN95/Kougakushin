@@ -199,11 +199,14 @@ export default function SettingsPage() {
               onChange={(n) => change({ new_cards_per_day: n })}
             />
           </SettingRow>
-          <SettingRow compact label="Furigana au-dessus des kanji" help="Dans Réviser ; la touche F les affiche ou les masque à la volée.">
+          <SettingRow compact label="Furigana au-dessus des kanji" help="Dans Réviser et sur tous les kanji de l'interface (titres, sceaux, grades) ; la touche F les affiche ou les masque à la volée dans Réviser.">
             <Switch label="Furigana au-dessus des kanji" checked={settings.show_furigana} onChange={(v) => change({ show_furigana: v })} />
           </SettingRow>
           <SettingRow compact label="Romaji" help="Sous les réponses et dans la liste des éléments ; touche R dans Réviser.">
             <Switch label="Romaji" checked={settings.show_romaji} onChange={(v) => change({ show_romaji: v })} />
+          </SettingRow>
+          <SettingRow compact label="Sens des kanji au survol" help="Kanji de l'interface (titres, sceaux, grades) : leur sens au passage de la souris, avec le romaji s'il est activé. Les kanji des cours ne sont pas concernés.">
+            <Switch label="Sens des kanji au survol" checked={settings.kanji_hints} onChange={(v) => change({ kanji_hints: v })} />
           </SettingRow>
         </SettingSection>
 

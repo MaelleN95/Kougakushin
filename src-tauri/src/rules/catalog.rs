@@ -5,12 +5,14 @@
 // Une partie (D137 A) est l'unité que l'on coche "vu en cours" : "Les mois", "Centaines"...
 // Un élément est une chose à savoir dire : "avril" => しがつ (四月). Il a deux cartes (D136 B).
 
-// Module du carnet, c'est-à-dire un onglet de Grammaire. En JSON : "calendar", "numbers".
+// Module du carnet, c'est-à-dire un onglet de Grammaire. En JSON : "calendar", "numbers",
+// "tools".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum RuleModule {
     Calendar,
     Numbers,
+    Tools, // mots-outils : こそあど et mots interrogatifs
 }
 
 // Une partie du carnet. `lessons` : leçons du manuel où elle est vue, quand le récapitulatif
@@ -34,7 +36,7 @@ pub(crate) struct Counter {
 }
 
 // Toutes les parties, dans l'ordre d'affichage.
-pub(crate) const PARTS: [Part; 15] = [
+pub(crate) const PARTS: [Part; 29] = [
     Part {
         id: "calendar.months",
         module: RuleModule::Calendar,
@@ -162,7 +164,220 @@ pub(crate) const PARTS: [Part; 15] = [
         "Le chiffre suivi de さい. 1, 8 et 10 se contractent avec un petit っ. 20 ans se dit はたち.",
         &["L4"],
     ),
+    tools_part(
+        "kosoado.thing",
+        "こそあど : une chose",
+        "これ, それ, あれ, どれ : la chose près de moi, près de toi, loin de nous deux, ou laquelle.",
+        &[],
+    ),
+    tools_part(
+        "kosoado.place",
+        "こそあど : un lieu",
+        "ここ, そこ, あそこ, どこ : ici, là près de toi, là-bas, ou où. あそこ prend un そ en plus.",
+        &[],
+    ),
+    tools_part(
+        "kosoado.noun",
+        "こそあど : + nom",
+        "この, その, あの, どの : toujours suivis d'un nom (この ほん).",
+        &[],
+    ),
+    question_part(&QUESTIONS[0]),
+    question_part(&QUESTIONS[1]),
+    question_part(&QUESTIONS[2]),
+    question_part(&QUESTIONS[3]),
+    question_part(&QUESTIONS[4]),
+    question_part(&QUESTIONS[5]),
+    question_part(&QUESTIONS[6]),
+    question_part(&QUESTIONS[7]),
+    question_part(&QUESTIONS[8]),
+    question_part(&QUESTIONS[9]),
+    question_part(&QUESTIONS[10]),
 ];
+
+// Partie du module Mots-outils.
+const fn tools_part(
+    id: &'static str,
+    name: &'static str,
+    summary: &'static str,
+    lessons: &'static [&'static str],
+) -> Part {
+    Part {
+        id,
+        module: RuleModule::Tools,
+        name,
+        summary,
+        lessons,
+        counter: None,
+    }
+}
+
+// Un mot interrogatif : une partie à lui seul (D137 A), avec un seul élément.
+// Les exemples sont écrits pour l'application, pas recopiés du manuel.
+pub(crate) struct Question {
+    id: &'static str,
+    name: &'static str,   // "だれ (qui)", nom de la partie
+    word: &'static str,   // "だれ"
+    prompt: &'static str, // consigne de la carte : "qui ?"
+    lessons: &'static [&'static str],
+    example_jp: &'static str,
+    example_fr: &'static str,
+    tip: Option<&'static str>,
+}
+
+// どこ n'est pas ici : il a ses cartes dans la ligne "un lieu" de こそあど.
+const QUESTIONS: [Question; 11] = [
+    Question {
+        id: "questions.dare",
+        name: "だれ (qui)",
+        word: "だれ",
+        prompt: "qui ?",
+        lessons: &["L4", "L15"],
+        example_jp: "あの ひと は だれ ですか。",
+        example_fr: "Qui est cette personne ?",
+        tip: Some("Plus poli : どなた."),
+    },
+    Question {
+        id: "questions.nani",
+        name: "なに / なん (quoi)",
+        word: "なに / なん",
+        prompt: "quoi ?",
+        lessons: &["L3", "L5"],
+        example_jp: "あさ なに を たべますか。",
+        example_fr: "Que manges-tu le matin ?",
+        tip: Some("なん devant です, の et un compteur ; なに ailleurs."),
+    },
+    Question {
+        id: "questions.itsu",
+        name: "いつ (quand)",
+        word: "いつ",
+        prompt: "quand ?",
+        lessons: &["L9", "L10"],
+        example_jp: "たんじょうび は いつ ですか。",
+        example_fr: "Quand est ton anniversaire ?",
+        tip: Some("Jamais de に après いつ."),
+    },
+    Question {
+        id: "questions.nanji",
+        name: "なんじ (quelle heure)",
+        word: "なんじ",
+        prompt: "quelle heure ?",
+        lessons: &["L9"],
+        example_jp: "いま なんじ ですか。",
+        example_fr: "Quelle heure est-il ?",
+        tip: None,
+    },
+    Question {
+        id: "questions.nanjikan",
+        name: "なんじかん (combien d'heures)",
+        word: "なんじかん",
+        prompt: "combien d'heures ?",
+        lessons: &["L10"],
+        example_jp: "まいにち なんじかん ねますか。",
+        example_fr: "Combien d'heures dors-tu par nuit ?",
+        tip: None,
+    },
+    Question {
+        id: "questions.ikutsu",
+        name: "いくつ (combien, quel âge)",
+        word: "いくつ",
+        prompt: "combien (d'objets) ? quel âge ?",
+        lessons: &["L7"],
+        example_jp: "たまご を いくつ かいますか。",
+        example_fr: "Combien d'œufs achètes-tu ?",
+        tip: Some("Va avec la série ひとつ, ふたつ..."),
+    },
+    Question {
+        id: "questions.nan_counter",
+        name: "なん + compteur (combien de...)",
+        word: "なん〜",
+        prompt: "combien de... ? (avec un compteur)",
+        lessons: &["L4"],
+        example_jp: "きょうだい は なんにん ですか。",
+        example_fr: "Combien as-tu de frères et sœurs ?",
+        tip: Some("なん suivi du compteur : なんにん, なんさい, なんぼん..."),
+    },
+    Question {
+        id: "questions.ikura",
+        name: "いくら (combien, prix)",
+        word: "いくら",
+        prompt: "combien ? (prix)",
+        lessons: &["L13"],
+        example_jp: "この ぼうし は いくら ですか。",
+        example_fr: "Combien coûte ce chapeau ?",
+        tip: None,
+    },
+    Question {
+        id: "questions.douyatte",
+        name: "どうやって (comment, moyen)",
+        word: "どうやって",
+        prompt: "comment ? (par quel moyen)",
+        lessons: &["L13"],
+        example_jp: "うち まで どうやって かえりますか。",
+        example_fr: "Comment rentres-tu chez toi ?",
+        tip: None,
+    },
+    Question {
+        id: "questions.dou",
+        name: "どう (comment, avis)",
+        word: "どう",
+        prompt: "comment ? (ton avis)",
+        lessons: &["L10", "L17"],
+        example_jp: "あたらしい へや は どう ですか。",
+        example_fr: "Comment est ta nouvelle chambre ?",
+        tip: None,
+    },
+    Question {
+        id: "questions.donna",
+        name: "どんな (quel genre de)",
+        word: "どんな",
+        prompt: "quel genre de... ?",
+        lessons: &["L11"],
+        example_jp: "どんな えいが が すき ですか。",
+        example_fr: "Quel genre de films aimes-tu ?",
+        tip: Some("Toujours suivi d'un nom."),
+    },
+];
+
+const fn question_part(q: &'static Question) -> Part {
+    tools_part(q.id, q.name, q.prompt, q.lessons)
+}
+
+// こそあど : (partie, mots こ そ あ ど avec la partie qui change entre crochets, consignes).
+type KosoadoRow = (&'static str, [&'static str; 4], [&'static str; 4]);
+const KOSOADO: [KosoadoRow; 3] = [
+    (
+        "kosoado.thing",
+        ["これ", "それ", "あれ", "どれ"],
+        [
+            "cette chose (près de moi)",
+            "cette chose (près de toi)",
+            "cette chose-là (loin de nous deux)",
+            "laquelle ? (une chose)",
+        ],
+    ),
+    (
+        "kosoado.place",
+        ["ここ", "そこ", "あ[そ]こ", "どこ"],
+        [
+            "ici (près de moi)",
+            "là (près de toi)",
+            "là-bas (loin de nous deux)",
+            "où ?",
+        ],
+    ),
+    (
+        "kosoado.noun",
+        ["この", "その", "あの", "どの"],
+        [
+            "ce... (+ nom, près de moi)",
+            "ce... (+ nom, près de toi)",
+            "ce...-là (+ nom, loin de nous deux)",
+            "quel... ? (+ nom)",
+        ],
+    ),
+];
+const KOSOADO_NOUN_RULE: &str = "Toujours suivi d'un nom : この ほん, あの ひと.";
 
 // Partie d'un compteur, rangée dans le module Compter (avec les nombres).
 const fn counter_part(
@@ -203,6 +418,9 @@ pub(crate) struct RuleElement {
     pub(crate) rule: Option<&'static str>, // explication propre à l'élément
     // Lecture avec la partie qui change entre crochets : "い[っぽ]ん" (fiche, D132 A).
     pub(crate) marked: Option<&'static str>,
+    // Phrase d'exemple écrite pour l'application, et sa traduction (mots interrogatifs).
+    pub(crate) example_jp: Option<&'static str>,
+    pub(crate) example_fr: Option<&'static str>,
 }
 
 // --- Données ---
@@ -694,6 +912,8 @@ fn element(part: &str, value: u32, prompt: String, kana: &str, written: String) 
         irregular: false,
         rule: None,
         marked: None,
+        example_jp: None,
+        example_fr: None,
     }
 }
 
@@ -798,8 +1018,52 @@ pub(crate) fn elements(part: &str) -> Vec<RuleElement> {
         }
         "counters.mai" => counter_elements(part, "枚", ("objet plat", "objets plats"), &MAI, ""),
         "counters.sai" => counter_elements(part, "歳", ("an", "ans"), &SAI, CONTRACT_RULE),
+        id if id.starts_with("kosoado.") => kosoado_elements(id),
+        id if id.starts_with("questions.") => question_elements(id),
         _ => Vec::new(),
     }
+}
+
+// Une ligne de こそあど : こ, そ, あ, ど (valeurs 0 à 3).
+fn kosoado_elements(part: &str) -> Vec<RuleElement> {
+    let Some((_, words, prompts)) = KOSOADO.iter().find(|row| row.0 == part) else {
+        return Vec::new();
+    };
+    words
+        .iter()
+        .zip(prompts)
+        .zip(0u32..)
+        .map(|((&marked, &prompt), value)| {
+            let irregular = marked.contains('[');
+            let word: String = marked.chars().filter(|c| *c != '[' && *c != ']').collect();
+            RuleElement {
+                irregular,
+                rule: if irregular {
+                    Some("Pour un lieu loin de nous deux, あそこ prend un そ en plus.")
+                } else if part == "kosoado.noun" {
+                    Some(KOSOADO_NOUN_RULE)
+                } else {
+                    None
+                },
+                marked: irregular.then_some(marked),
+                ..element(part, value, prompt.to_string(), &word, word.clone())
+            }
+        })
+        .collect()
+}
+
+// Un mot interrogatif : un seul élément, avec son exemple.
+fn question_elements(part: &str) -> Vec<RuleElement> {
+    QUESTIONS
+        .iter()
+        .filter(|q| q.id == part)
+        .map(|q| RuleElement {
+            rule: q.tip,
+            example_jp: Some(q.example_jp),
+            example_fr: Some(q.example_fr),
+            ..element(part, 0, q.prompt.to_string(), q.word, q.word.to_string())
+        })
+        .collect()
 }
 
 // Élément d'après sa clé ("calendar.months:4") ; None si la clé ne correspond à rien
@@ -890,8 +1154,11 @@ mod tests {
             }
         }
         // 12 mois, 7 jours, 31 jours, puis 10 + 10 + 9 + 9 + 3 nombres, 7 compteurs de 10
-        // formes et はたち.
-        assert_eq!(keys.len(), 12 + 7 + 31 + 10 + 10 + 9 + 9 + 3 + 7 * 10 + 1);
+        // formes et はたち, 3 lignes de こそあど, 11 mots interrogatifs.
+        assert_eq!(
+            keys.len(),
+            12 + 7 + 31 + 10 + 10 + 9 + 9 + 3 + 7 * 10 + 1 + 3 * 4 + 11
+        );
     }
 
     #[test]
@@ -974,6 +1241,31 @@ mod tests {
         );
         // Aucune forme régulière de 枚.
         assert!(elements("counters.mai").iter().all(|e| !e.irregular));
+    }
+
+    #[test]
+    fn mots_outils() {
+        let (part, there) = find_element("kosoado.place:2").unwrap();
+        assert_eq!(part.module, RuleModule::Tools);
+        assert_eq!(
+            (there.kana.as_str(), there.written.as_str()),
+            ("あそこ", "あそこ")
+        );
+        assert!(there.irregular);
+        assert_eq!(there.marked, Some("あ[そ]こ"));
+        let (_, this) = find_element("kosoado.noun:0").unwrap();
+        assert_eq!(this.kana, "この");
+        assert_eq!(this.rule, Some(KOSOADO_NOUN_RULE));
+
+        let (part, who) = find_element("questions.dare:0").unwrap();
+        assert_eq!(part.lessons, ["L4", "L15"]);
+        assert_eq!((who.prompt.as_str(), who.kana.as_str()), ("qui ?", "だれ"));
+        assert!(who.example_jp.is_some() && who.example_fr.is_some());
+        // Les parties et les mots interrogatifs vont ensemble, et どこ n'est pas en double.
+        for q in &QUESTIONS {
+            assert!(find_part(q.id).is_some(), "{}", q.id);
+            assert_ne!(q.word, "どこ");
+        }
     }
 
     #[test]

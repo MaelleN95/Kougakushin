@@ -1,11 +1,12 @@
 // Onglet "Grammaire" (D47, D126 A), devenu le carnet de règles (D131 A) : une rubrique par
-// onglet. Conjugaison (formes verbales connues), Particules, Compter (nombres et compteurs),
+// onglet. Conjugaison (formes verbales connues), Adjectifs (D144 B), Particules, Compter (nombres et compteurs),
 // Calendrier, Mots-outils (こそあど et mots interrogatifs).
 // Les points de grammaire des leçons restent dans Éléments (lien).
 // L'écran lit les formes et les emplois une fois, et les sections les mettent à jour : les
 // comptes de l'en-tête suivent chaque clic.
 
 import { useEffect, useState } from "react";
+import AdjectivesTab from "./AdjectivesTab";
 import CalendarTab from "./CalendarTab";
 import CountingTab from "./CountingTab";
 import ToolsTab from "./ToolsTab";
@@ -19,6 +20,7 @@ import ParticlesSection from "./ParticlesSection";
 // Rubriques du carnet, dans l'ordre des onglets.
 const TABS = [
   { id: "conjugation", label: "Conjugaison" },
+  { id: "adjectives", label: "Adjectifs" },
   { id: "particles", label: "Particules" },
   { id: "counting", label: "Compter" },
   { id: "calendar", label: "Calendrier" },
@@ -98,6 +100,7 @@ export default function GrammarPage({ onShowGrammarItems }: Props) {
       {tab === "particles" && (
         <ParticlesSection usages={usages} onChange={setUsages} reload={reloadUsages} />
       )}
+      {tab === "adjectives" && <AdjectivesTab />}
       {tab === "counting" && <CountingTab />}
       {tab === "calendar" && <CalendarTab />}
       {tab === "tools" && <ToolsTab />}

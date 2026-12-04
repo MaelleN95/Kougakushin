@@ -182,9 +182,12 @@ export type Direction =
   | "rule_produce" // carnet de règles (D136 B) : consigne française => japonais
   | "rule_recognize"; // carnet de règles : japonais => sens
 
-// Question d'une carte de conjugaison (calculée par Rust).
+// Formes polies d'un adjectif, chacune avec sa carte (D142 A).
+export type AdjectiveForm = "adj_present" | "adj_negative" | "adj_past" | "adj_past_negative";
+
+// Question d'une carte de conjugaison (calculée par Rust) : verbe ou adjectif.
 export type ConjugationQuiz = {
-  form: VerbForm;
+  form: VerbForm | AdjectiveForm;
   question_kana: string;
   question_kanji: string | null;
   answer_kana: string;
@@ -476,7 +479,7 @@ export type GradeChange = {
 // --- Carnet de règles (D131 A) ---
 
 // Module du carnet = un onglet de Grammaire.
-export type RuleModule = "calendar" | "numbers" | "tools";
+export type RuleModule = "calendar" | "numbers" | "tools" | "adjectives";
 
 // Un élément : un mois, un jour, un nombre... (RuleElement en Rust).
 export type RuleElement = {
@@ -509,6 +512,7 @@ export type RulePart = {
   lessons: string[];
   counter: Counter | null; // seulement pour un compteur
   seen: boolean;
+  card_count: number; // cartes existantes, supprimées si on décoche
   elements: RuleElement[];
 };
 
@@ -517,4 +521,15 @@ export type JapaneseDate = {
   written: string; // "十二月四日（金）"
   kana: string; // "じゅうにがつ よっか きんようび"
   french: string; // "vendredi 4 décembre"
+};
+
+// Un adjectif de la base et ses 4 formes polies (onglet Adjectifs). forms vide : il ne se
+// conjugue pas automatiquement (adjectif en -i sans い final).
+export type AdjectiveForms = {
+  item_id: number;
+  kana: string;
+  kanji: string | null;
+  adjective_type: "i_adjective" | "na_adjective";
+  meaning: string;
+  forms: { form: AdjectiveForm; kana: string; kanji: string | null }[];
 };

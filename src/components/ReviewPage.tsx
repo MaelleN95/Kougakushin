@@ -25,7 +25,7 @@ import KanjiWords from "./KanjiWords";
 import LessonOptions from "./LessonOptions";
 import MeaningTags from "./MeaningTags";
 import { shuffled } from "../utils";
-import { VERB_FORMS } from "../verbForms";
+import { formName } from "../adjectiveForms";
 import PageHeader from "./PageHeader";
 import Seal from "./Seal";
 import Sheet from "./Sheet";
@@ -120,7 +120,7 @@ function Question({
               <Furigana kanji={question_kanji} kana={question_kana} show={showFurigana} />
             )}
           </p>
-          <p className="text-lg text-muted">{VERB_FORMS[card.conjugation.form].name} ?</p>
+          <p className="text-lg text-muted">{formName(card.conjugation.form)} ?</p>
         </div>
       );
     }

@@ -23,6 +23,7 @@ import type {
   ItemGrade,
   GradeChange,
   JapaneseDate,
+  AdjectiveForms,
   NumberBlock,
   RuleModule,
   RulePart,
@@ -177,6 +178,8 @@ export const api = {
   getJapaneseDate: () => invoke<JapaneseDate>("get_japanese_date"),
   // Lecture d'un prix par blocs (1 à 99 999).
   readNumber: (n: number) => invoke<NumberBlock[]>("read_number", { n }),
+  // Mes adjectifs et leurs 4 formes polies (onglet Adjectifs).
+  listAdjectiveForms: () => invoke<AdjectiveForms[]>("list_adjective_forms"),
 
   // null : fenêtre fermée sans choisir de fichier.
   exportData: () => invoke<string | null>("export_data"),

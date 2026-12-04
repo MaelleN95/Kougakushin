@@ -7,15 +7,23 @@ import { api, errorMessage } from "../api";
 import type { RulePart } from "../types";
 import Switch from "./Switch";
 
+// "12 éléments" ; pour un type d'adjectif, sans élément propre : ses cartes.
+function partSize(part: RulePart): string {
+  const n = part.elements.length;
+  if (n > 0) return `${n} ${n > 1 ? "éléments" : "élément"}`;
+  return part.seen ? `${part.card_count} cartes` : "4 cartes par adjectif";
+}
+
 type Props = {
   title: string;
   parts: RulePart[];
   onChange: (parts: RulePart[]) => void;
   // Interrupteurs rangés par groupe ("Compteurs", "Nombres") ; sans groupes, une seule liste.
   groups?: { label: string; ids: string[] }[];
+  hint?: string; // explication sous le titre, si le module crée ses cartes autrement
 };
 
-export default function RulePartsBar({ title, parts, onChange, groups }: Props) {
+export default function RulePartsBar({ title, parts, onChange, groups, hint }: Props) {
   // Parties dont le décochage attend une confirmation (une seule, ou toutes).
   const [pendingOff, setPendingOff] = useState<RulePart[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -53,7 +61,7 @@ export default function RulePartsBar({ title, parts, onChange, groups }: Props) 
     else save(parts.filter((p) => !p.seen), true);
   }
 
-  const cardCount = (pendingOff ?? []).reduce((sum, p) => sum + p.elements.length * 2, 0);
+  const cardCount = (pendingOff ?? []).reduce((sum, p) => sum + p.card_count, 0);
 
   return (
     <div className="flex flex-col gap-3">
@@ -67,8 +75,8 @@ export default function RulePartsBar({ title, parts, onChange, groups }: Props) 
             </span>
           </span>
           <span className="text-xs text-muted">
-            Coche chaque partie quand elle a été vue en cours : ses cartes arrivent alors dans
-            Réviser, dans les deux sens.
+            {hint ??
+              "Coche chaque partie quand elle a été vue en cours : ses cartes arrivent alors dans Réviser, dans les deux sens."}
           </span>
         </div>
         <button
@@ -105,7 +113,7 @@ export default function RulePartsBar({ title, parts, onChange, groups }: Props) 
                   <span className="flex min-w-0 flex-col">
                     <span className="text-[13px] font-medium">{part.name}</span>
                     <span className="text-[11px] text-muted">
-                      {part.elements.length} {part.elements.length > 1 ? "éléments" : "élément"}
+                      {partSize(part)}
                       {/* Mobile : l'interrupteur suffit à dire l'état. */}
                       <span className="max-sm:hidden">
                         {" "}

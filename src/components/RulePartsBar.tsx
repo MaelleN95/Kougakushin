@@ -93,19 +93,24 @@ export default function RulePartsBar({ title, parts, onChange, groups }: Props) 
               {group.label}
             </span>
           )}
-          <div className="flex flex-wrap gap-2">
+          {/* Mobile : deux colonnes, sinon une longue pile d'interrupteurs. */}
+          <div className="flex flex-wrap gap-2 max-sm:grid max-sm:grid-cols-2">
             {parts
               .filter((p) => group.ids.includes(p.id))
               .map((part) => (
                 <div
                   key={part.id}
-                  className="inline-flex min-h-12 items-center gap-3 rounded-[2px] border border-line px-3 max-sm:w-full max-sm:justify-between"
+                  className="inline-flex min-h-12 items-center gap-3 rounded-[2px] border border-line px-3 max-sm:justify-between max-sm:px-2.5 max-sm:py-1.5"
                 >
-                  <span className="flex flex-col">
+                  <span className="flex min-w-0 flex-col">
                     <span className="text-[13px] font-medium">{part.name}</span>
                     <span className="text-[11px] text-muted">
-                      {part.elements.length} éléments ·{" "}
-                      {part.seen ? "vu en cours" : "pas encore vu"}
+                      {part.elements.length} {part.elements.length > 1 ? "éléments" : "élément"}
+                      {/* Mobile : l'interrupteur suffit à dire l'état. */}
+                      <span className="max-sm:hidden">
+                        {" "}
+                        · {part.seen ? "vu en cours" : "pas encore vu"}
+                      </span>
                     </span>
                   </span>
                   <Switch

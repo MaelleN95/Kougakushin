@@ -476,7 +476,7 @@ export type GradeChange = {
 // --- Carnet de règles (D131 A) ---
 
 // Module du carnet = un onglet de Grammaire.
-export type RuleModule = "calendar" | "numbers";
+export type RuleModule = "calendar" | "numbers" | "tools";
 
 // Un élément : un mois, un jour, un nombre... (RuleElement en Rust).
 export type RuleElement = {
@@ -487,6 +487,8 @@ export type RuleElement = {
   irregular: boolean; // sceau rouge 例 (D136 B)
   rule: string | null; // explication propre à l'élément
   marked: string | null; // lecture avec la partie qui change entre crochets : "い[っぽ]ん"
+  example_jp: string | null; // phrase d'exemple (mots interrogatifs)
+  example_fr: string | null;
 };
 
 // Ce qu'un compteur ajoute à sa partie (case de l'onglet Compter).

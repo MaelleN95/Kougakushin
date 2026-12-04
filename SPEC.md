@@ -196,7 +196,8 @@ Démarrage après quelques jours d'usage réel de la V1 (D25). Ordre de réalisa
    - Grades (D141 A) : pas de grade pour les cartes du carnet ; elles comptent dans les révisions du jour, la série et "à revoir".
    - Calendrier et nombres (fait le 2026-12-04) : onglets Calendrier (date du jour, mois en cours, douze mois) et Compter (nombres de 1 à 1 000 000), cartes dans Réviser, date du jour en haut de Réviser. La fiche des prix par blocs est faite avec les compteurs.
    - Compteurs (fait le 2026-12-04) : つ, 個, 人, 冊, 本, 枚, 歳 (de 1 à 10, plus はたち), un interrupteur par compteur. Dans l'onglet Compter : choix du compteur puis du nombre, avec la partie qui change en cuivre, la règle et la question (なんぼん...). Fiche "les grands nombres, par les prix" : un prix de 1 à 99 999 lu par blocs (万, 千, 百, 十, unités), les blocs irréguliers expliqués.
-   - Ordre de réalisation : noms des formes (fait), calendrier et nombres (fait), compteurs (fait), mots-outils, adjectifs, défis ; puis l'audit UX/UI.
+   - Mots-outils (fait le 2026-12-04) : こそあど en trois lignes (une chose, un lieu, + nom), avec une scène わたし / あなた où l'on choisit où est la chose, et 11 mots interrogatifs (だれ, なに / なん, いつ, なんじ, なんじかん, いくつ, なん + compteur, いくら, どうやって, どう, どんな), chacun avec un exemple écrit pour l'application et sa traduction. どこ n'a ses cartes que dans la ligne "un lieu" de こそあど, pour ne pas les avoir en double.
+   - Ordre de réalisation : noms des formes (fait), calendrier et nombres (fait), compteurs (fait), mots-outils (fait), adjectifs, défis ; puis l'audit UX/UI.
 
 **Abandonnés** (trop coûteux pour le gain en usage perso) : comptes/authentification, API REST locale, référentiels JLPT et évaluation initiale, Google Drive OAuth, file d'attente IA avec priorités, collections (remplacées par le filtre par leçon).
 

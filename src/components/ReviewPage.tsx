@@ -179,7 +179,7 @@ function Answer({
 }) {
   // Carnet : l'écriture et la lecture, le sens, le sceau 例 et la règle d'une irrégularité.
   if (card.rule !== null) {
-    const { written, kana, marked, prompt, irregular, rule } = card.rule;
+    const { written, kana, marked, prompt, irregular, rule, example_jp, example_fr } = card.rule;
     return (
       <div className="flex w-full flex-col items-center gap-3">
         {card.direction === "rule_produce" && (
@@ -194,6 +194,13 @@ function Answer({
           <p className="mt-2 w-full border-t border-dashed border-line pt-3.5 text-left text-[15px] leading-relaxed text-muted">
             {rule}
           </p>
+        )}
+        {example_jp && (
+          <div className="flex w-full flex-col gap-1 border-t border-dashed border-line pt-3.5 text-left">
+            <span className="text-xs text-muted">Exemple</span>
+            <p className="font-jp text-xl leading-relaxed">{example_jp}</p>
+            {example_fr && <span className="text-sm text-muted">{example_fr}</span>}
+          </div>
         )}
       </div>
     );

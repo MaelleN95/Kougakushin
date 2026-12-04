@@ -191,7 +191,11 @@ Démarrage après quelques jours d'usage réel de la V1 (D25). Ordre de réalisa
    - Noms des formes verbales (D134 A, fait le 2026-12-04) : nom français, nom japonais entre parenthèses, registre (poli, familier ou les deux) et quand s'en servir, par exemple "Forme longue (masu)", poli, "inconnus, professeurs, travail" (`src/verbForms.ts`). Les consignes de l'IA gardent leurs noms japonais.
    - Adjectifs et noms (D135 A) : présent, négatif, passé et passé négatif des adjectifs en い et en な et du nom + です, dans le même modèle que les verbes (pièges いい => よくない, きれい adjectif en な).
    - Suivi des défis (D138 A) : chaque réponse est enregistrée (élément, juste ou faux, date) dans une table à part, sauvegardée, sans toucher aux cartes FSRS. Fin de défi : score, record, liste "À retravailler" avec la bonne réponse et la règle. Dans le carnet : les 5 dernières réponses de chaque élément (points verts ou rouges) et le taux de réussite sur 30 jours de chaque partie. Un défi "Mes erreurs" tire d'abord les éléments ratés.
-   - Ordre de réalisation : noms des formes (fait), calendrier et nombres (avec la date du jour en haut de Réviser), compteurs, mots-outils, adjectifs ; puis l'audit UX/UI.
+   - Stockage (D139 A) : une carte appartient soit à un élément (`item_id`), soit à une règle du carnet (`rule_key`, par exemple `calendar.months:4`). Le contenu des règles est écrit en Rust (module `rules`) ; la base garde la clé, l'état FSRS et les parties cochées (table `rule_part_seen`). Sauvegarde en version 7.
+   - Révision (D140 A) : les cartes du carnet se mêlent à la session "Toutes les leçons" et sont exclues dès qu'on choisit une leçon, un topic, un manuel ou les kanji. Le choix de leçon de Réviser gagne une entrée "Carnet de règles" pour les réviser seules.
+   - Grades (D141 A) : pas de grade pour les cartes du carnet ; elles comptent dans les révisions du jour, la série et "à revoir".
+   - Calendrier et nombres (fait le 2026-12-04) : onglets Calendrier (date du jour, mois en cours, douze mois) et Compter (nombres de 1 à 1 000 000), cartes dans Réviser, date du jour en haut de Réviser. Restent la fiche des prix par blocs et les défis.
+   - Ordre de réalisation : noms des formes (fait), calendrier et nombres (fait), compteurs, mots-outils, adjectifs, défis ; puis l'audit UX/UI.
 
 **Abandonnés** (trop coûteux pour le gain en usage perso) : comptes/authentification, API REST locale, référentiels JLPT et évaluation initiale, Google Drive OAuth, file d'attente IA avec priorités, collections (remplacées par le filtre par leçon).
 

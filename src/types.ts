@@ -178,7 +178,9 @@ export type Direction =
   | "conjugation"
   | "kanji_meaning" // fiche kanji : caractère => sens
   | "kanji_readings" // fiche kanji : caractère => lectures
-  | "usage"; // employer le mot dans une traduction (D108 A), jamais dans Réviser
+  | "usage" // employer le mot dans une traduction (D108 A), jamais dans Réviser
+  | "rule_produce" // carnet de règles (D136 B) : consigne française => japonais
+  | "rule_recognize"; // carnet de règles : japonais => sens
 
 // Question d'une carte de conjugaison (calculée par Rust).
 export type ConjugationQuiz = {
@@ -189,12 +191,17 @@ export type ConjugationQuiz = {
   answer_kanji: string | null;
 };
 
+// Question d'une carte du carnet de règles (RuleQuiz en Rust) : l'élément et sa partie.
+export type RuleQuiz = RuleElement & { part_name: string };
+
 // Carte à réviser (miroir de ReviewCard dans src-tauri/src/cards/model.rs).
 export type ReviewCard = {
   card_id: number;
   direction: Direction;
   conjugation: ConjugationQuiz | null; // rempli seulement pour direction = "conjugation"
-  item_id: number; // pour retrouver le grade du mot (D100 A)
+  // Pour retrouver le grade du mot (D100 A) ; null pour une carte du carnet, sans grade (D141 A).
+  item_id: number | null;
+  rule: RuleQuiz | null; // rempli seulement pour rule_produce et rule_recognize
   state: ReviewState;
   kana: string | null; // null pour une fiche kanji
   romaji: string | null;
@@ -216,12 +223,13 @@ export type ReviewResult = {
 };
 
 // Cartes d'une session : une leçon, un manuel entier, ou tout ({}).
-// kanjiOnly : session de l'onglet Kanji (D70 B).
+// kanjiOnly : session de l'onglet Kanji (D70 B). rulesOnly : le carnet de règles seul (D140 A).
 export type ReviewScope = {
   lessonId?: number;
   bookId?: number;
   topicId?: number;
   kanjiOnly?: boolean;
+  rulesOnly?: boolean;
 };
 
 // Case de la grille des kanji (list_kanji_progress).
@@ -463,4 +471,36 @@ export type GradeChange = {
   kind: "grade" | "usage";
   from: Grade;
   to: Grade;
+};
+
+// --- Carnet de règles (D131 A) ---
+
+// Module du carnet = un onglet de Grammaire.
+export type RuleModule = "calendar" | "numbers";
+
+// Un élément : un mois, un jour, un nombre... (RuleElement en Rust).
+export type RuleElement = {
+  key: string; // "calendar.months:4" : partie, deux-points, valeur
+  prompt: string; // en français : "avril", "le 4 du mois", "300"
+  kana: string; // lecture ; deux lectures possibles : "よん / し"
+  written: string; // "四月", "三百"
+  irregular: boolean; // sceau rouge 例 (D136 B)
+  rule: string | null; // explication propre à l'élément
+};
+
+// Une partie d'un module, avec son interrupteur "vu en cours" (D137 A).
+export type RulePart = {
+  id: string; // "calendar.months"
+  name: string;
+  summary: string; // la règle de la partie en une phrase
+  lessons: string[];
+  seen: boolean;
+  elements: RuleElement[];
+};
+
+// Date du jour en japonais (bandeau de Réviser et du Calendrier).
+export type JapaneseDate = {
+  written: string; // "十二月四日（金）"
+  kana: string; // "じゅうにがつ よっか きんようび"
+  french: string; // "vendredi 4 décembre"
 };

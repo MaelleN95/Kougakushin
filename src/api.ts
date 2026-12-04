@@ -22,6 +22,9 @@ import type {
   WordProgress,
   ItemGrade,
   GradeChange,
+  JapaneseDate,
+  RuleModule,
+  RulePart,
   UsageSentence,
   KanjiWord,
   SameKanaWord,
@@ -165,6 +168,12 @@ export const api = {
   updateParticleUsage: (id: number, input: ParticleUsageInput) =>
     invoke<ParticleUsage>("update_particle_usage", { id, input }),
   deleteParticleUsage: (id: number) => invoke<null>("delete_particle_usage", { id }),
+
+  // Carnet de règles (D131 A). Décocher une partie supprime ses cartes : confirmer avant.
+  listRuleParts: (module: RuleModule) => invoke<RulePart[]>("list_rule_parts", { module }),
+  setRulePartSeen: (part: string, seen: boolean) =>
+    invoke<RulePart>("set_rule_part_seen", { part, seen }),
+  getJapaneseDate: () => invoke<JapaneseDate>("get_japanese_date"),
 
   // null : fenêtre fermée sans choisir de fichier.
   exportData: () => invoke<string | null>("export_data"),

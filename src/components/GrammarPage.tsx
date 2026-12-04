@@ -1,16 +1,27 @@
-// Onglet "Grammaire" (D47, D126 A) : tout ce que je déclare connaître, au même endroit.
-// En-tête avec les comptes, cases des formes verbales, puis grille des particules et fiche de
-// la particule choisie. Les points de grammaire des leçons restent dans Éléments (lien).
+// Onglet "Grammaire" (D47, D126 A), devenu le carnet de règles (D131 A) : une rubrique par
+// onglet. Conjugaison (formes verbales connues), Particules, Compter (nombres), Calendrier.
+// Les points de grammaire des leçons restent dans Éléments (lien).
 // L'écran lit les formes et les emplois une fois, et les sections les mettent à jour : les
 // comptes de l'en-tête suivent chaque clic.
 
 import { useEffect, useState } from "react";
+import CalendarTab from "./CalendarTab";
+import NumbersTab from "./NumbersTab";
 import { api, errorMessage } from "../api";
 import { pageKanji } from "../pages";
 import type { ConjugationFormState, ParticleUsage } from "../types";
 import KnownFormsSection from "./KnownFormsSection";
 import PageHeader from "./PageHeader";
 import ParticlesSection from "./ParticlesSection";
+
+// Rubriques du carnet, dans l'ordre des onglets.
+const TABS = [
+  { id: "conjugation", label: "Conjugaison" },
+  { id: "particles", label: "Particules" },
+  { id: "counting", label: "Compter" },
+  { id: "calendar", label: "Calendrier" },
+] as const;
+type Tab = (typeof TABS)[number]["id"]; // "conjugation" | "particles" | ...
 
 type Props = {
   onShowGrammarItems: () => void; // ouvre Éléments filtré sur les points de grammaire
@@ -21,6 +32,7 @@ export default function GrammarPage({ onShowGrammarItems }: Props) {
   const [usages, setUsages] = useState<ParticleUsage[] | null>(null);
   const [grammarCount, setGrammarCount] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("conjugation");
 
   async function reloadUsages() {
     try {
@@ -63,9 +75,28 @@ export default function GrammarPage({ onShowGrammarItems }: Props) {
           </button>
         }
       />
+      <nav aria-label="Rubriques de grammaire" className="-mt-3 flex gap-1 overflow-x-auto border-b border-line-soft">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            aria-current={tab === t.id ? "page" : undefined}
+            onClick={() => setTab(t.id)}
+            className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap px-4 text-sm font-semibold max-sm:px-3 ${
+              tab === t.id ? "text-ink shadow-[inset_0_-2px_0_var(--color-copper)]" : "text-muted hover:text-ink"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
       {error && <p className="error">{error}</p>}
-      <KnownFormsSection forms={forms} onChange={setForms} />
-      <ParticlesSection usages={usages} onChange={setUsages} reload={reloadUsages} />
+      {tab === "conjugation" && <KnownFormsSection forms={forms} onChange={setForms} />}
+      {tab === "particles" && (
+        <ParticlesSection usages={usages} onChange={setUsages} reload={reloadUsages} />
+      )}
+      {tab === "counting" && <NumbersTab />}
+      {tab === "calendar" && <CalendarTab />}
     </section>
   );
 }

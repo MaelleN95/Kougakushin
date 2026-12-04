@@ -77,6 +77,8 @@ export const CARD_LABELS: Record<Direction, string> = {
   kanji_meaning: "Kanji → sens",
   kanji_readings: "Kanji → lectures",
   usage: "Utilisation en traduction",
+  rule_produce: "Carnet : français → japonais",
+  rule_recognize: "Carnet : japonais → français",
 };
 
 // Les trois compétences d'un mot (D112 A), dans l'ordre d'affichage.

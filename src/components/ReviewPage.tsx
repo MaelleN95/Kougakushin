@@ -29,6 +29,10 @@ import PageHeader from "./PageHeader";
 import Seal from "./Seal";
 import Sheet from "./Sheet";
 import { pageKanji } from "../pages";
+import TodayBanner from "./TodayBanner";
+
+// Valeur du menu de leçons pour le carnet de règles seul (D140 A).
+const RULES_CHOICE = "rules";
 
 // Boutons de notation : sans durée (la date suivante dépend de FSRS), avec ce que la note veut dire.
 // tone : "Bien" est la note la plus courante, mise en avant ; "À revoir" en rouge.
@@ -119,6 +123,25 @@ function Question({
         </div>
       );
     }
+    // Carnet de règles (D136 B) : "avril" => en japonais ? ; 四月 => sens et lecture ?
+    case "rule_produce":
+      if (card.rule === null) return null;
+      return (
+        <div className="space-y-2">
+          <p className={compact ? "text-2xl" : "text-4xl"}>{card.rule.prompt}</p>
+          <p className="text-lg text-muted">{card.rule.part_name} : en japonais ?</p>
+        </div>
+      );
+    case "rule_recognize":
+      if (card.rule === null) return null;
+      return (
+        <div className="space-y-2">
+          <p className={`font-jp ${big}`}>{card.rule.written}</p>
+          <p className="text-lg text-muted">{card.rule.part_name} : lecture et sens ?</p>
+        </div>
+      );
+    case "usage":
+      return null; // jamais dans Réviser (D108 A)
   }
 }
 
@@ -153,6 +176,27 @@ function Answer({
   showRomaji: boolean;
   showFurigana: boolean;
 }) {
+  // Carnet : l'écriture et la lecture, le sens, le sceau 例 et la règle d'une irrégularité.
+  if (card.rule !== null) {
+    const { written, kana, prompt, irregular, rule } = card.rule;
+    return (
+      <div className="flex w-full flex-col items-center gap-3">
+        {card.direction === "rule_produce" && (
+          <p className="font-jp text-5xl font-medium leading-[1.4]">{written}</p>
+        )}
+        <p className="flex items-center gap-3 font-jp text-3xl">
+          {kana}
+          {irregular && <Seal kanji="例" size={28} label="Lecture irrégulière" />}
+        </p>
+        {card.direction === "rule_recognize" && <p className="text-xl">{prompt}</p>}
+        {rule && (
+          <p className="mt-2 w-full border-t border-dashed border-line pt-3.5 text-left text-[15px] leading-relaxed text-muted">
+            {rule}
+          </p>
+        )}
+      </div>
+    );
+  }
   if (card.conjugation !== null) {
     const { answer_kana, answer_kanji } = card.conjugation;
     return (
@@ -240,11 +284,14 @@ const DIRECTION_LABELS = {
   kanji_meaning: "Kanji : sens",
   kanji_readings: "Kanji : lectures",
   usage: "Utilisation", // jamais dans Réviser (D108 A) : présent pour couvrir tous les sens
+  rule_produce: "Carnet de règles · français → japonais",
+  rule_recognize: "Carnet de règles · japonais → français",
 } as const; // as const : objet en lecture seule, valeurs gardées comme littéraux
 
 // Valeur du menu de leçons => portée de la session envoyée à Rust.
 function toScope(choice: string): ReviewScope {
   if (choice === "") return {};
+  if (choice === RULES_CHOICE) return { rulesOnly: true };
   if (choice.startsWith("book:")) return { bookId: Number(choice.slice(5)) };
   if (choice.startsWith("topic:")) return { topicId: Number(choice.slice(6)) };
   return { lessonId: Number(choice) };
@@ -253,6 +300,7 @@ function toScope(choice: string): ReviewScope {
 // Valeur du menu de leçons => texte du sous-titre ("Topic 2 - Ma famille").
 function scopeLabel(choice: string, lessons: Lesson[], books: Book[], topics: Topic[]): string {
   if (choice === "") return "Toutes les leçons";
+  if (choice === RULES_CHOICE) return "Carnet de règles";
   if (choice.startsWith("book:")) {
     return books.find((b) => b.id === Number(choice.slice(5)))?.title ?? "Manuel";
   }
@@ -286,7 +334,7 @@ export default function ReviewPage({
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [books, setBooks] = useState<Book[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]); // D62
-  // Valeur du menu : "" = tout, "12" = une leçon, "book:3" = un manuel entier,
+  // Valeur du menu : "" = tout, "rules" = le carnet de règles, "12" = une leçon, "book:3" = un manuel entier,
   // "topic:5" = un topic entier (D62).
   const [choice, setChoice] = useState("");
   // Réglages : romaji, furigana (modifiables ici par R et F, D84) et pas des nouvelles cartes.
@@ -469,11 +517,13 @@ export default function ReviewPage({
     return (
       <section className="space-y-7">
         <PageHeader kanji={headerKanji} title={title} />
+        <TodayBanner className="mx-auto w-full max-w-xl" />
         <div className="card mx-auto flex w-full max-w-xl flex-col gap-4 p-6">
           <label className="flex flex-col gap-1.5">
             <span className="text-sm font-medium">Leçons à réviser</span>
             <select className="field" value={choice} onChange={(e) => setChoice(e.target.value)}>
               <option value="">Toutes les leçons</option>
+              <option value={RULES_CHOICE}>Carnet de règles</option>
               <LessonOptions groups={groupLessons(lessons, books, topics)} withScopes />
             </select>
           </label>
@@ -546,7 +596,8 @@ export default function ReviewPage({
   }
 
   // --- Carte en cours ---
-  const grade = gradeOf.get(current.item_id);
+  // Carte du carnet : pas d'élément, donc pas de grade (D141 A).
+  const grade = current.item_id === null ? undefined : gradeOf.get(current.item_id);
   const remaining = queue.slice(index);
   return (
     <section className="space-y-7">

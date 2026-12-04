@@ -37,7 +37,8 @@ function CountersSection({ counters }: { counters: RulePart[] }) {
         </h3>
         <p className="text-[13px] text-muted">Choisis ce que tu comptes, puis combien.</p>
       </div>
-      <div role="group" aria-label="Choisir un compteur" className="grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-2">
+      {/* 7 compteurs : 4 + 3, ou une seule ligne quand la place suffit (jamais 6 + 1). */}
+      <div role="group" aria-label="Choisir un compteur" className="grid grid-cols-4 gap-2 xl:grid-cols-7">
         {counters.map((c) => {
           const on = c.id === part.id;
           return (
@@ -80,7 +81,7 @@ function CountersSection({ counters }: { counters: RulePart[] }) {
             {element.prompt}
             <RecentDots answers={part.recent[element.key]} />
           </p>
-          <p className="text-sm leading-relaxed">
+          <p className="break-keep text-sm leading-relaxed">
             {element.rule ?? (part.id === "counters.tsu" ? part.summary : regular)}
           </p>
           <p className="border-t border-dashed border-line pt-3 text-[13px] text-muted">
@@ -208,7 +209,11 @@ function PriceSection() {
   );
 }
 
-export default function CountingTab() {
+type Props = {
+  onChallenge: () => void; // lance le défi de 60 s du module (D148 A)
+};
+
+export default function CountingTab({ onChallenge }: Props) {
   const [parts, setParts] = useState<RulePart[] | null>(null);
   const [selected, setSelected] = useState<RuleElement | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -239,6 +244,7 @@ export default function CountingTab() {
     <div className="flex flex-col gap-6">
       <RulePartsBar
         title="Compter"
+        onChallenge={onChallenge}
         parts={parts}
         onChange={setParts}
         groups={[
@@ -261,7 +267,8 @@ export default function CountingTab() {
             </h3>
             <p className="text-[13px] text-muted">{part.summary}</p>
           </div>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-2">
+          {/* 160 px : きゅうじゅうきゅう (99) tient sur une ligne. */}
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-2">
             {part.elements.map((e) => {
               const on = selected?.key === e.key;
               return (
@@ -281,7 +288,7 @@ export default function CountingTab() {
                 >
                   <span className="text-[13px] font-semibold">{e.prompt}</span>
                   <span className="font-jp text-lg">{e.written}</span>
-                  <span className={`font-jp text-sm ${e.irregular ? "font-bold text-copper" : ""}`}>
+                  <span className={`whitespace-nowrap font-jp text-sm ${e.irregular ? "font-bold text-copper" : ""}`}>
                     {e.kana}
                   </span>
                   <RecentDots answers={part.recent[e.key]} />
@@ -295,7 +302,7 @@ export default function CountingTab() {
               <span className="font-jp text-3xl">{selected.written}</span>
               <span className="font-jp text-2xl">{selected.kana}</span>
               {selected.irregular && <Seal kanji="例" size={28} label="Lecture irrégulière" />}
-              <p className="min-w-0 flex-[1_1_260px] text-sm leading-relaxed text-muted">
+              <p className="min-w-0 flex-[1_1_260px] break-keep text-sm leading-relaxed text-muted">
                 {selected.rule ?? part.summary}
               </p>
             </div>

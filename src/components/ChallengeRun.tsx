@@ -2,6 +2,8 @@
 // suivante ; une erreur montre la bonne réponse et la règle, puis attend "Suivante" (Entrée).
 // Le chrono ne s'arrête pas pendant la correction : lire la règle coûte du temps, c'est voulu.
 // Les réponses partent à Rust à la fin, qui vérifie lui-même lesquelles sont justes.
+// Défi quitté en route (autre onglet, autre page, après confirmation : D149 A) : les réponses
+// déjà données partent quand même, par onLeave.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChallengeQuestion, ChallengeStart, GivenAnswer } from "../types";
@@ -32,9 +34,10 @@ type Props = {
   seal: string; // kanji du sceau du défi
   start: ChallengeStart;
   onFinish: (answers: GivenAnswer[]) => void;
+  onLeave: (answers: GivenAnswer[]) => void; // composant retiré avant la fin du défi
 };
 
-export default function ChallengeRun({ name, seal, start, onFinish }: Props) {
+export default function ChallengeRun({ name, seal, start, onFinish, onLeave }: Props) {
   const [order, setOrder] = useState(() => draw(start.questions));
   const [index, setIndex] = useState(0);
   const [round, setRound] = useState(0); // tour complet des questions, pour remélanger les choix
@@ -80,6 +83,19 @@ export default function ChallengeRun({ name, seal, start, onFinish }: Props) {
       setRound((r) => r + 1);
     }
   }
+
+  // Retrait du composant avant la fin : on enregistre ce qui a été répondu. La ref garde la
+  // dernière version de onLeave, car le nettoyage ci-dessous est posé une seule fois.
+  const leave = useRef(onLeave);
+  leave.current = onLeave;
+  useEffect(
+    () => () => {
+      if (finished.current || answers.current.length === 0) return;
+      finished.current = true;
+      leave.current(answers.current);
+    },
+    [],
+  );
 
   // Chrono : un rendu toutes les 200 ms ; à zéro, le défi s'arrête.
   useEffect(() => {
@@ -193,7 +209,7 @@ export default function ChallengeRun({ name, seal, start, onFinish }: Props) {
                 right ? "border-ok bg-ok-soft" : "border-danger bg-danger-soft"
               }`}
             >
-              <span className="min-w-0 flex-[1_1_260px] text-sm leading-normal">
+              <span className="min-w-0 flex-[1_1_260px] break-keep text-sm leading-normal">
                 <b>{right ? "Bien vu." : "Pas tout à fait."}</b>{" "}
                 {!right && (
                   <>

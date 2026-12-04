@@ -54,7 +54,9 @@ function FormsTable({ parts }: { parts: RulePart[] }) {
           Les formes polies ont leurs cartes ; les familières sont là pour les reconnaître.
         </p>
       </div>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-3">
+      {/* break-keep : une forme ne se coupe jamais au milieu. Pour que les trois cartes tiennent
+          côte à côte, la forme familière est sous la forme polie (2 colonnes, pas 3). */}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-3">
         {EXAMPLES.map((example) => {
           const part = parts.find((p) => p.id === example.part);
           return (
@@ -66,17 +68,14 @@ function FormsTable({ parts }: { parts: RulePart[] }) {
                 <span className="text-[15px] font-semibold">{part?.name}</span>
                 <span className="font-jp text-sm text-muted">{example.title}</span>
               </div>
-              <table className="w-full border-collapse text-sm">
+              <table className="w-full border-collapse break-keep text-sm">
                 <thead>
                   <tr className="text-left text-xs text-muted">
                     <th scope="col" className="py-1 pr-2 font-medium">
                       Forme
                     </th>
-                    <th scope="col" className="py-1 pr-2 font-medium">
-                      Poli
-                    </th>
                     <th scope="col" className="py-1 font-medium">
-                      Familier
+                      Poli <span className="font-normal">/ familier</span>
                     </th>
                   </tr>
                 </thead>
@@ -86,11 +85,13 @@ function FormsTable({ parts }: { parts: RulePart[] }) {
                       <th scope="row" className="py-2 pr-2 text-left text-xs font-medium text-muted">
                         {ADJECTIVE_FORMS[form].name.replace(" poli", "")}
                       </th>
-                      <td className="py-2 pr-2 font-jp text-[15px]">
-                        <MarkedReading text={example.polite[i]} />
-                      </td>
-                      <td className="py-2 font-jp text-[13px] text-muted">
-                        <MarkedReading text={example.familiar[i]} />
+                      <td className="py-2 font-jp">
+                        <span className="block text-[15px]">
+                          <MarkedReading text={example.polite[i]} />
+                        </span>
+                        <span className="block text-[13px] text-muted">
+                          <MarkedReading text={example.familiar[i]} />
+                        </span>
                       </td>
                     </tr>
                   ))}
@@ -111,11 +112,12 @@ function Pitfalls() {
       <h3 id="adj-pitfalls-title" className="text-[17px] font-semibold">
         Pièges
       </h3>
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-2">
+      {/* 4 pièges : 2 colonnes, jamais 3 + 1 seul en bas. */}
+      <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {PITFALLS.map((p) => (
           <li key={p.word} className="flex gap-3 rounded-[2px] border border-seal/50 bg-seal/10 px-4 py-3">
             <span className="shrink-0 whitespace-nowrap font-jp text-lg">{p.word}</span>
-            <span className="text-[13px] leading-normal text-muted">{p.text}</span>
+            <span className="break-keep text-[13px] leading-normal text-muted">{p.text}</span>
           </li>
         ))}
       </ul>
@@ -192,7 +194,11 @@ function MyAdjectives({ adjectives, parts }: { adjectives: AdjectiveForms[]; par
   );
 }
 
-export default function AdjectivesTab() {
+type Props = {
+  onChallenge: () => void; // lance le défi de 60 s du module (D148 A)
+};
+
+export default function AdjectivesTab({ onChallenge }: Props) {
   const [parts, setParts] = useState<RulePart[] | null>(null);
   const [adjectives, setAdjectives] = useState<AdjectiveForms[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -224,6 +230,7 @@ export default function AdjectivesTab() {
     <div className="flex flex-col gap-6">
       <RulePartsBar
         title="Adjectifs"
+        onChallenge={onChallenge}
         parts={parts}
         onChange={setParts}
         hint="Coche chaque type quand il a été vu en cours : chacun de tes adjectifs de ce type reçoit 4 cartes (ses formes polies), et le nom + です ses 4 fins."

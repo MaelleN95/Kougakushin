@@ -21,7 +21,11 @@ function IrregularMark({ className = "" }: { className?: string }) {
   return <span aria-hidden="true" className={`inline-block h-2 w-2 rounded-[1px] bg-seal ${className}`} />;
 }
 
-export default function CalendarTab() {
+type Props = {
+  onChallenge: () => void; // lance le défi de 60 s du module (D148 A)
+};
+
+export default function CalendarTab({ onChallenge }: Props) {
   const [parts, setParts] = useState<RulePart[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Mois affiché : celui d'aujourd'hui (heure locale).
@@ -63,7 +67,7 @@ export default function CalendarTab() {
 
   return (
     <div className="flex flex-col gap-6">
-      <RulePartsBar title="Calendrier" parts={parts} onChange={setParts} />
+      <RulePartsBar title="Calendrier" onChallenge={onChallenge} parts={parts} onChange={setParts} />
       <TodayBanner />
 
       <div className="flex flex-wrap items-start gap-5">

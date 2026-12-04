@@ -183,7 +183,11 @@ function QuestionsSection({ questions }: { questions: RulePart[] }) {
   );
 }
 
-export default function ToolsTab() {
+type Props = {
+  onChallenge: () => void; // lance le défi de 60 s du module (D148 A)
+};
+
+export default function ToolsTab({ onChallenge }: Props) {
   const [parts, setParts] = useState<RulePart[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -213,6 +217,7 @@ export default function ToolsTab() {
     <div className="flex flex-col gap-6">
       <RulePartsBar
         title="Mots-outils"
+        onChallenge={onChallenge}
         parts={parts}
         onChange={setParts}
         groups={[

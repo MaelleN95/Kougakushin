@@ -6,6 +6,7 @@ import ConversationPage from "./components/ConversationPage";
 import ItemsPage from "./components/ItemsPage";
 import LessonsPage from "./components/LessonsPage";
 import GrammarPage from "./components/GrammarPage";
+import LeaveChallengeDialog from "./components/LeaveChallengeDialog";
 import ReviewPage from "./components/ReviewPage";
 import SettingsPage from "./components/SettingsPage";
 import Sidebar from "./components/Sidebar";
@@ -32,19 +33,43 @@ export default function App() {
   // Filtre de départ d'Éléments quand on y arrive depuis un autre écran ("Voir ses éléments"
   // dans Leçons, points de grammaire dans Grammaire). La barre latérale l'efface.
   const [itemsFilter, setItemsFilter] = useState<ItemFilter | undefined>(undefined);
-  const navigate = useCallback((next: Page) => {
-    setItemsFilter(undefined);
-    setPage(next);
+
+  // Défi du carnet en cours (D149 A) : tout changement d'écran ou d'onglet du carnet passe
+  // d'abord par une confirmation. leaving : l'action en attente de la réponse.
+  const challengeRunning = useRef(false);
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  const guard = useCallback((action: () => void) => {
+    if (challengeRunning.current) setLeaving(() => action); // forme fonction : on range action, sans l'appeler
+    else action();
   }, []);
-  const showItems = (filter: ItemFilter) => {
-    setItemsFilter(filter);
-    setPage("items");
-  };
+  const setChallengeRunning = useCallback((running: boolean) => {
+    challengeRunning.current = running;
+  }, []);
+  const stayInChallenge = useCallback(() => setLeaving(null), []);
+
+  const navigate = useCallback(
+    (next: Page) => {
+      // Même écran : rien ne change, sauf le filtre d'Éléments effacé ; pas de confirmation.
+      if (next === currentPage.current) return setItemsFilter(undefined);
+      guard(() => {
+        setItemsFilter(undefined);
+        setPage(next);
+      });
+    },
+    [guard],
+  );
+  const showItems = (filter: ItemFilter) =>
+    guard(() => {
+      setItemsFilter(filter);
+      setPage("items");
+    });
 
   const openAdd = useCallback(() => {
-    if (currentPage.current !== "add") returnTo.current = currentPage.current;
-    setPage("add");
-  }, []);
+    guard(() => {
+      if (currentPage.current !== "add") returnTo.current = currentPage.current;
+      setPage("add");
+    });
+  }, [guard]);
   const closeAdd = useCallback(() => setPage(returnTo.current), []);
 
   // Thème enregistré (D82), appliqué au démarrage. En cas d'erreur, le thème sombre
@@ -119,7 +144,11 @@ export default function App() {
           {page === "conversation" && <ConversationPage />}
           {page === "items" && <ItemsPage onAdd={openAdd} initialFilter={itemsFilter} />}
           {page === "grammar" && (
-            <GrammarPage onShowGrammarItems={() => showItems({ active: true, kind: "grammar" })} />
+            <GrammarPage
+              onShowGrammarItems={() => showItems({ active: true, kind: "grammar" })}
+              guard={guard}
+              onChallengeRunning={setChallengeRunning}
+            />
           )}
           {page === "stats" && <StatsPage onTranslate={() => setPage("translation")} onShowItems={() => setPage("items")} />}
           {page === "lessons" && (
@@ -128,6 +157,15 @@ export default function App() {
           {page === "settings" && <SettingsPage />}
         </div>
       </main>
+      {leaving !== null && (
+        <LeaveChallengeDialog
+          onStay={stayInChallenge}
+          onLeave={() => {
+            setLeaving(null);
+            leaving();
+          }}
+        />
+      )}
     </div>
   );
 }

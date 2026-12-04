@@ -1,8 +1,9 @@
 // Onglet "Défis" du carnet de règles (D132 A, D138 A) : un défi de 60 s par module, plus
 // "Mes erreurs". Chaque défi a son record et son sceau (gagné à 20 bonnes réponses).
 // L'écran passe par trois états : la liste, le défi en cours, le bilan.
+// Un défi peut aussi être lancé depuis l'onglet de son module (D148 A) : autoStart.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { ChallengeKind, ChallengeReport, ChallengeStart, ChallengeSummary, GivenAnswer } from "../types";
 import ChallengeReportView from "./ChallengeReportView";
@@ -10,27 +11,32 @@ import ChallengeRun from "./ChallengeRun";
 import Seal from "./Seal";
 import { Loading, Skeleton } from "./Skeleton";
 
-// Kanji du sceau de chaque défi, et ce qu'il interroge.
-const CHALLENGES: Record<ChallengeKind, { seal: string; about: string; empty: string }> = {
+// Kanji du sceau de chaque défi, ce qu'il interroge, et l'onglet où cocher ses parties
+// (tab : libellé de l'onglet ; absent pour "Mes erreurs", qui n'a pas d'onglet).
+const CHALLENGES: Record<ChallengeKind, { seal: string; about: string; empty: string; tab?: string }> = {
   calendar: {
     seal: "暦",
     about: "Mois, jours de la semaine, jours du mois.",
-    empty: "Coche une partie dans l'onglet Calendrier.",
+    empty: "Aucune partie cochée \"vu en cours\" pour l'instant.",
+    tab: "Calendrier",
   },
   numbers: {
     seal: "数",
     about: "Nombres et compteurs : さんぼん, ろっぴゃく...",
-    empty: "Coche une partie dans l'onglet Compter.",
+    empty: "Aucune partie cochée \"vu en cours\" pour l'instant.",
+    tab: "Compter",
   },
   tools: {
     seal: "指",
     about: "こそあど et mots pour poser une question.",
-    empty: "Coche une partie dans l'onglet Mots-outils.",
+    empty: "Aucune partie cochée \"vu en cours\" pour l'instant.",
+    tab: "Mots-outils",
   },
   adjectives: {
     seal: "形",
     about: "Les 4 formes polies de tes adjectifs, et le nom + です.",
-    empty: "Coche un type dans l'onglet Adjectifs.",
+    empty: "Aucun type d'adjectif coché \"vu en cours\" pour l'instant.",
+    tab: "Adjectifs",
   },
   errors: {
     seal: "誤",
@@ -45,7 +51,14 @@ type Screen =
   | { mode: "saving"; kind: ChallengeKind; answers: GivenAnswer[] }
   | { mode: "report"; kind: ChallengeKind; report: ChallengeReport };
 
-export default function ChallengesTab() {
+type Props = {
+  autoStart: ChallengeKind | null; // défi à lancer dès l'ouverture (bouton "Défi" d'un module)
+  onAutoStarted: () => void;
+  onRunningChange: (running: boolean) => void; // défi en cours : la coque confirme avant de quitter
+  onOpenModule: (kind: ChallengeKind) => void; // ouvre l'onglet où cocher les parties du défi
+};
+
+export default function ChallengesTab({ autoStart, onAutoStarted, onRunningChange, onOpenModule }: Props) {
   const [list, setList] = useState<ChallengeSummary[] | null>(null);
   const [screen, setScreen] = useState<Screen>({ mode: "list" });
   const [busy, setBusy] = useState(false);
@@ -64,6 +77,22 @@ export default function ChallengesTab() {
     reload();
   }, []);
 
+  // Lancement demandé par un module : une seule fois, puis la demande est effacée.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (autoStart === null || autoStarted.current) return;
+    autoStarted.current = true;
+    onAutoStarted();
+    launch(autoStart);
+  }, [autoStart]);
+
+  // La coque sait si un défi tourne (D149 A) ; au retrait de l'onglet, plus aucun ne tourne.
+  const running = screen.mode === "run";
+  useEffect(() => {
+    onRunningChange(running);
+  }, [running]);
+  useEffect(() => () => onRunningChange(false), []);
+
   async function launch(kind: ChallengeKind) {
     setBusy(true);
     try {
@@ -76,6 +105,12 @@ export default function ChallengesTab() {
     } finally {
       setBusy(false);
     }
+  }
+
+  // Défi quitté en route (D149 A) : l'écran n'est plus là pour afficher un bilan ou une erreur,
+  // l'envoi part seul et un échec est seulement journalisé.
+  function saveInBackground(kind: ChallengeKind, answers: GivenAnswer[]) {
+    api.finishChallenge(kind, answers).catch((e) => console.error("Défi non enregistré :", errorMessage(e)));
   }
 
   // Envoi des réponses ; en cas d'échec, elles restent là pour réessayer.
@@ -100,6 +135,7 @@ export default function ChallengesTab() {
         seal={CHALLENGES[screen.kind].seal}
         start={screen.start}
         onFinish={(answers) => save(screen.kind, answers)}
+        onLeave={(answers) => saveInBackground(screen.kind, answers)}
       />
     );
   }
@@ -172,7 +208,12 @@ export default function ChallengesTab() {
               ? `${c.failed_count} à retravailler`
               : `${c.question_count} ${c.question_count > 1 ? "questions" : "question"}`;
           return (
-            <li key={c.kind} className="flex flex-col gap-3 rounded-[3px] border border-line bg-sheet p-4">
+            <li
+              key={c.kind}
+              className={`flex flex-col gap-3 rounded-[3px] border p-4 ${
+                playable ? "border-line bg-sheet" : "border-dashed border-line bg-transparent"
+              }`}
+            >
               <div className="flex items-start gap-3">
                 {c.seal ? (
                   <Seal kanji={info.seal} size={40} label={`Sceau ${info.seal} gagné`} />
@@ -185,21 +226,30 @@ export default function ChallengesTab() {
                   </span>
                 )}
                 <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-[15px] font-semibold">{c.name}</span>
+                  <span className={`text-[15px] font-semibold ${playable ? "" : "text-muted"}`}>{c.name}</span>
                   <span className="text-xs text-muted">
                     {detail} · record {c.record}
                   </span>
                 </div>
               </div>
               <p className="flex-1 text-[13px] leading-normal text-muted">{playable ? info.about : info.empty}</p>
-              <button
-                type="button"
-                className="btn-primary min-h-10 px-4"
-                disabled={!playable || busy}
-                onClick={() => launch(c.kind)}
-              >
-                Lancer le défi
-              </button>
+              {/* Défi vide : pas de bouton grisé, mais le chemin pour le remplir. */}
+              {playable ? (
+                <button
+                  type="button"
+                  className="btn-primary min-h-10 px-4"
+                  disabled={busy}
+                  onClick={() => launch(c.kind)}
+                >
+                  Lancer le défi
+                </button>
+              ) : (
+                info.tab && (
+                  <button type="button" className="btn min-h-10 px-4" onClick={() => onOpenModule(c.kind)}>
+                    Cocher des parties dans {info.tab} →
+                  </button>
+                )
+              )}
             </li>
           );
         })}

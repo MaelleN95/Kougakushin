@@ -133,7 +133,7 @@ export default function ChallengeReportView({ name, seal, report, onReplay, onEr
                     {m.answer}
                   </span>
                 </span>
-                <span className="text-[13px] leading-normal text-muted">{m.rule}</span>
+                <span className="break-keep text-[13px] leading-normal text-muted">{m.rule}</span>
               </li>
             ))}
           </ul>

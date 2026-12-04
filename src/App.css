@@ -101,6 +101,12 @@
   --k-grade-sakura: #be123c;
 }
 
+/* Place de la barre de défilement toujours réservée : la page ne se décale plus vers la
+   gauche quand elle apparaît (contenu qui s'allonge, correction d'un défi...). */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   @apply bg-night font-sans text-ink;
 }
@@ -126,10 +132,10 @@ rt {
     @apply w-full rounded-[2px] border border-line bg-sheet px-3 py-2 text-ink outline-none placeholder:text-muted focus:border-copper;
   }
   .btn {
-    @apply rounded-[2px] border border-line px-3 py-1.5 text-sm text-ink hover:bg-raised disabled:opacity-50;
+    @apply rounded-[2px] border border-line px-3 py-1.5 text-sm text-ink hover:bg-raised disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent;
   }
   .btn-primary {
-    @apply rounded-[2px] bg-primary px-3 py-1.5 text-sm font-semibold text-on-primary hover:brightness-110 disabled:opacity-50;
+    @apply rounded-[2px] bg-primary px-3 py-1.5 text-sm font-semibold text-on-primary hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100;
   }
   .btn-danger {
     @apply rounded-[2px] border border-danger px-3 py-1.5 text-sm text-danger hover:bg-danger-soft disabled:opacity-50;

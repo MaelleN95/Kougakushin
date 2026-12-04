@@ -3,7 +3,10 @@
 // Calendrier, Mots-outils (こそあど et mots interrogatifs), Défis de 60 s (D132 A).
 // Les points de grammaire des leçons restent dans Éléments (lien).
 // L'écran lit les formes et les emplois une fois, et les sections les mettent à jour : les
-// comptes de l'en-tête suivent chaque clic.
+// comptes de l'en-tête suivent chaque clic. Les parties cochées des modules sont relues à
+// chaque changement d'onglet (chaque module garde sa propre liste).
+// Barre d'onglets fixe en haut de l'écran, retour en haut à chaque changement (D147 A).
+// Défi en cours : changer d'onglet passe par la confirmation de la coque (D149 A).
 
 import { useEffect, useState } from "react";
 import AdjectivesTab from "./AdjectivesTab";
@@ -13,7 +16,7 @@ import CountingTab from "./CountingTab";
 import ToolsTab from "./ToolsTab";
 import { api, errorMessage } from "../api";
 import { pageKanji } from "../pages";
-import type { ConjugationFormState, ParticleUsage } from "../types";
+import type { ChallengeKind, ConjugationFormState, ParticleUsage, RuleModule } from "../types";
 import KnownFormsSection from "./KnownFormsSection";
 import PageHeader from "./PageHeader";
 import ParticlesSection from "./ParticlesSection";
@@ -30,16 +33,55 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]["id"]; // "conjugation" | "particles" | ...
 
-type Props = {
-  onShowGrammarItems: () => void; // ouvre Éléments filtré sur les points de grammaire
+// Onglet de chaque défi de module : là où l'on coche ses parties.
+const CHALLENGE_TAB: Record<Exclude<ChallengeKind, "errors">, Tab> = {
+  calendar: "calendar",
+  numbers: "counting",
+  tools: "tools",
+  adjectives: "adjectives",
 };
 
-export default function GrammarPage({ onShowGrammarItems }: Props) {
+const RULE_MODULES: RuleModule[] = ["calendar", "numbers", "tools", "adjectives"];
+
+type Props = {
+  onShowGrammarItems: () => void; // ouvre Éléments filtré sur les points de grammaire
+  // Passe par la confirmation de la coque si un défi est en cours, sinon exécute aussitôt.
+  guard: (action: () => void) => void;
+  onChallengeRunning: (running: boolean) => void;
+};
+
+export default function GrammarPage({ onShowGrammarItems, guard, onChallengeRunning }: Props) {
   const [forms, setForms] = useState<ConjugationFormState[] | null>(null); // null = pas encore lues
   const [usages, setUsages] = useState<ParticleUsage[] | null>(null);
   const [grammarCount, setGrammarCount] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("conjugation");
+  const [ruleParts, setRuleParts] = useState<{ seen: number; total: number } | null>(null);
+  const [autoStart, setAutoStart] = useState<ChallengeKind | null>(null);
+
+  function openTab(next: Tab) {
+    if (next === tab) return;
+    guard(() => {
+      setTab(next);
+      window.scrollTo({ top: 0 });
+    });
+  }
+
+  // Bouton "Défi" d'un module : onglet Défis, qui lance aussitôt ce défi.
+  function startChallenge(kind: ChallengeKind) {
+    setAutoStart(kind);
+    openTab("challenges");
+  }
+
+  // Parties cochées "vu en cours" de tous les modules, pour l'en-tête.
+  useEffect(() => {
+    Promise.all(RULE_MODULES.map((m) => api.listRuleParts(m)))
+      .then((lists) => {
+        const all = lists.flat();
+        setRuleParts({ seen: all.filter((p) => p.seen).length, total: all.length });
+      })
+      .catch((e) => setError(errorMessage(e)));
+  }, [tab]);
 
   async function reloadUsages() {
     try {
@@ -60,10 +102,12 @@ export default function GrammarPage({ onShowGrammarItems }: Props) {
   }, []);
 
   const subtitle =
-    forms && usages
+    forms && usages && ruleParts
       ? `${forms.filter((f) => f.known).length} formes verbales connues sur ${forms.length} · ${
           usages.filter((u) => u.active).length
-        } emplois de particules connus sur ${usages.length}`
+        } emplois de particules sur ${usages.length} · ${ruleParts.seen} parties du carnet vues sur ${
+          ruleParts.total
+        }`
       : undefined;
 
   return (
@@ -82,13 +126,17 @@ export default function GrammarPage({ onShowGrammarItems }: Props) {
           </button>
         }
       />
-      <nav aria-label="Rubriques de grammaire" className="-mt-3 flex gap-1 overflow-x-auto border-b border-line-soft">
+      {/* Fixe en haut au défilement : fond plein, sinon le contenu passe dessous en transparence. */}
+      <nav
+        aria-label="Rubriques de grammaire"
+        className="sticky top-0 z-20 -mt-3 flex gap-1 overflow-x-auto border-b border-line-soft bg-night"
+      >
         {TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             aria-current={tab === t.id ? "page" : undefined}
-            onClick={() => setTab(t.id)}
+            onClick={() => openTab(t.id)}
             className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap px-4 text-sm font-semibold max-sm:px-3 ${
               tab === t.id ? "text-ink shadow-[inset_0_-2px_0_var(--color-copper)]" : "text-muted hover:text-ink"
             }`}
@@ -102,11 +150,18 @@ export default function GrammarPage({ onShowGrammarItems }: Props) {
       {tab === "particles" && (
         <ParticlesSection usages={usages} onChange={setUsages} reload={reloadUsages} />
       )}
-      {tab === "adjectives" && <AdjectivesTab />}
-      {tab === "counting" && <CountingTab />}
-      {tab === "calendar" && <CalendarTab />}
-      {tab === "tools" && <ToolsTab />}
-      {tab === "challenges" && <ChallengesTab />}
+      {tab === "adjectives" && <AdjectivesTab onChallenge={() => startChallenge("adjectives")} />}
+      {tab === "counting" && <CountingTab onChallenge={() => startChallenge("numbers")} />}
+      {tab === "calendar" && <CalendarTab onChallenge={() => startChallenge("calendar")} />}
+      {tab === "tools" && <ToolsTab onChallenge={() => startChallenge("tools")} />}
+      {tab === "challenges" && (
+        <ChallengesTab
+          autoStart={autoStart}
+          onAutoStarted={() => setAutoStart(null)}
+          onRunningChange={onChallengeRunning}
+          onOpenModule={(kind) => kind !== "errors" && openTab(CHALLENGE_TAB[kind])}
+        />
+      )}
     </section>
   );
 }

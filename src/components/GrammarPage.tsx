@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from "react";
 import CalendarTab from "./CalendarTab";
-import NumbersTab from "./NumbersTab";
+import CountingTab from "./CountingTab";
 import { api, errorMessage } from "../api";
 import { pageKanji } from "../pages";
 import type { ConjugationFormState, ParticleUsage } from "../types";
@@ -95,7 +95,7 @@ export default function GrammarPage({ onShowGrammarItems }: Props) {
       {tab === "particles" && (
         <ParticlesSection usages={usages} onChange={setUsages} reload={reloadUsages} />
       )}
-      {tab === "counting" && <NumbersTab />}
+      {tab === "counting" && <CountingTab />}
       {tab === "calendar" && <CalendarTab />}
     </section>
   );

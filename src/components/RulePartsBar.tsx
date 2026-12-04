@@ -11,9 +11,11 @@ type Props = {
   title: string;
   parts: RulePart[];
   onChange: (parts: RulePart[]) => void;
+  // Interrupteurs rangés par groupe ("Compteurs", "Nombres") ; sans groupes, une seule liste.
+  groups?: { label: string; ids: string[] }[];
 };
 
-export default function RulePartsBar({ title, parts, onChange }: Props) {
+export default function RulePartsBar({ title, parts, onChange, groups }: Props) {
   // Parties dont le décochage attend une confirmation (une seule, ou toutes).
   const [pendingOff, setPendingOff] = useState<RulePart[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -79,27 +81,44 @@ export default function RulePartsBar({ title, parts, onChange }: Props) {
         </button>
       </div>
 
-      <div role="group" aria-label="Parties vues en cours" className="flex flex-wrap gap-2">
-        {parts.map((part) => (
-          <div
-            key={part.id}
-            className="inline-flex min-h-12 items-center gap-3 rounded-[2px] border border-line px-3 max-sm:w-full max-sm:justify-between"
-          >
-            <span className="flex flex-col">
-              <span className="text-[13px] font-medium">{part.name}</span>
-              <span className="text-[11px] text-muted">
-                {part.elements.length} éléments · {part.seen ? "vu en cours" : "pas encore vu"}
-              </span>
+      {(groups ?? [{ label: "", ids: parts.map((p) => p.id) }]).map((group) => (
+        <div
+          key={group.label}
+          role="group"
+          aria-label={group.label || "Parties vues en cours"}
+          className="flex flex-col gap-2"
+        >
+          {group.label && (
+            <span className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
+              {group.label}
             </span>
-            <Switch
-              checked={part.seen}
-              label={`${part.name} : vu en cours`}
-              disabled={busy}
-              onChange={() => toggle(part)}
-            />
+          )}
+          <div className="flex flex-wrap gap-2">
+            {parts
+              .filter((p) => group.ids.includes(p.id))
+              .map((part) => (
+                <div
+                  key={part.id}
+                  className="inline-flex min-h-12 items-center gap-3 rounded-[2px] border border-line px-3 max-sm:w-full max-sm:justify-between"
+                >
+                  <span className="flex flex-col">
+                    <span className="text-[13px] font-medium">{part.name}</span>
+                    <span className="text-[11px] text-muted">
+                      {part.elements.length} éléments ·{" "}
+                      {part.seen ? "vu en cours" : "pas encore vu"}
+                    </span>
+                  </span>
+                  <Switch
+                    checked={part.seen}
+                    label={`${part.name} : vu en cours`}
+                    disabled={busy}
+                    onChange={() => toggle(part)}
+                  />
+                </div>
+              ))}
           </div>
-        ))}
-      </div>
+        </div>
+      ))}
 
       {pendingOff !== null && (
         <div

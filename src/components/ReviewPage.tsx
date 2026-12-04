@@ -18,6 +18,7 @@ import type {
   Topic,
 } from "../types";
 import Furigana from "./Furigana";
+import MarkedReading from "./MarkedReading";
 import GradeChanges from "./GradeChanges";
 import KanjiGrid from "./KanjiGrid";
 import KanjiWords from "./KanjiWords";
@@ -178,14 +179,14 @@ function Answer({
 }) {
   // Carnet : l'écriture et la lecture, le sens, le sceau 例 et la règle d'une irrégularité.
   if (card.rule !== null) {
-    const { written, kana, prompt, irregular, rule } = card.rule;
+    const { written, kana, marked, prompt, irregular, rule } = card.rule;
     return (
       <div className="flex w-full flex-col items-center gap-3">
         {card.direction === "rule_produce" && (
           <p className="font-jp text-5xl font-medium leading-[1.4]">{written}</p>
         )}
         <p className="flex items-center gap-3 font-jp text-3xl">
-          {kana}
+          <MarkedReading text={marked ?? kana} />
           {irregular && <Seal kanji="例" size={28} label="Lecture irrégulière" />}
         </p>
         {card.direction === "rule_recognize" && <p className="text-xl">{prompt}</p>}

@@ -1,15 +1,210 @@
-// Partie "Nombres" de l'onglet Compter du carnet de règles : une grille par partie (1 à 10,
-// dizaines, centaines, milliers, 万). Un clic sur une case affiche sa règle dessous.
-// Lectures, irrégularités et règles viennent du catalogue Rust (list_rule_parts).
+// Onglet "Compter" du carnet de règles : les compteurs (つ, 個, 人, 冊, 本, 枚, 歳), les grands
+// nombres lus par blocs à partir d'un prix, puis une grille par tranche de nombres.
+// Lectures, irrégularités et règles viennent du catalogue Rust ; ici, seulement l'affichage.
 
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
-import type { RuleElement, RulePart } from "../types";
+import type { NumberBlock, RuleElement, RulePart } from "../types";
 import RulePartsBar from "./RulePartsBar";
 import Seal from "./Seal";
+import MarkedReading from "./MarkedReading";
 import { Loading, Skeleton } from "./Skeleton";
 
-export default function NumbersTab() {
+// Prix proposés dans la fiche des grands nombres : ils couvrent les irrégularités.
+const PRICES = [300, 600, 800, 1500, 3000, 3800, 8000, 12800];
+
+// Petit carré vermillon : lecture irrégulière.
+function IrregularMark({ className = "" }: { className?: string }) {
+  return <span aria-hidden="true" className={`inline-block h-2 w-2 rounded-[1px] bg-seal ${className}`} />;
+}
+
+// Choix d'un compteur, puis du nombre : la lecture, la partie qui change et la règle.
+function CountersSection({ counters }: { counters: RulePart[] }) {
+  const [counterId, setCounterId] = useState(counters[0]?.id ?? "");
+  const [index, setIndex] = useState(2); // 3, comme dans "3 stylos"
+  const part = counters.find((c) => c.id === counterId) ?? counters[0];
+  if (part === undefined || part.counter === null) return null;
+  const element: RuleElement | undefined = part.elements[index] ?? part.elements[0];
+  if (element === undefined) return null;
+  const regular = "Régulier : le chiffre suivi du compteur, sans changement.";
+
+  return (
+    <section aria-labelledby="counters-title" className="flex flex-col gap-3.5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 id="counters-title" className="text-[17px] font-semibold">
+          Les compteurs
+        </h3>
+        <p className="text-[13px] text-muted">Choisis ce que tu comptes, puis combien.</p>
+      </div>
+      <div role="group" aria-label="Choisir un compteur" className="grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-2">
+        {counters.map((c) => {
+          const on = c.id === part.id;
+          return (
+            <button
+              key={c.id}
+              type="button"
+              aria-pressed={on}
+              onClick={() => {
+                setCounterId(c.id);
+                setIndex((i) => Math.min(i, c.elements.length - 1));
+              }}
+              className={`flex min-h-24 flex-col items-center justify-center gap-1.5 rounded-[2px] border-2 p-2.5 text-center ${
+                on ? "border-copper bg-raised" : "border-transparent bg-line-soft hover:bg-raised"
+              } ${c.seen ? "" : "opacity-65"}`}
+            >
+              <span className="font-jp text-[26px] leading-none">{c.counter?.symbol}</span>
+              <span className="text-xs text-muted">{c.counter?.what}</span>
+              <span className="text-[11px] text-muted">
+                {c.lessons.length > 0 && `${c.lessons.join(", ")} · `}
+                {c.seen ? "vu en cours" : "pas encore vu"}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-stretch gap-4">
+        <div
+          aria-live="polite"
+          className="flex min-w-0 flex-[3_1_420px] flex-col gap-3.5 rounded-[3px] border border-line bg-sheet p-6 outline outline-1 -outline-offset-8 outline-copper/20"
+        >
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
+            <span className="font-jp text-3xl text-muted">{element.written}</span>
+            <span className="font-jp text-5xl leading-tight">
+              <MarkedReading text={element.marked ?? element.kana} />
+            </span>
+            {element.irregular && <Seal kanji="例" size={28} label="Lecture irrégulière" />}
+          </div>
+          <p className="text-sm text-muted">{element.prompt}</p>
+          <p className="text-sm leading-relaxed">
+            {element.rule ?? (part.id === "counters.tsu" ? part.summary : regular)}
+          </p>
+          <p className="border-t border-dashed border-line pt-3 text-[13px] text-muted">
+            Pour demander combien :{" "}
+            <span className="font-jp text-base text-ink">{part.counter.question}</span>
+          </p>
+        </div>
+        <div
+          role="group"
+          aria-label="Choisir le nombre"
+          className="grid min-w-0 flex-[2_1_280px] grid-cols-5 content-start gap-1.5"
+        >
+          {part.elements.map((e, i) => {
+            const on = i === index;
+            return (
+              <button
+                key={e.key}
+                type="button"
+                aria-pressed={on}
+                aria-label={`${e.prompt} : ${e.kana}${e.irregular ? ", irrégulier" : ""}`}
+                onClick={() => setIndex(i)}
+                className={`relative flex min-h-16 flex-col items-center justify-center gap-1 rounded-[2px] border-2 px-0.5 py-1.5 ${
+                  on ? "border-copper bg-raised" : "border-line-soft bg-sheet hover:bg-raised"
+                }`}
+              >
+                <span className="text-lg font-semibold">{e.key.split(":")[1]}</span>
+                <span className="whitespace-nowrap font-jp text-[11px] text-muted">{e.kana}</span>
+                {e.irregular && <IrregularMark className="absolute right-1 top-1" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// Un prix lu par blocs : 万, milliers, centaines, dizaines, unités, puis 円.
+function PriceSection() {
+  const [price, setPrice] = useState(3800);
+  const [draft, setDraft] = useState("3800");
+  const [blocks, setBlocks] = useState<NumberBlock[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .readNumber(price)
+      .then((b) => {
+        setBlocks(b);
+        setError(null);
+      })
+      .catch((e) => setError(errorMessage(e)));
+  }, [price]);
+
+  function choose(n: number) {
+    setPrice(n);
+    setDraft(String(n));
+  }
+
+  return (
+    <section aria-labelledby="prices-title" className="flex flex-col gap-3.5 border-t border-line-soft pt-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 id="prices-title" className="text-[17px] font-semibold">
+          Les grands nombres, par les prix
+        </h3>
+        <p className="text-[13px] text-muted">
+          On lit par blocs : 万 (10 000), puis 千, 百, 十, unités.
+        </p>
+      </div>
+      <div role="group" aria-label="Choisir un prix" className="flex flex-wrap items-center gap-2">
+        {PRICES.map((p) => (
+          <button
+            key={p}
+            type="button"
+            aria-pressed={p === price}
+            onClick={() => choose(p)}
+            className={`min-h-10 rounded-[2px] border px-3.5 text-sm font-medium ${
+              p === price ? "border-ink bg-ink text-night" : "border-line hover:bg-raised"
+            }`}
+          >
+            {p.toLocaleString("fr-FR")} 円
+          </button>
+        ))}
+        <label className="inline-flex items-center gap-2 text-sm text-muted">
+          ou
+          <input
+            type="number"
+            min={1}
+            max={99999}
+            inputMode="numeric"
+            aria-label="Prix à lire, de 1 à 99 999"
+            className="field min-h-10 w-28"
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              const n = Number(e.target.value);
+              if (Number.isInteger(n) && n >= 1 && n <= 99999) setPrice(n);
+            }}
+          />
+          円
+        </label>
+      </div>
+      {blocks !== null && (
+        <div aria-live="polite" className="flex flex-wrap items-stretch gap-2">
+          {blocks.map((b) => (
+            <div
+              key={b.value}
+              className={`flex min-w-24 flex-col justify-center gap-1.5 rounded-[2px] border px-4 py-3 ${
+                b.why ? "border-seal/70 bg-seal/15" : "border-transparent bg-line-soft"
+              }`}
+            >
+              <span className="text-xs text-muted">{b.value}</span>
+              <span className="font-jp text-2xl">{b.kana}</span>
+              {b.why && <span className="text-[11px] font-semibold text-danger">{b.why}</span>}
+            </div>
+          ))}
+          <div className="flex min-w-16 flex-col justify-center gap-1.5 rounded-[2px] border border-dashed border-line px-4 py-3">
+            <span className="text-xs text-muted">円</span>
+            <span className="font-jp text-2xl">えん</span>
+          </div>
+        </div>
+      )}
+      {error && <p className="error">{error}</p>}
+    </section>
+  );
+}
+
+export default function CountingTab() {
   const [parts, setParts] = useState<RulePart[] | null>(null);
   const [selected, setSelected] = useState<RuleElement | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -33,15 +228,28 @@ export default function NumbersTab() {
     );
   }
 
+  const counters = parts.filter((p) => p.counter !== null);
+  const numbers = parts.filter((p) => p.counter === null);
+
   return (
     <div className="flex flex-col gap-6">
-      <RulePartsBar title="Nombres" parts={parts} onChange={setParts} />
-      <p className="flex items-center gap-2 text-[13px] text-muted">
-        <span aria-hidden="true" className="inline-block h-2 w-2 rounded-[1px] bg-seal" />
+      <RulePartsBar
+        title="Compter"
+        parts={parts}
+        onChange={setParts}
+        groups={[
+          { label: "Compteurs", ids: counters.map((p) => p.id) },
+          { label: "Nombres", ids: numbers.map((p) => p.id) },
+        ]}
+      />
+      <CountersSection counters={counters} />
+      <PriceSection />
+
+      <p className="flex items-center gap-2 border-t border-line-soft pt-6 text-[13px] text-muted">
+        <IrregularMark />
         Lecture irrégulière, à surveiller. Clique sur un nombre pour voir sa règle.
       </p>
-
-      {parts.map((part) => (
+      {numbers.map((part) => (
         <section key={part.id} aria-labelledby={`${part.id}-title`} className="flex flex-col gap-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 id={`${part.id}-title`} className="text-[17px] font-semibold">
@@ -72,9 +280,7 @@ export default function NumbersTab() {
                   <span className={`font-jp text-sm ${e.irregular ? "font-bold text-copper" : ""}`}>
                     {e.kana}
                   </span>
-                  {e.irregular && (
-                    <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-[1px] bg-seal" />
-                  )}
+                  {e.irregular && <IrregularMark className="absolute right-1.5 top-1.5" />}
                 </button>
               );
             })}

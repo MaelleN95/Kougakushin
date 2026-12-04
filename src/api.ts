@@ -23,6 +23,7 @@ import type {
   ItemGrade,
   GradeChange,
   JapaneseDate,
+  NumberBlock,
   RuleModule,
   RulePart,
   UsageSentence,
@@ -174,6 +175,8 @@ export const api = {
   setRulePartSeen: (part: string, seen: boolean) =>
     invoke<RulePart>("set_rule_part_seen", { part, seen }),
   getJapaneseDate: () => invoke<JapaneseDate>("get_japanese_date"),
+  // Lecture d'un prix par blocs (1 à 99 999).
+  readNumber: (n: number) => invoke<NumberBlock[]>("read_number", { n }),
 
   // null : fenêtre fermée sans choisir de fichier.
   exportData: () => invoke<string | null>("export_data"),

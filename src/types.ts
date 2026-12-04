@@ -486,7 +486,18 @@ export type RuleElement = {
   written: string; // "四月", "三百"
   irregular: boolean; // sceau rouge 例 (D136 B)
   rule: string | null; // explication propre à l'élément
+  marked: string | null; // lecture avec la partie qui change entre crochets : "い[っぽ]ん"
 };
+
+// Ce qu'un compteur ajoute à sa partie (case de l'onglet Compter).
+export type Counter = {
+  symbol: string; // "本"
+  what: string; // "objets longs : stylos, bouteilles"
+  question: string; // pour demander combien : "なんぼん"
+};
+
+// Un bloc de la lecture d'un prix : "3 000" => さんぜん (why : seulement si irrégulier).
+export type NumberBlock = { value: string; kana: string; why: string | null };
 
 // Une partie d'un module, avec son interrupteur "vu en cours" (D137 A).
 export type RulePart = {
@@ -494,6 +505,7 @@ export type RulePart = {
   name: string;
   summary: string; // la règle de la partie en une phrase
   lessons: string[];
+  counter: Counter | null; // seulement pour un compteur
   seen: boolean;
   elements: RuleElement[];
 };

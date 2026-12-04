@@ -487,40 +487,44 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
         </div>
       </div>
 
-      {/* Grades (avec leurs effectifs dans la liste en cours) et éléments désactivés. */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {isGrammar ? (
-          <span />
-        ) : (
-          <div role="group" aria-label="Filtrer par grade" className="flex flex-wrap gap-1.5">
+      {/* Grades : barre segmentée sur toute la largeur, une case par grade avec son effectif
+          dans la liste en cours (le sens du grade est au survol, ou écrit si le survol est
+          coupé : GradeName). Dessous, à droite : repli, sélection, éléments désactivés. */}
+      <div className="flex flex-col gap-2.5">
+        {!isGrammar && (
+          <div role="group" aria-label="Filtrer par grade" className="grid grid-cols-6 gap-1.5 max-sm:grid-cols-3">
             {[null, ...GRADE_ORDER].map((g) => {
               const on = (g ?? "") === gradeFilter;
-              const count = g === null ? null : items.filter((i) => progress.get(i.id)?.grade === g).length;
+              const count = g === null ? items.length : items.filter((i) => progress.get(i.id)?.grade === g).length;
               return (
                 <button
                   key={g ?? "all"}
                   type="button"
                   aria-pressed={on}
+                  aria-label={`${g === null ? "Tous les grades" : GRADES[g].label} : ${count}`}
                   onClick={() => setGradeFilter(g ?? "")}
-                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-[2px] border px-2.5 text-[13px] font-medium ${
-                    on ? "border-copper bg-sheet" : "border-line hover:bg-raised"
-                  }`}
+                  className={`relative flex min-h-14 items-center justify-center gap-2 overflow-hidden rounded-[2px] border px-2 pt-1 text-sm font-medium ${
+                    on ? "border-copper bg-sheet text-ink" : "border-line hover:bg-raised"
+                  } ${count === 0 && !on ? "text-muted opacity-60" : ""}`}
                 >
-                  {g === null ? (
-                    "Tous les grades"
-                  ) : (
-                    <>
-                      <span aria-hidden="true" className={`h-2.5 w-2.5 ${GRADES[g].bar}`} />
-                      <GradeName grade={g} withLabel />
-                      <span className="text-muted">{count}</span>
-                    </>
-                  )}
+                  {/* Liseré de la couleur du grade ; "Tous" : les cinq couleurs. */}
+                  <span aria-hidden="true" className="absolute inset-x-0 top-0 flex h-1">
+                    {(g === null ? GRADE_ORDER : [g]).map((c) => (
+                      <span key={c} className={`flex-1 ${GRADES[c].bar}`} />
+                    ))}
+                  </span>
+                  <span aria-hidden="true" className="font-jp text-base">
+                    {g === null ? <span className="font-sans text-sm">Tous</span> : <GradeName grade={g} />}
+                  </span>
+                  <span aria-hidden="true" className="text-[13px] tabular-nums text-muted">
+                    {count}
+                  </span>
                 </button>
               );
             })}
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-4 text-[13px] text-muted">
+        <div className="flex flex-wrap items-center justify-end gap-x-5 gap-y-2 text-[13px] text-muted">
           {groups && (
             <button
               type="button"

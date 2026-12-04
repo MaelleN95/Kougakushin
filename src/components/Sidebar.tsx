@@ -8,6 +8,7 @@ import { PAGES, type Page } from "../pages";
 import Seal from "./Seal";
 import { Loading, Skeleton } from "./Skeleton";
 import UiText from "./UiText";
+import { useMediaQuery } from "../useMediaQuery";
 
 type Props = {
   page: Page;
@@ -40,8 +41,12 @@ function Logo() {
 
 // Classe "réduite" : appliquée sous 900 px (variante Tailwind max-[900px]).
 const NARROW_HIDDEN = "max-[900px]:sr-only";
+// Barre repliée (icônes seules) : même seuil que NARROW_HIDDEN. Seulement là, les boutons ont
+// une info-bulle native avec leur nom ; dépliée, le libellé est déjà écrit à côté.
+const NARROW_QUERY = "(max-width: 900px)";
 
 export default function Sidebar({ page, onNavigate, onAdd, paused }: Props) {
+  const narrow = useMediaQuery(NARROW_QUERY);
   // undefined = première lecture en cours (squelette), null = lecture échouée (bloc masqué).
   const [streak, setStreak] = useState<{ days: number; due: number } | null | undefined>(
     undefined,
@@ -74,7 +79,7 @@ export default function Sidebar({ page, onNavigate, onAdd, paused }: Props) {
       <button
         type="button"
         onClick={onAdd}
-        title="Ajouter un mot (Ctrl N)"
+        title={narrow ? "Ajouter un mot (Ctrl N)" : undefined}
         aria-current={page === "add" ? "page" : undefined}
         className="flex min-h-11 items-center justify-between gap-2 rounded-xs bg-primary px-3 aria-[current=page]:ring-2 aria-[current=page]:ring-copper aria-[current=page]:ring-offset-2 aria-[current=page]:ring-offset-deep text-sm font-semibold text-on-primary hover:brightness-110 max-[900px]:justify-center max-[900px]:px-0"
       >
@@ -98,7 +103,7 @@ export default function Sidebar({ page, onNavigate, onAdd, paused }: Props) {
                 type="button"
                 onClick={() => onNavigate(p.id)}
                 aria-current={current ? "page" : undefined}
-                title={isPaused ? `${p.label} - en pause` : p.label}
+                title={narrow ? (isPaused ? `${p.label} - en pause` : p.label) : undefined}
                 className={`flex min-h-[42px] w-full items-center gap-3 rounded-xs px-2.5 text-left text-[15px] hover:bg-raised max-[900px]:justify-center max-[900px]:px-0 ${
                   current ? "bg-raised font-semibold" : ""
                 }`}

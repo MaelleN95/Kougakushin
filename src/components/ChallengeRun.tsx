@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChallengeQuestion, ChallengeStart, GivenAnswer } from "../types";
-import { shuffled } from "../utils";
+import { digitKey, shuffled } from "../utils";
 import Seal from "./Seal";
 
 // Délai avant la question suivante après une bonne réponse, le temps de voir le vert.
@@ -101,8 +101,8 @@ export default function ChallengeRun({ name, seal, start, onFinish }: Props) {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.ctrlKey || event.altKey || event.metaKey) return;
-      const n = Number(event.key);
-      if (picked === null && n >= 1 && n <= choices.length) {
+      const n = digitKey(event); // touche physique : marche aussi en AZERTY (D145 A)
+      if (picked === null && n !== null && n <= choices.length) {
         pick(choices[n - 1]);
       } else if (picked !== null && event.key === "Enter") {
         event.preventDefault();

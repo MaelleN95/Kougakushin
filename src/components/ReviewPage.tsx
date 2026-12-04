@@ -24,7 +24,7 @@ import KanjiGrid from "./KanjiGrid";
 import KanjiWords from "./KanjiWords";
 import LessonOptions from "./LessonOptions";
 import MeaningTags from "./MeaningTags";
-import { shuffled } from "../utils";
+import { digitKey, shuffled } from "../utils";
 import { formName } from "../adjectiveForms";
 import PageHeader from "./PageHeader";
 import Seal from "./Seal";
@@ -465,7 +465,8 @@ export default function ReviewPage({
         setRevealed(true);
         return;
       }
-      const match = RATINGS.find((r) => r.key === event.key);
+      const digit = digitKey(event); // touche physique : marche aussi en AZERTY (D145 A)
+      const match = RATINGS.find((r) => Number(r.key) === digit);
       if (revealed && match) rate(match.rating);
     }
     window.addEventListener("keydown", onKey);

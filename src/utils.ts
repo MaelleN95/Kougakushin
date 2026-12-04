@@ -29,3 +29,11 @@ export function shortDate(date: string): string {
   const [y, m, d] = date.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 }
+
+// Chiffre tapé (1 à 9), quelle que soit la disposition du clavier (D145 A).
+// event.key donne le caractère produit : en AZERTY, la touche "3" sans Maj donne '"'.
+// event.code désigne la touche physique : "Digit3" (rangée du haut) ou "Numpad3".
+export function digitKey(event: KeyboardEvent): number | null {
+  const match = /^(?:Digit|Numpad)([1-9])$/.exec(event.code);
+  return match ? Number(match[1]) : null;
+}

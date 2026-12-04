@@ -10,9 +10,10 @@ pub(super) const FORMAT: &str = "kougakushin";
 // connais" des emplois de particules et formes de conjugaison (card.form, conjugation_form) ;
 // 4 : topics (D62) ; 5 : fiches kanji (lectures on et kun, D67 A) ; 6 : phrases des cartes
 // "utilisation" (usage_context, D114 A) ; 7 : carnet de règles (cartes sans élément avec
-// rule_key, parties vues en cours, D139 A). Les fichiers v3 à v6 restent importables (sans
-// topic, sans fiche kanji, sans phrases, sans carnet).
-pub(super) const VERSION: u32 = 7;
+// rule_key, parties vues en cours, D139 A) ; 8 : défis du carnet (parties et réponses, D138 A).
+// Les fichiers v3 à v7 restent importables (sans topic, sans fiche kanji, sans phrases, sans
+// carnet, sans défi).
+pub(super) const VERSION: u32 = 8;
 const OLDEST_SUPPORTED_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, sqlx::FromRow)]
@@ -185,6 +186,31 @@ pub(super) struct RulePartSeenRecord {
     pub(super) seen_at: String,
 }
 
+// Partie de défi terminée (D138 A, v8).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, sqlx::FromRow)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ChallengeRunRecord {
+    pub(super) id: i64,
+    pub(super) challenge: String,
+    pub(super) score: i64,
+    pub(super) answered: i64,
+    pub(super) best_streak: i64,
+    pub(super) finished_at: String,
+}
+
+// Réponse donnée pendant un défi (D138 A, v8).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, sqlx::FromRow)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ChallengeAttemptRecord {
+    pub(super) id: i64,
+    pub(super) run_id: i64,
+    pub(super) element_key: String,
+    pub(super) part: String,
+    pub(super) correct: bool,
+    pub(super) given: String,
+    pub(super) answered_at: String,
+}
+
 // Interrupteur "je connais / pas encore" d'une forme verbale.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, sqlx::FromRow)]
 #[serde(deny_unknown_fields)]
@@ -220,6 +246,11 @@ pub(super) struct Backup {
     // Absent des fichiers v3 à v6 : aucune partie du carnet cochée.
     #[serde(default)]
     pub(super) rule_parts_seen: Vec<RulePartSeenRecord>,
+    // Absent des fichiers v3 à v7 : aucun défi joué.
+    #[serde(default)]
+    pub(super) challenge_runs: Vec<ChallengeRunRecord>,
+    #[serde(default)]
+    pub(super) challenge_attempts: Vec<ChallengeAttemptRecord>,
 }
 
 impl Backup {

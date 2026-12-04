@@ -3,9 +3,10 @@
 use sqlx::SqlitePool;
 
 use super::model::{
-    Backup, BookRecord, CardRecord, ConjugationFormRecord, ConjugationOverrideRecord, FORMAT,
-    ItemMeaningRecord, ItemRecord, LessonRecord, ParticleUsageRecord, ReviewLogRecord,
-    RulePartSeenRecord, SettingRecord, TopicRecord, UsageContextRecord, VERSION,
+    Backup, BookRecord, CardRecord, ChallengeAttemptRecord, ChallengeRunRecord,
+    ConjugationFormRecord, ConjugationOverrideRecord, FORMAT, ItemMeaningRecord, ItemRecord,
+    LessonRecord, ParticleUsageRecord, ReviewLogRecord, RulePartSeenRecord, SettingRecord,
+    TopicRecord, UsageContextRecord, VERSION,
 };
 
 // Toutes les données, dans l'ordre des id.
@@ -88,6 +89,18 @@ pub(super) async fn snapshot(
         )
         .fetch_all(pool)
         .await?,
+        challenge_runs: sqlx::query_as::<_, ChallengeRunRecord>(
+            "SELECT id, challenge, score, answered, best_streak, finished_at
+             FROM challenge_run ORDER BY id",
+        )
+        .fetch_all(pool)
+        .await?,
+        challenge_attempts: sqlx::query_as::<_, ChallengeAttemptRecord>(
+            "SELECT id, run_id, element_key, part, correct, given, answered_at
+             FROM challenge_attempt ORDER BY id",
+        )
+        .fetch_all(pool)
+        .await?,
     })
 }
 
@@ -100,6 +113,8 @@ pub(super) async fn replace_all(pool: &SqlitePool, backup: &Backup) -> Result<()
     // Enfants d'abord, à cause des clés étrangères.
     // Requêtes écrites en entier (pas de nom de table assemblé) : sqlx n'accepte que du SQL fixe.
     for delete in [
+        "DELETE FROM challenge_attempt",
+        "DELETE FROM challenge_run",
         "DELETE FROM usage_context",
         "DELETE FROM review_log",
         "DELETE FROM card",
@@ -324,6 +339,36 @@ pub(super) async fn replace_all(pool: &SqlitePool, backup: &Backup) -> Result<()
             .bind(&p.seen_at)
             .execute(&mut *tx)
             .await?;
+    }
+    for r in &backup.challenge_runs {
+        sqlx::query(
+            "INSERT INTO challenge_run (id, challenge, score, answered, best_streak, finished_at)
+             VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .bind(r.id)
+        .bind(&r.challenge)
+        .bind(r.score)
+        .bind(r.answered)
+        .bind(r.best_streak)
+        .bind(&r.finished_at)
+        .execute(&mut *tx)
+        .await?;
+    }
+    // Après les parties : chaque réponse pointe vers sa partie.
+    for a in &backup.challenge_attempts {
+        sqlx::query(
+            "INSERT INTO challenge_attempt (id, run_id, element_key, part, correct, given, answered_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(a.id)
+        .bind(a.run_id)
+        .bind(&a.element_key)
+        .bind(&a.part)
+        .bind(a.correct)
+        .bind(&a.given)
+        .bind(&a.answered_at)
+        .execute(&mut *tx)
+        .await?;
     }
     for f in &backup.conjugation_forms {
         sqlx::query("INSERT INTO conjugation_form (form, known) VALUES (?, ?)")

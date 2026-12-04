@@ -161,7 +161,12 @@ mod tests {
              INSERT INTO card (rule_key, direction)
                  VALUES ('calendar.months:4', 'rule_produce'), ('calendar.months:4', 'rule_recognize');
              INSERT INTO review_log (card_id, rating, state, elapsed_days, scheduled_days, reviewed_at)
-                 VALUES (5, 3, 0, 0, 1, '2026-12-04 10:00:00');",
+                 VALUES (5, 3, 0, 0, 1, '2026-12-04 10:00:00');
+             INSERT INTO challenge_run (challenge, score, answered, best_streak, finished_at)
+                 VALUES ('calendar', 1, 2, 1, '2026-12-04 11:00:00');
+             INSERT INTO challenge_attempt (run_id, element_key, part, correct, given, answered_at)
+                 VALUES (1, 'calendar.months:4', 'calendar.months', 0, 'よんがつ', '2026-12-04 11:00:00'),
+                        (1, 'calendar.months:5', 'calendar.months', 1, 'ごがつ', '2026-12-04 11:00:00');",
         )
         .execute(&pool)
         .await
@@ -246,6 +251,9 @@ mod tests {
                 .collect();
             assert_eq!(rule_cards.len(), 2);
             assert!(rule_cards.iter().all(|c| c.item_id.is_none()));
+            // Défis : partie et réponses restituées (D138 A).
+            assert_eq!(after.challenge_runs.len(), 1);
+            assert_eq!(after.challenge_attempts.len(), 2);
         });
     }
 
@@ -304,12 +312,12 @@ mod tests {
                 .is_err()
         );
         // Versions 4 à 7 acceptées ; trop ancienne ou future : refusée.
-        for version in [4, 5, 6, 7] {
+        for version in [4, 5, 6, 7, 8] {
             let text = valid.replace(r#""version":3"#, &format!(r#""version":{version}"#));
             assert!(Backup::from_json(&text).is_ok());
         }
         assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":2"#)).is_err());
-        assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":8"#)).is_err());
+        assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":9"#)).is_err());
     }
 
     // Fichier exporté le 2026-11-25 : emplois réduits à id + état, pas de corrections.

@@ -72,3 +72,92 @@ pub(super) async fn card_count(pool: &SqlitePool, part: &str) -> Result<i64, sql
         }
     }
 }
+
+// --- Défis (D138 A) ---
+
+// Une réponse à enregistrer : élément, partie, juste ou non, réponse choisie.
+pub(super) struct AttemptRow<'a> {
+    pub(super) key: &'a str,
+    pub(super) part: &'a str,
+    pub(super) correct: bool,
+    pub(super) given: &'a str,
+}
+
+// Enregistre une partie de défi et ses réponses ; renvoie son id.
+pub(super) async fn save_run(
+    conn: &mut SqliteConnection,
+    challenge: &str,
+    score: i64,
+    best_streak: i64,
+    attempts: &[AttemptRow<'_>],
+) -> Result<i64, sqlx::Error> {
+    let run_id: i64 = sqlx::query_scalar(
+        "INSERT INTO challenge_run (challenge, score, answered, best_streak)
+         VALUES (?, ?, ?, ?) RETURNING id",
+    )
+    .bind(challenge)
+    .bind(score)
+    .bind(attempts.len() as i64)
+    .bind(best_streak)
+    .fetch_one(&mut *conn)
+    .await?;
+    for a in attempts {
+        sqlx::query(
+            "INSERT INTO challenge_attempt (run_id, element_key, part, correct, given)
+             VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(run_id)
+        .bind(a.key)
+        .bind(a.part)
+        .bind(a.correct)
+        .bind(a.given)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(run_id)
+}
+
+// Record (meilleur score) de chaque défi déjà joué.
+pub(super) async fn records(pool: &SqlitePool) -> Result<Vec<(String, i64)>, sqlx::Error> {
+    sqlx::query_as("SELECT challenge, MAX(score) FROM challenge_run GROUP BY challenge")
+        .fetch_all(pool)
+        .await
+}
+
+// Éléments ratés à leur dernière réponse : le défi "Mes erreurs" les pose en premier.
+pub(super) async fn failed_keys(pool: &SqlitePool) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT a.element_key FROM challenge_attempt a
+         WHERE a.correct = 0
+           AND a.id = (SELECT MAX(b.id) FROM challenge_attempt b
+                       WHERE b.element_key = a.element_key)
+         ORDER BY a.element_key",
+    )
+    .fetch_all(pool)
+    .await
+}
+
+// Réponses justes et données par partie sur les 30 derniers jours.
+pub(super) async fn part_rates(pool: &SqlitePool) -> Result<Vec<(String, i64, i64)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT part, SUM(correct), COUNT(*) FROM challenge_attempt
+         WHERE answered_at >= datetime('now', '-30 days')
+         GROUP BY part",
+    )
+    .fetch_all(pool)
+    .await
+}
+
+// Réponses aux éléments d'une partie, de la plus récente à la plus ancienne par élément.
+pub(super) async fn attempts_of_part(
+    pool: &SqlitePool,
+    part: &str,
+) -> Result<Vec<(String, bool)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT element_key, correct FROM challenge_attempt WHERE part = ?
+         ORDER BY element_key, id DESC",
+    )
+    .bind(part)
+    .fetch_all(pool)
+    .await
+}

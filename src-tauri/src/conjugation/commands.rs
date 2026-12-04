@@ -42,19 +42,20 @@ async fn form_states(pool: &SqlitePool) -> Result<Vec<ConjugationFormState>, App
 // l'adjectif ne se conjugue pas automatiquement (en -i sans い final).
 #[derive(Debug, serde::Serialize)]
 pub(crate) struct AdjectiveForms {
-    item_id: i64,
-    kana: String,
-    kanji: Option<String>,
-    adjective_type: AdjectiveType,
-    meaning: String,
-    forms: Vec<AdjectiveCell>,
+    pub(crate) item_id: i64,
+    pub(crate) kana: String,
+    pub(crate) kanji: Option<String>,
+    pub(crate) adjective_type: AdjectiveType,
+    pub(crate) meaning: String,
+    pub(crate) forms: Vec<AdjectiveCell>,
 }
 
 // Ligne lue en base : id, kana, kanji, word_type, premier sens.
 type AdjectiveRow = (i64, String, Option<String>, String, Option<String>);
 
 // Adjectifs actifs avec leurs formes polies, corrections de la négation comprises (D58).
-async fn adjective_forms(pool: &SqlitePool) -> Result<Vec<AdjectiveForms>, AppError> {
+// Lu aussi par les défis du carnet (D138 A).
+pub(crate) async fn adjective_forms(pool: &SqlitePool) -> Result<Vec<AdjectiveForms>, AppError> {
     let rows: Vec<AdjectiveRow> = sqlx::query_as(
         "SELECT i.id, i.kana, i.kanji, i.word_type,
                 (SELECT m.meaning FROM item_meaning m WHERE m.item_id = i.id ORDER BY m.position LIMIT 1)

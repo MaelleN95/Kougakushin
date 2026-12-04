@@ -13,6 +13,8 @@ pub(crate) use commands::{
 };
 // Lu par `items` : forme négative d'un adjectif enregistrée avec le mot (D58).
 pub(crate) use commands::save_adjective_negative;
+// Lu par `rules` : questions des défis sur les adjectifs (D138 A).
+pub(crate) use commands::{AdjectiveForms, adjective_forms};
 
 // Lus par `cards` (cartes de conjugaison) et `items` (connaissances pour l'IA).
 pub(crate) use model::{

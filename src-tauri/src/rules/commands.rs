@@ -1,6 +1,8 @@
 // Commandes Tauri du carnet de règles : parties d'un module avec leurs éléments, interrupteur
 // "vu en cours" (D137 A), date du jour en japonais.
 
+use std::collections::BTreeMap;
+
 use chrono::{Datelike, Local};
 use sqlx::SqlitePool;
 use tauri::State;
@@ -22,28 +24,60 @@ pub(crate) struct RulePartView {
     // Cartes existantes de la partie : annoncées avant de la décocher (elles seront supprimées).
     card_count: i64,
     elements: Vec<RuleElement>,
+    // Défis (D138 A) : 5 dernières réponses de chaque élément, de la plus ancienne à la plus
+    // récente (true = juste), et réponses justes / données sur 30 jours.
+    recent: BTreeMap<String, Vec<bool>>,
+    correct_30d: i64,
+    answered_30d: i64,
 }
 
-fn view(part: &catalog::Part, seen: bool, card_count: i64) -> RulePartView {
-    RulePartView {
+// Nombre de réponses gardées par élément pour les points du carnet.
+const RECENT_ANSWERS: usize = 5;
+
+// Contenu d'une partie (catalogue) et son état (base), défis compris.
+async fn view(
+    pool: &SqlitePool,
+    part: &catalog::Part,
+    seen: bool,
+    rates: &[(String, i64, i64)],
+) -> Result<RulePartView, AppError> {
+    let mut recent: BTreeMap<String, Vec<bool>> = BTreeMap::new();
+    // Réponses lues de la plus récente à la plus ancienne : on garde les 5 premières.
+    for (key, correct) in repository::attempts_of_part(pool, part.id).await? {
+        let answers = recent.entry(key).or_default();
+        if answers.len() < RECENT_ANSWERS {
+            answers.push(correct);
+        }
+    }
+    for answers in recent.values_mut() {
+        answers.reverse();
+    }
+    let (correct_30d, answered_30d) = rates
+        .iter()
+        .find(|(p, _, _)| p == part.id)
+        .map_or((0, 0), |(_, c, n)| (*c, *n));
+    Ok(RulePartView {
         id: part.id,
         name: part.name,
         summary: part.summary,
         lessons: part.lessons,
         counter: part.counter,
         seen,
-        card_count,
+        card_count: repository::card_count(pool, part.id).await?,
         elements: catalog::elements(part.id),
-    }
+        recent,
+        correct_30d,
+        answered_30d,
+    })
 }
 
 // Parties d'un module, dans l'ordre du catalogue.
 async fn parts_of(pool: &SqlitePool, module: RuleModule) -> Result<Vec<RulePartView>, AppError> {
     let seen = repository::seen_parts(pool).await?;
+    let rates = repository::part_rates(pool).await?;
     let mut views = Vec::new();
     for part in PARTS.iter().filter(|p| p.module == module) {
-        let count = repository::card_count(pool, part.id).await?;
-        views.push(view(part, seen.iter().any(|s| s == part.id), count));
+        views.push(view(pool, part, seen.iter().any(|s| s == part.id), &rates).await?);
     }
     Ok(views)
 }
@@ -67,8 +101,8 @@ async fn change_part_seen(
         cards::sync_adjective_type(&mut tx, adjective_type, seen).await?;
     }
     tx.commit().await?;
-    let count = repository::card_count(pool, part.id).await?;
-    Ok(view(part, seen, count))
+    let rates = repository::part_rates(pool).await?;
+    view(pool, part, seen, &rates).await
 }
 
 // JS : invoke("list_rule_parts", { module: "calendar" }).

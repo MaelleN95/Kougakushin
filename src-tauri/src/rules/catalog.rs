@@ -204,7 +204,7 @@ pub(crate) const PARTS: [Part; 32] = [
     adjective_part(
         "adjectives.na",
         "Adjectifs en な",
-        "Comme le nom + です : しずかです, じゃないです, でした, じゃなかったです. Le な ne sert que devant un nom. Piège : きれい et ゆうめい finissent par い mais sont des adjectifs en な.",
+        "Même règle que le nom + です : しずかです, じゃないです, でした, じゃなかったです. Attention : な ne sert que devant un nom. Piège : きれい et ゆうめい finissent par い mais sont des adjectifs en な.",
     ),
     adjective_part(
         "adjectives.noun",

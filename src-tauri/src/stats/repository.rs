@@ -99,15 +99,17 @@ pub(super) async fn find_usage_sentences(
     .await
 }
 
-// Cartes déjà vues d'éléments actifs, à revoir maintenant dans Réviser (`now` au format de la
-// base). Les cartes "utilisation" ne passent jamais par Réviser : elles ne comptent pas.
+// Cartes déjà vues d'éléments actifs ou du carnet de règles (D141 A), à revoir maintenant dans
+// Réviser (`now` au format de la base). Les cartes "utilisation" ne passent jamais par
+// Réviser : elles ne comptent pas.
 pub(super) async fn count_due(pool: &SqlitePool, now: &str) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar(
         r#"
         SELECT COUNT(*)
         FROM card c
-        JOIN item i ON i.id = c.item_id
-        WHERE i.active = 1 AND c.state <> 0 AND c.next_review_at <= ?1
+        LEFT JOIN item i ON i.id = c.item_id
+        WHERE (i.active = 1 OR c.rule_key IS NOT NULL)
+          AND c.state <> 0 AND c.next_review_at <= ?1
           AND c.direction <> 'usage'
         "#,
     )

@@ -5,7 +5,7 @@ use sqlx::SqlitePool;
 use super::model::{
     Backup, BookRecord, CardRecord, ConjugationFormRecord, ConjugationOverrideRecord, FORMAT,
     ItemMeaningRecord, ItemRecord, LessonRecord, ParticleUsageRecord, ReviewLogRecord,
-    SettingRecord, TopicRecord, UsageContextRecord, VERSION,
+    RulePartSeenRecord, SettingRecord, TopicRecord, UsageContextRecord, VERSION,
 };
 
 // Toutes les données, dans l'ordre des id.
@@ -46,7 +46,7 @@ pub(super) async fn snapshot(
         .fetch_all(pool)
         .await?,
         cards: sqlx::query_as::<_, CardRecord>(
-            "SELECT id, item_id, direction, form, next_review_at, stability, difficulty,
+            "SELECT id, item_id, rule_key, direction, form, next_review_at, stability, difficulty,
                     elapsed_days, scheduled_days, reps, lapses, state, last_review, created_at
              FROM card ORDER BY id",
         )
@@ -83,6 +83,11 @@ pub(super) async fn snapshot(
         )
         .fetch_all(pool)
         .await?,
+        rule_parts_seen: sqlx::query_as::<_, RulePartSeenRecord>(
+            "SELECT part, seen_at FROM rule_part_seen ORDER BY part",
+        )
+        .fetch_all(pool)
+        .await?,
     })
 }
 
@@ -106,6 +111,7 @@ pub(super) async fn replace_all(pool: &SqlitePool, backup: &Backup) -> Result<()
         "DELETE FROM book",
         "DELETE FROM setting",
         "DELETE FROM conjugation_form",
+        "DELETE FROM rule_part_seen",
     ] {
         sqlx::query(delete).execute(&mut *tx).await?;
     }
@@ -182,13 +188,14 @@ pub(super) async fn replace_all(pool: &SqlitePool, backup: &Backup) -> Result<()
     }
     for c in &backup.cards {
         sqlx::query(
-            "INSERT INTO card (id, item_id, direction, form, next_review_at, stability, difficulty,
-                               elapsed_days, scheduled_days, reps, lapses, state, last_review,
-                               created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO card (id, item_id, rule_key, direction, form, next_review_at, stability,
+                               difficulty, elapsed_days, scheduled_days, reps, lapses, state,
+                               last_review, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(c.id)
         .bind(c.item_id)
+        .bind(&c.rule_key)
         .bind(&c.direction)
         .bind(&c.form)
         .bind(&c.next_review_at)
@@ -310,6 +317,13 @@ pub(super) async fn replace_all(pool: &SqlitePool, backup: &Backup) -> Result<()
         .bind(&o.kanji)
         .execute(&mut *tx)
         .await?;
+    }
+    for p in &backup.rule_parts_seen {
+        sqlx::query("INSERT INTO rule_part_seen (part, seen_at) VALUES (?, ?)")
+            .bind(&p.part)
+            .bind(&p.seen_at)
+            .execute(&mut *tx)
+            .await?;
     }
     for f in &backup.conjugation_forms {
         sqlx::query("INSERT INTO conjugation_form (form, known) VALUES (?, ?)")

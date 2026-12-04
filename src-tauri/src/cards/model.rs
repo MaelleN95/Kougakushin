@@ -5,6 +5,7 @@ use chrono::{DateTime, Local, NaiveDateTime, Utc};
 use crate::conjugation::{self, ConjugationOverride, VerbForm, VerbType};
 use crate::error::AppError;
 use crate::items::ItemContent;
+use crate::rules::{self, RuleElement};
 
 // Format des dates en base : celui de datetime('now') de SQLite, en UTC.
 // Toujours le même, pour que la comparaison de textes `next_review_at <= ?` reste chronologique.
@@ -45,11 +46,15 @@ pub(crate) enum Direction {
     // Utilisation dans une phrase (D108 A) : notée par les séries de traduction, jamais
     // proposée dans Réviser.
     Usage,
+    // Carnet de règles (D136 B) : consigne en français => japonais ("avril" => しがつ),
+    // et japonais => consigne. La règle est dans la colonne `rule_key`.
+    RuleProduce,
+    RuleRecognize,
 }
 
 impl Direction {
     // Tous les sens possibles.
-    pub(super) const ALL: [Direction; 7] = [
+    pub(super) const ALL: [Direction; 9] = [
         Direction::FrJp,
         Direction::JpFr,
         Direction::KanjiRead,
@@ -57,6 +62,8 @@ impl Direction {
         Direction::KanjiMeaning,
         Direction::KanjiReadings,
         Direction::Usage,
+        Direction::RuleProduce,
+        Direction::RuleRecognize,
     ];
 
     // Valeur de la colonne `direction` (plus de CHECK en base depuis la migration 20261126000200 :
@@ -70,6 +77,8 @@ impl Direction {
             Direction::KanjiMeaning => "kanji_meaning",
             Direction::KanjiReadings => "kanji_readings",
             Direction::Usage => "usage",
+            Direction::RuleProduce => "rule_produce",
+            Direction::RuleRecognize => "rule_recognize",
         }
     }
 
@@ -248,13 +257,18 @@ pub(super) struct SessionScope {
     pub(super) topic_id: Option<i64>,
     // Session de l'onglet Kanji (D70 B) : seulement les cartes des fiches kanji.
     pub(super) kanji_only: bool,
+    // Session "Carnet de règles" (D140 A) : seulement les cartes du carnet. Sans portée, les
+    // cartes du carnet sont mêlées aux mots ; avec une leçon, un topic, un manuel ou les
+    // kanji, elles sont exclues.
+    pub(super) rules_only: bool,
 }
 
-// Ligne brute : carte + champs utiles de son élément (toujours du vocabulaire).
+// Ligne brute : carte + champs utiles de son élément, ou la clé de sa règle du carnet.
 #[derive(Debug, sqlx::FromRow)]
 pub(super) struct SessionRow {
     card_id: i64,
-    item_id: i64,
+    item_id: Option<i64>,     // None pour une carte du carnet de règles
+    rule_key: Option<String>, // seulement pour une carte du carnet
     direction: String,
     form: Option<String>,
     state: i64,
@@ -315,6 +329,15 @@ impl ConjugationQuiz {
     }
 }
 
+// Carte du carnet de règles : l'élément du catalogue et le nom de sa partie ("Les mois").
+// flatten : en JSON, les champs de l'élément sont au même niveau que part_name.
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct RuleQuiz {
+    part_name: &'static str,
+    #[serde(flatten)]
+    element: RuleElement,
+}
+
 // Où en est une carte, pour les compteurs sous la carte de révision (D100 A).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -340,10 +363,13 @@ impl ReviewState {
 pub(crate) struct ReviewCard {
     card_id: i64,
     // Élément de la carte : sert au front à retrouver son grade dans l'instantané (D100 A).
-    item_id: i64,
+    // None pour une carte du carnet, qui n'a pas de grade (D141 A).
+    item_id: Option<i64>,
     direction: Direction,
     // Rempli seulement pour direction = conjugation.
     conjugation: Option<ConjugationQuiz>,
+    // Rempli seulement pour une carte du carnet (rule_produce, rule_recognize).
+    rule: Option<RuleQuiz>,
     state: ReviewState,
     kana: Option<String>, // None pour une fiche kanji
     romaji: Option<String>,
@@ -357,10 +383,15 @@ pub(crate) struct ReviewCard {
 
 impl SessionRow {
     // Ok(None) : carte de conjugaison d'un verbe qui ne se conjugue pas (ex. données importées
-    // incohérentes) ; écartée de la session plutôt que de bloquer toutes les révisions.
+    // incohérentes), ou carte du carnet dont la règle n'existe plus ; écartée de la session
+    // plutôt que de bloquer toutes les révisions.
     pub(super) fn into_review_card(self) -> Result<Option<ReviewCard>, AppError> {
         let key = CardKey::from_db(&self.direction, self.form.as_deref())
             .ok_or(AppError::InvalidData("direction"))?;
+        if let Some(rule_key) = self.rule_key.clone() {
+            return self.into_rule_card(key.direction, rule_key);
+        }
+        let item_id = self.item_id.ok_or(AppError::InvalidData("item_id"))?;
         // Fiche kanji : pas de kana, le caractère est dans `kanji`. Mot : kana obligatoire.
         let is_kanji_card = matches!(
             key.direction,
@@ -398,9 +429,10 @@ impl SessionRow {
         };
         Ok(Some(ReviewCard {
             card_id: self.card_id,
-            item_id: self.item_id,
+            item_id: Some(item_id),
             direction: key.direction,
             conjugation,
+            rule: None,
             state: ReviewState::from_db(self.state)?,
             kana: self.kana,
             romaji: self.romaji,
@@ -410,6 +442,45 @@ impl SessionRow {
             kun_readings: self.kun_readings,
             example_jp: self.example_jp,
             example_fr: self.example_fr,
+        }))
+    }
+}
+
+impl SessionRow {
+    // Carte du carnet : la question et la réponse viennent du catalogue (module rules).
+    fn into_rule_card(
+        self,
+        direction: Direction,
+        rule_key: String,
+    ) -> Result<Option<ReviewCard>, AppError> {
+        if !matches!(direction, Direction::RuleProduce | Direction::RuleRecognize) {
+            return Err(AppError::InvalidData("direction"));
+        }
+        let Some((part, element)) = rules::find_element(&rule_key) else {
+            log::warn!(
+                "Carte du carnet {} écartée : règle inconnue ({rule_key})",
+                self.card_id
+            );
+            return Ok(None);
+        };
+        Ok(Some(ReviewCard {
+            card_id: self.card_id,
+            item_id: None,
+            direction,
+            conjugation: None,
+            rule: Some(RuleQuiz {
+                part_name: part.name,
+                element,
+            }),
+            state: ReviewState::from_db(self.state)?,
+            kana: None,
+            romaji: None,
+            kanji: None,
+            meanings: Vec::new(),
+            on_readings: None,
+            kun_readings: None,
+            example_jp: None,
+            example_fr: None,
         }))
     }
 }

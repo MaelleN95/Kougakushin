@@ -85,9 +85,10 @@ pub(super) async fn apply_review(
 }
 
 // JS : invoke("get_review_session", { lessonId: 3, bookId: null, topicId: null, extraNew: 10,
-// kanjiOnly: false }) ; tous facultatifs. Plusieurs portées à la fois : refusé, la session porte
-// sur une seule. kanjiOnly : session de l'onglet Kanji (D70 B). La limite de nouvelles cartes
-// par jour reste commune aux mots et aux kanji (D72 A).
+// kanjiOnly: false, rulesOnly: false }) ; tous facultatifs. Plusieurs portées à la fois :
+// refusé, la session porte sur une seule. kanjiOnly : session de l'onglet Kanji (D70 B).
+// rulesOnly : cartes du carnet de règles seulement (D140 A). La limite de nouvelles cartes
+// par jour reste commune à toutes les cartes (D72 A).
 #[tauri::command]
 pub(crate) async fn get_review_session(
     pool: State<'_, SqlitePool>,
@@ -96,7 +97,10 @@ pub(crate) async fn get_review_session(
     topic_id: Option<i64>,
     extra_new: Option<i64>,
     kanji_only: Option<bool>,
+    rules_only: Option<bool>,
 ) -> Result<ReviewSession, AppError> {
+    let kanji_only = kanji_only.unwrap_or(false);
+    let rules_only = rules_only.unwrap_or(false);
     let chosen = [lesson_id, book_id, topic_id]
         .iter()
         .filter(|id| id.is_some())
@@ -106,11 +110,18 @@ pub(crate) async fn get_review_session(
             "Choisis une seule portée : une leçon, un topic ou un manuel",
         ));
     }
+    // Les kanji se combinent avec une leçon (onglet Kanji, D119 A) ; le carnet, avec rien.
+    if rules_only && (chosen > 0 || kanji_only) {
+        return Err(AppError::Validation(
+            "Le carnet de règles se révise seul, sans leçon ni kanji",
+        ));
+    }
     let scope = SessionScope {
         lesson_id,
         book_id,
         topic_id,
-        kanji_only: kanji_only.unwrap_or(false),
+        kanji_only,
+        rules_only,
     };
     build_session(pool.inner(), scope, extra_new.unwrap_or(0), Utc::now()).await
 }
@@ -484,6 +495,79 @@ mod tests {
                 .unwrap();
             assert_eq!(session.cards.len(), 2);
             assert!(!session.more_new_available);
+        });
+    }
+
+    // D140 A : cartes du carnet mêlées aux mots sans portée, seules avec rules_only, exclues
+    // avec une leçon ; une règle disparue du catalogue est écartée sans bloquer la session.
+    #[test]
+    fn cartes_du_carnet_dans_la_session() {
+        tauri::async_runtime::block_on(async {
+            let pool = pool_with_words(1).await; // un mot actif : 2 cartes nouvelles
+            sqlx::raw_sql(
+                "INSERT INTO card (rule_key, direction) VALUES
+                     ('calendar.months:4', 'rule_produce'),
+                     ('calendar.months:4', 'rule_recognize'),
+                     ('calendar.months:99', 'rule_produce');",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            let session = |scope: SessionScope| {
+                let pool = pool.clone();
+                async move {
+                    let cards = build_session(&pool, scope, 0, noon()).await.unwrap().cards;
+                    serde_json::to_value(&cards).unwrap()
+                }
+            };
+
+            let all = session(SessionScope::default()).await;
+            assert_eq!(all.as_array().unwrap().len(), 4); // 2 du mot + 2 d'avril
+
+            let rules = session(SessionScope {
+                rules_only: true,
+                ..SessionScope::default()
+            })
+            .await;
+            let rules = rules.as_array().unwrap();
+            assert_eq!(rules.len(), 2);
+            let produce = &rules[0];
+            assert_eq!(produce["direction"], "rule_produce");
+            assert_eq!(produce["item_id"], serde_json::Value::Null);
+            assert_eq!(produce["rule"]["part_name"], "Les mois");
+            assert_eq!(produce["rule"]["prompt"], "avril");
+            assert_eq!(produce["rule"]["kana"], "しがつ");
+            assert_eq!(produce["rule"]["written"], "四月");
+            assert_eq!(produce["rule"]["irregular"], true);
+
+            let lesson = session(SessionScope {
+                lesson_id: Some(1),
+                ..SessionScope::default()
+            })
+            .await;
+            assert_eq!(lesson.as_array().unwrap().len(), 2);
+            let kanji = session(SessionScope {
+                kanji_only: true,
+                ..SessionScope::default()
+            })
+            .await;
+            assert!(kanji.as_array().unwrap().is_empty());
+
+            // Une révision du carnet est planifiée comme les autres et compte dans la limite
+            // des nouvelles cartes du jour (D72 A) : 10 - 1 = 9 restantes, il en reste 3.
+            let card_id: i64 = sqlx::query_scalar(
+                "SELECT id FROM card WHERE rule_key = 'calendar.months:4' AND direction = 'rule_produce'",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            apply_review(&pool, card_id, ReviewRating::Good, noon())
+                .await
+                .unwrap();
+            let later = build_session(&pool, SessionScope::default(), 0, noon())
+                .await
+                .unwrap();
+            assert_eq!(later.cards.len(), 3);
         });
     }
 }

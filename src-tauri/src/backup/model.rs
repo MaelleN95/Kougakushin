@@ -9,9 +9,10 @@ pub(super) const FORMAT: &str = "kougakushin";
 // 2 : manuels (book) ajoutés ; 3 : sens des mots en liste (item_meaning, D43), état "je
 // connais" des emplois de particules et formes de conjugaison (card.form, conjugation_form) ;
 // 4 : topics (D62) ; 5 : fiches kanji (lectures on et kun, D67 A) ; 6 : phrases des cartes
-// "utilisation" (usage_context, D114 A). Les fichiers v3 à v5 restent importables (sans topic,
-// sans fiche kanji, sans phrases).
-pub(super) const VERSION: u32 = 6;
+// "utilisation" (usage_context, D114 A) ; 7 : carnet de règles (cartes sans élément avec
+// rule_key, parties vues en cours, D139 A). Les fichiers v3 à v6 restent importables (sans
+// topic, sans fiche kanji, sans phrases, sans carnet).
+pub(super) const VERSION: u32 = 7;
 const OLDEST_SUPPORTED_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, sqlx::FromRow)]
@@ -84,7 +85,10 @@ pub(super) struct ItemMeaningRecord {
 #[serde(deny_unknown_fields)]
 pub(super) struct CardRecord {
     pub(super) id: i64,
-    pub(super) item_id: i64,
+    pub(super) item_id: Option<i64>, // None pour une carte du carnet de règles (v7)
+    // Règle du carnet (v7) ; absente des fichiers plus anciens.
+    #[serde(default)]
+    pub(super) rule_key: Option<String>,
     pub(super) direction: String,
     pub(super) form: Option<String>, // forme de conjugaison, pour direction = "conjugation"
     pub(super) next_review_at: String,
@@ -173,6 +177,14 @@ pub(super) struct ConjugationOverrideRecord {
     pub(super) kanji: Option<String>,
 }
 
+// Partie du carnet de règles cochée "vu en cours" (D137 A, v7).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, sqlx::FromRow)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RulePartSeenRecord {
+    pub(super) part: String,
+    pub(super) seen_at: String,
+}
+
 // Interrupteur "je connais / pas encore" d'une forme verbale.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, sqlx::FromRow)]
 #[serde(deny_unknown_fields)]
@@ -205,6 +217,9 @@ pub(super) struct Backup {
     // Absent des fichiers du 2026-11-25 : liste vide.
     #[serde(default)]
     pub(super) conjugation_overrides: Vec<ConjugationOverrideRecord>,
+    // Absent des fichiers v3 à v6 : aucune partie du carnet cochée.
+    #[serde(default)]
+    pub(super) rule_parts_seen: Vec<RulePartSeenRecord>,
 }
 
 impl Backup {

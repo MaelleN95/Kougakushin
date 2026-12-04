@@ -15,5 +15,8 @@ pub(crate) use repository::sync_for_item;
 // Appelé par `conjugation` quand une forme est activée ou désactivée.
 pub(crate) use repository::sync_conjugation_form;
 
+// Appelé par `rules` quand une partie du carnet est cochée ou décochée (D137 A).
+pub(crate) use repository::sync_rule_part;
+
 // Conversions de dates de la base, partagées avec `stats` et `items`.
 pub(crate) use model::{from_db_date, start_of_local_day, to_db_date};

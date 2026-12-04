@@ -129,7 +129,8 @@ mod tests {
     }
 
     // Un manuel, une leçon, un verbe à deux sens (2 cartes + 1 de conjugaison), une révision,
-    // un réglage, deux emplois de particules, la forme て connue en plus de ます.
+    // un réglage, deux emplois de particules, la forme て connue en plus de ます, et les mois
+    // du carnet cochés avec les deux cartes d'avril, dont une révisée.
     async fn seeded_pool() -> SqlitePool {
         let pool = empty_pool().await;
         sqlx::raw_sql(
@@ -155,7 +156,12 @@ mod tests {
              INSERT INTO conjugation_override (item_id, form, kana) VALUES (1, 'te', 'たべて');
              INSERT INTO item (lesson_id, kind, kanji, meaning, on_readings, kun_readings)
                  VALUES (1, 'kanji', '食', 'manger', 'ショク', 'た.べる');
-             INSERT INTO item_meaning (item_id, position, meaning) VALUES (2, 0, 'manger');",
+             INSERT INTO item_meaning (item_id, position, meaning) VALUES (2, 0, 'manger');
+             INSERT INTO rule_part_seen (part, seen_at) VALUES ('calendar.months', '2026-12-04 09:00:00');
+             INSERT INTO card (rule_key, direction)
+                 VALUES ('calendar.months:4', 'rule_produce'), ('calendar.months:4', 'rule_recognize');
+             INSERT INTO review_log (card_id, rating, state, elapsed_days, scheduled_days, reviewed_at)
+                 VALUES (5, 3, 0, 0, 1, '2026-12-04 10:00:00');",
         )
         .execute(&pool)
         .await
@@ -195,7 +201,7 @@ mod tests {
                     report.cards,
                     report.review_logs
                 ),
-                (1, 1, 1, 2, 4, 2)
+                (1, 1, 1, 2, 6, 3)
             );
 
             let before = repository::snapshot(&source, "t".into()).await.unwrap();
@@ -231,6 +237,15 @@ mod tests {
             assert_eq!(after.conjugation_overrides.len(), 1);
             // Phrase de la carte "utilisation" restituée (D114 A).
             assert_eq!(after.usage_contexts.len(), 1);
+            // Carnet de règles : partie cochée et cartes sans élément restituées (D139 A).
+            assert_eq!(after.rule_parts_seen.len(), 1);
+            let rule_cards: Vec<_> = after
+                .cards
+                .iter()
+                .filter(|c| c.rule_key.is_some())
+                .collect();
+            assert_eq!(rule_cards.len(), 2);
+            assert!(rule_cards.iter().all(|c| c.item_id.is_none()));
         });
     }
 
@@ -288,13 +303,13 @@ mod tests {
             Backup::from_json(&valid.replace(r#""settings":[]"#, r#""settings":[],"pirate":true"#))
                 .is_err()
         );
-        // Versions 4 à 6 acceptées ; trop ancienne ou future : refusée.
-        for version in [4, 5, 6] {
+        // Versions 4 à 7 acceptées ; trop ancienne ou future : refusée.
+        for version in [4, 5, 6, 7] {
             let text = valid.replace(r#""version":3"#, &format!(r#""version":{version}"#));
             assert!(Backup::from_json(&text).is_ok());
         }
         assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":2"#)).is_err());
-        assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":7"#)).is_err());
+        assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":8"#)).is_err());
     }
 
     // Fichier exporté le 2026-11-25 : emplois réduits à id + état, pas de corrections.
@@ -335,13 +350,13 @@ mod tests {
             let target = empty_pool().await;
             import_file(&target, &path, "x".into()).await.unwrap();
             let after = repository::snapshot(&target, "t".into()).await.unwrap();
-            let usage: Vec<i64> = after
+            let usage: Vec<Option<i64>> = after
                 .cards
                 .iter()
                 .filter(|c| c.direction == "usage")
                 .map(|c| c.item_id)
                 .collect();
-            assert_eq!(usage, [1]); // たべる ; la fiche kanji n'en a pas
+            assert_eq!(usage, [Some(1)]); // たべる ; la fiche kanji n'en a pas
         });
     }
 }

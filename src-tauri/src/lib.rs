@@ -9,6 +9,7 @@ mod error;
 mod items;
 mod lessons;
 mod particles;
+mod rules;
 mod settings;
 mod stats;
 mod topics;
@@ -35,6 +36,7 @@ use particles::{
     create_particle_usage, delete_particle_usage, list_particle_usages, set_particle_active,
     set_particle_usage_active, update_particle_usage,
 };
+use rules::{get_japanese_date, list_rule_parts, set_rule_part_seen};
 use settings::{get_settings, update_settings};
 use stats::{
     get_grade_snapshot, get_stats_overview, list_grade_changes, list_usage_sentences,
@@ -134,7 +136,10 @@ pub fn run() {
             set_particle_active,
             create_particle_usage,
             update_particle_usage,
-            delete_particle_usage
+            delete_particle_usage,
+            list_rule_parts,
+            set_rule_part_seen,
+            get_japanese_date
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

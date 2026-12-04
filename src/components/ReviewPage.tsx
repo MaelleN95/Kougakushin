@@ -17,7 +17,6 @@ import type {
   Settings,
   Topic,
 } from "../types";
-import { VERB_FORM_LABELS } from "./ConjugationTable";
 import Furigana from "./Furigana";
 import GradeChanges from "./GradeChanges";
 import KanjiGrid from "./KanjiGrid";
@@ -25,6 +24,7 @@ import KanjiWords from "./KanjiWords";
 import LessonOptions from "./LessonOptions";
 import MeaningTags from "./MeaningTags";
 import { shuffled } from "../utils";
+import { VERB_FORMS } from "../verbForms";
 import PageHeader from "./PageHeader";
 import Seal from "./Seal";
 import Sheet from "./Sheet";
@@ -103,7 +103,7 @@ function Question({
         </div>
       );
     case "conjugation": {
-      // "食べる - forme en て ?" ; pour la forme du dictionnaire, la question part de ます.
+      // "食べる - Forme en -te ?" ; pour la forme du dictionnaire, la question part de ます.
       if (card.conjugation === null) return null;
       const { question_kana, question_kanji } = card.conjugation;
       return (
@@ -115,7 +115,7 @@ function Question({
               <Furigana kanji={question_kanji} kana={question_kana} show={showFurigana} />
             )}
           </p>
-          <p className="text-lg text-muted">{VERB_FORM_LABELS[card.conjugation.form]} ?</p>
+          <p className="text-lg text-muted">{VERB_FORMS[card.conjugation.form].name} ?</p>
         </div>
       );
     }

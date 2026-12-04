@@ -1,12 +1,13 @@
 // Section "Formes verbales que je connais" de l'onglet Grammaire (D40, D41, D47, D126 A) :
-// une case par forme, avec un exemple et un interrupteur. Une forme connue est utilisée par
+// une case par forme, avec un exemple, son nom français, son registre et quand s'en servir
+// (D134 A), et un interrupteur. Une forme connue est utilisée par
 // l'IA et a ses flashcards de conjugaison. Chaque clic est enregistré tout de suite ;
 // désactiver une forme demande confirmation (ses cartes sont supprimées).
 
 import { useState } from "react";
 import { api, errorMessage } from "../api";
 import type { ConjugationFormState, VerbForm } from "../types";
-import { VERB_FORM_LABELS } from "./ConjugationTable";
+import { REGISTER_STYLES, VERB_FORMS } from "../verbForms";
 import { Loading, Skeleton } from "./Skeleton";
 
 // Exemple de chaque forme, sur le même verbe.
@@ -62,42 +63,51 @@ export default function KnownFormsSection({ forms, onChange }: Props) {
         </p>
       </div>
       {forms === null ? (
-        <Loading label="Chargement des formes" className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-2">
+        <Loading label="Chargement des formes" className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-2">
           {Array.from({ length: 9 }, (_, i) => (
-            <Skeleton key={i} className="h-[60px]" />
+            <Skeleton key={i} className="h-[112px]" />
           ))}
         </Loading>
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-2">
-          {forms.map((state) => (
-            <button
-              key={state.form}
-              type="button"
-              role="switch"
-              aria-checked={state.known}
-              aria-label={`${VERB_FORM_LABELS[state.form]} (${EXAMPLES[state.form]})`}
-              disabled={busy}
-              onClick={() => toggle(state)}
-              className={`flex min-h-[60px] items-center justify-between gap-3 rounded-[2px] border px-3.5 py-2.5 text-left disabled:opacity-60 ${
-                state.known ? "border-copper/55 bg-copper/10" : "border-line hover:bg-raised"
-              }`}
-            >
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="font-jp text-[17px]">{EXAMPLES[state.form]}</span>
-                <span className="text-xs text-muted">{VERB_FORM_LABELS[state.form]}</span>
-              </span>
-              {/* Interrupteur dessiné : la case entière est le bouton. */}
-              <span aria-hidden="true" className={`relative h-[22px] w-[38px] flex-none rounded-full ${state.known ? "bg-copper" : "bg-line"}`}>
-                <span className={`absolute top-[3px] h-4 w-4 rounded-full ${state.known ? "left-[19px] bg-night" : "left-[3px] bg-muted"}`} />
-              </span>
-            </button>
-          ))}
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-2">
+          {forms.map((state) => {
+            const info = VERB_FORMS[state.form];
+            return (
+              <button
+                key={state.form}
+                type="button"
+                role="switch"
+                aria-checked={state.known}
+                aria-label={`${info.name} (${EXAMPLES[state.form]})`}
+                disabled={busy}
+                onClick={() => toggle(state)}
+                className={`flex min-h-[60px] items-start justify-between gap-3 rounded-[2px] border px-3.5 py-3 text-left disabled:opacity-60 ${
+                  state.known ? "border-copper/55 bg-copper/10" : "border-line hover:bg-raised"
+                }`}
+              >
+                <span className="flex min-w-0 flex-col gap-1">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="font-jp text-[17px]">{EXAMPLES[state.form]}</span>
+                    <span className={`rounded-full px-2 py-px text-[11px] font-semibold ${REGISTER_STYLES[info.register]}`}>
+                      {info.register}
+                    </span>
+                  </span>
+                  <span className="text-[13px] font-medium">{info.name}</span>
+                  <span className="text-xs leading-normal text-muted">{info.when}</span>
+                </span>
+                {/* Interrupteur dessiné : la case entière est le bouton. */}
+                <span aria-hidden="true" className={`relative mt-0.5 h-[22px] w-[38px] flex-none rounded-full ${state.known ? "bg-copper" : "bg-line"}`}>
+                  <span className={`absolute top-[3px] h-4 w-4 rounded-full ${state.known ? "left-[19px] bg-night" : "left-[3px] bg-muted"}`} />
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
       {pendingOff !== null && (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-[2px] border border-danger bg-danger-soft px-4 py-3 text-sm">
           <span className="min-w-0 flex-[1_1_280px]">
-            Ne plus connaître la {VERB_FORM_LABELS[pendingOff]} supprime ses cartes de conjugaison et
+            Ne plus connaître "{VERB_FORMS[pendingOff].name}" supprime ses cartes de conjugaison et
             leur progression.
           </span>
           <div className="flex gap-2 max-sm:w-full">

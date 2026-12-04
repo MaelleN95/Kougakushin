@@ -4,20 +4,8 @@
 import { FormEvent, useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { ConjugatedForm, VerbForm, VerbType } from "../types";
+import { VERB_FORMS } from "../verbForms";
 import { Loading, Skeleton } from "./Skeleton";
-
-// Libellés des formes, dans les cartes et les tableaux.
-export const VERB_FORM_LABELS: Record<VerbForm, string> = {
-  dictionary: "forme du dictionnaire",
-  masu: "forme en ます",
-  masen: "forme en ません",
-  mashita: "forme en ました",
-  masen_deshita: "forme en ませんでした",
-  te: "forme en て",
-  ta: "forme en た",
-  nai: "forme en ない",
-  nakatta: "forme en なかった",
-};
 
 // Hook : relance la conjugaison à chaque changement de saisie.
 // `stale` : une réponse arrivée après une frappe plus récente est ignorée (sinon l'aperçu
@@ -66,7 +54,7 @@ export function ConjugationTable({ forms, known }: TableProps) {
           const isKnown = known === undefined || known.includes(f.form);
           return (
             <tr key={f.form} className={isKnown ? "" : "text-muted"}>
-              <td className="pr-4">{VERB_FORM_LABELS[f.form]}</td>
+              <td className="pr-4">{VERB_FORMS[f.form].name}</td>
               <td className="pr-4 text-base">{f.kanji ?? f.kana}</td>
               <td className="pr-4">{f.kanji !== null && f.kanji !== f.kana ? f.kana : ""}</td>
               <td className="text-xs">{isKnown ? "" : "pas encore"}</td>
@@ -151,7 +139,7 @@ export function ItemConjugation({ itemId, known }: ItemProps) {
             if (editing === f.form) {
               return (
                 <tr key={f.form}>
-                  <td className="pr-4">{VERB_FORM_LABELS[f.form]}</td>
+                  <td className="pr-4">{VERB_FORMS[f.form].name}</td>
                   <td colSpan={3}>
                     <form onSubmit={(e) => save(e, f.form)} className="flex flex-wrap gap-1 py-1">
                       <input
@@ -180,7 +168,7 @@ export function ItemConjugation({ itemId, known }: ItemProps) {
             }
             return (
               <tr key={f.form} className={isKnown ? "" : "text-muted"}>
-                <td className="pr-4">{VERB_FORM_LABELS[f.form]}</td>
+                <td className="pr-4">{VERB_FORMS[f.form].name}</td>
                 <td className="pr-4 text-base">{f.kanji ?? f.kana}</td>
                 <td className="pr-4">{f.kanji !== null && f.kanji !== f.kana ? f.kana : ""}</td>
                 <td className="pr-4 text-xs">

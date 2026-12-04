@@ -19,10 +19,12 @@ pub(crate) struct RulePartView {
     lessons: &'static [&'static str],
     counter: Option<Counter>,
     seen: bool,
+    // Cartes existantes de la partie : annoncées avant de la décocher (elles seront supprimées).
+    card_count: i64,
     elements: Vec<RuleElement>,
 }
 
-fn view(part: &catalog::Part, seen: bool) -> RulePartView {
+fn view(part: &catalog::Part, seen: bool, card_count: i64) -> RulePartView {
     RulePartView {
         id: part.id,
         name: part.name,
@@ -30,6 +32,7 @@ fn view(part: &catalog::Part, seen: bool) -> RulePartView {
         lessons: part.lessons,
         counter: part.counter,
         seen,
+        card_count,
         elements: catalog::elements(part.id),
     }
 }
@@ -37,11 +40,12 @@ fn view(part: &catalog::Part, seen: bool) -> RulePartView {
 // Parties d'un module, dans l'ordre du catalogue.
 async fn parts_of(pool: &SqlitePool, module: RuleModule) -> Result<Vec<RulePartView>, AppError> {
     let seen = repository::seen_parts(pool).await?;
-    Ok(PARTS
-        .iter()
-        .filter(|p| p.module == module)
-        .map(|p| view(p, seen.iter().any(|s| s == p.id)))
-        .collect())
+    let mut views = Vec::new();
+    for part in PARTS.iter().filter(|p| p.module == module) {
+        let count = repository::card_count(pool, part.id).await?;
+        views.push(view(part, seen.iter().any(|s| s == part.id), count));
+    }
+    Ok(views)
 }
 
 // Coche ou décoche une partie et crée ou supprime ses cartes, ensemble ou pas du tout.
@@ -58,8 +62,13 @@ async fn change_part_seen(
     let mut tx = pool.begin().await?;
     repository::set_seen(&mut tx, part.id, seen).await?;
     cards::sync_rule_part(&mut tx, part.id, &keys, seen).await?;
+    // Adjectifs en い ou en な : les cartes sont celles des adjectifs de la base (D144 B).
+    if let Some(adjective_type) = catalog::adjective_type_of(part.id) {
+        cards::sync_adjective_type(&mut tx, adjective_type, seen).await?;
+    }
     tx.commit().await?;
-    Ok(view(part, seen))
+    let count = repository::card_count(pool, part.id).await?;
+    Ok(view(part, seen, count))
 }
 
 // JS : invoke("list_rule_parts", { module: "calendar" }).
@@ -187,6 +196,50 @@ mod tests {
                 .unwrap();
             assert_eq!(rule_cards(&pool, "numbers.units").await, 0);
             assert_eq!(rule_cards(&pool, "numbers.tens").await, 20);
+        });
+    }
+
+    async fn adjective_cards(pool: &SqlitePool) -> Vec<(i64, String)> {
+        sqlx::query_as(
+            "SELECT item_id, form FROM card WHERE direction = 'conjugation' ORDER BY item_id, form",
+        )
+        .fetch_all(pool)
+        .await
+        .unwrap()
+    }
+
+    #[test]
+    fn cocher_un_type_d_adjectif_cree_les_cartes_de_ses_adjectifs() {
+        tauri::async_runtime::block_on(async {
+            let pool = pool().await;
+            sqlx::query(
+                "INSERT INTO lesson (id, title, date) VALUES (1, 'L1', '2026-11-18');
+                 INSERT INTO item (id, lesson_id, kind, kana, meaning, word_type) VALUES
+                   (1, 1, 'vocab', 'たかい', 'cher', 'i_adjective'),
+                   (2, 1, 'vocab', 'しずか', 'calme', 'na_adjective'),
+                   (3, 1, 'vocab', 'ねこ', 'chat', 'noun');",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            let part = change_part_seen(&pool, "adjectives.i", true).await.unwrap();
+            assert_eq!(part.card_count, 4);
+            let cards = adjective_cards(&pool).await;
+            assert_eq!(cards.len(), 4);
+            assert!(cards.iter().all(|(item, _)| *item == 1));
+
+            // Le nom + です : des cartes de règle (4 fins, deux sens).
+            let noun = change_part_seen(&pool, "adjectives.noun", true)
+                .await
+                .unwrap();
+            assert_eq!(noun.card_count, 8);
+
+            let part = change_part_seen(&pool, "adjectives.i", false)
+                .await
+                .unwrap();
+            assert_eq!(part.card_count, 0);
+            assert!(adjective_cards(&pool).await.is_empty());
         });
     }
 

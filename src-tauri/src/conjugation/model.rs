@@ -56,6 +56,14 @@ impl AdjectiveType {
         }
     }
 
+    // Valeur de la colonne item.word_type.
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            AdjectiveType::I => "i_adjective",
+            AdjectiveType::Na => "na_adjective",
+        }
+    }
+
     pub(crate) fn from_db(value: &str) -> Option<AdjectiveType> {
         match value {
             "i_adjective" => Some(AdjectiveType::I),
@@ -423,6 +431,155 @@ pub(crate) fn adjective_negative(
     }])
 }
 
+// --- Adjectifs : formes polies, cartes de conjugaison (D135 A, D142 A) ---
+
+// Les 4 formes polies d'un adjectif, chacune avec sa carte. Valeurs en base (colonne
+// card.form) préfixées par adj_ pour ne jamais croiser une forme verbale.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub(crate) enum AdjectiveForm {
+    #[serde(rename = "adj_present")]
+    Present, // たかいです, しずかです
+    #[serde(rename = "adj_negative")]
+    Negative, // たかくないです, しずかじゃないです
+    #[serde(rename = "adj_past")]
+    Past, // たかかったです, しずかでした
+    #[serde(rename = "adj_past_negative")]
+    PastNegative, // たかくなかったです, しずかじゃなかったです
+}
+
+impl AdjectiveForm {
+    pub(crate) const ALL: [AdjectiveForm; 4] = [
+        AdjectiveForm::Present,
+        AdjectiveForm::Negative,
+        AdjectiveForm::Past,
+        AdjectiveForm::PastNegative,
+    ];
+
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            AdjectiveForm::Present => "adj_present",
+            AdjectiveForm::Negative => "adj_negative",
+            AdjectiveForm::Past => "adj_past",
+            AdjectiveForm::PastNegative => "adj_past_negative",
+        }
+    }
+
+    pub(crate) fn from_db(value: &str) -> Option<AdjectiveForm> {
+        AdjectiveForm::ALL.into_iter().find(|f| f.as_str() == value)
+    }
+}
+
+// Forme d'une carte de conjugaison : celle d'un verbe ou celle d'un adjectif.
+// untagged : en JSON, juste le texte ("masu", "adj_past").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(untagged)]
+pub(crate) enum CardForm {
+    Verb(VerbForm),
+    Adjective(AdjectiveForm),
+}
+
+impl CardForm {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            CardForm::Verb(form) => form.as_str(),
+            CardForm::Adjective(form) => form.as_str(),
+        }
+    }
+
+    pub(crate) fn from_db(value: &str) -> Option<CardForm> {
+        VerbForm::from_db(value)
+            .map(CardForm::Verb)
+            .or_else(|| AdjectiveForm::from_db(value).map(CardForm::Adjective))
+    }
+}
+
+// Une forme polie d'un adjectif, en kana et avec son kanji.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct AdjectiveCell {
+    pub(crate) form: AdjectiveForm,
+    pub(crate) kana: String,
+    pub(crate) kanji: Option<String>,
+}
+
+// Passé neutre d'un adjectif en -i : たかい => たかかった, いい => よかった.
+fn i_past(word: &str, ii_exception: bool) -> Option<String> {
+    if ii_exception {
+        return word
+            .strip_suffix("いい")
+            .map(|stem| format!("{stem}よかった"));
+    }
+    word.strip_suffix('い')
+        .filter(|stem| !stem.is_empty())
+        .map(|stem| format!("{stem}かった"))
+}
+
+// Radical d'un adjectif en -na : un な final saisi par habitude est retiré.
+fn na_stem(word: &str) -> &str {
+    word.strip_suffix('な')
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or(word)
+}
+
+// Formes polies d'un mot (kana ou kanji), à partir de sa négation neutre (calculée ou
+// corrigée à la main, D58) : ない => ないです, ない => なかったです.
+fn polite_forms(
+    word: &str,
+    negative: &str,
+    adjective_type: AdjectiveType,
+    ii_exception: bool,
+) -> Option<[String; 4]> {
+    let past_negative = negative.strip_suffix('い')?;
+    let (present, past) = match adjective_type {
+        AdjectiveType::I => (
+            format!("{word}です"),
+            format!("{}です", i_past(word, ii_exception)?),
+        ),
+        AdjectiveType::Na => {
+            let stem = na_stem(word);
+            (format!("{stem}です"), format!("{stem}でした"))
+        }
+    };
+    Some([
+        present,
+        format!("{negative}です"),
+        past,
+        format!("{past_negative}かったです"),
+    ])
+}
+
+// Les 4 formes polies d'un adjectif (D142 A), corrections manuelles de sa négation comprises.
+// Erreur : même message que la négation (adjectif en -i qui ne finit pas par い).
+pub(crate) fn adjective_polite(
+    kana: &str,
+    kanji: Option<&str>,
+    adjective_type: AdjectiveType,
+    overrides: &[ConjugationOverride],
+) -> Result<Vec<AdjectiveCell>, &'static str> {
+    const NOT_CONJUGABLE: &str = "Cet adjectif ne se conjugue pas automatiquement.";
+    let kana = kana.trim();
+    let kanji = kanji.map(str::trim).filter(|k| !k.is_empty());
+    let mut negative = adjective_negative(kana, kanji, adjective_type)?;
+    apply_overrides(&mut negative, overrides);
+    let negative = negative.into_iter().next().ok_or(NOT_CONJUGABLE)?;
+    let ii_exception = II_ADJECTIVES.contains(&kana);
+    let kana_forms =
+        polite_forms(kana, &negative.kana, adjective_type, ii_exception).ok_or(NOT_CONJUGABLE)?;
+    // Kanji : seulement si la négation a aussi sa forme en kanji.
+    let kanji_forms = kanji.zip(negative.kanji.as_deref()).and_then(|(k, neg)| {
+        polite_forms(k, neg, adjective_type, ii_exception && k.ends_with("いい"))
+    });
+    Ok(AdjectiveForm::ALL
+        .into_iter()
+        .zip(kana_forms)
+        .enumerate()
+        .map(|(i, (form, kana))| AdjectiveCell {
+            form,
+            kana,
+            kanji: kanji_forms.as_ref().map(|forms| forms[i].clone()),
+        })
+        .collect())
+}
+
 // Tableau calculé d'un mot selon son type en base : verbe ou adjectif. None : pas de tableau
 // pour ce type (nom, autre...).
 pub(crate) fn conjugate_word(
@@ -488,8 +645,8 @@ pub(super) fn verb_issue(kana: &str, meaning: &str, word_type: Option<&str>) -> 
 #[cfg(test)]
 mod tests {
     use super::{
-        AdjectiveType, VerbForm, VerbIssue, VerbType, adjective_negative, conjugate,
-        conjugate_word, verb_issue,
+        AdjectiveType, VerbForm, VerbIssue, VerbType, adjective_negative, adjective_polite,
+        conjugate, conjugate_word, verb_issue,
     };
 
     // Formes en kana dans l'ordre de VerbForm::ALL.
@@ -769,6 +926,104 @@ mod tests {
         // Adjectif en -i qui ne finit pas par い : pas de calcul, saisie à la main.
         assert!(adjective_negative("しずか", None, I).is_err());
         assert!(adjective_negative("い", None, I).is_err());
+    }
+
+    fn polite(kana: &str, kanji: Option<&str>, t: AdjectiveType) -> Vec<(String, Option<String>)> {
+        adjective_polite(kana, kanji, t, &[])
+            .unwrap()
+            .into_iter()
+            .map(|c| (c.kana, c.kanji))
+            .collect()
+    }
+
+    #[test]
+    fn adjectifs_formes_polies() {
+        use AdjectiveType::{I, Na};
+        let kana = |w: &str, t| {
+            polite(w, None, t)
+                .into_iter()
+                .map(|c| c.0)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            kana("たかい", I),
+            [
+                "たかいです",
+                "たかくないです",
+                "たかかったです",
+                "たかくなかったです"
+            ]
+        );
+        assert_eq!(
+            kana("いい", I),
+            [
+                "いいです",
+                "よくないです",
+                "よかったです",
+                "よくなかったです"
+            ]
+        );
+        assert_eq!(kana("かっこいい", I)[2], "かっこよかったです");
+        assert_eq!(kana("かわいい", I)[2], "かわいかったです");
+        assert_eq!(
+            kana("しずかな", Na),
+            [
+                "しずかです",
+                "しずかじゃないです",
+                "しずかでした",
+                "しずかじゃなかったです"
+            ]
+        );
+        assert_eq!(kana("きれい", Na)[2], "きれいでした");
+        // Kanji : 良い suit la règle, 高い aussi.
+        assert_eq!(
+            polite("いい", Some("良い"), I)[2].1,
+            Some("良かったです".into())
+        );
+        assert_eq!(
+            polite("たかい", Some("高い"), I)[3].1,
+            Some("高くなかったです".into())
+        );
+        assert_eq!(
+            polite("しずか", Some("静か"), Na)[1].1,
+            Some("静かじゃないです".into())
+        );
+        assert!(adjective_polite("しずか", None, I, &[]).is_err());
+    }
+
+    #[test]
+    fn adjectif_negation_corrigee_a_la_main() {
+        // Négation saisie à la main (D58) : les formes négatives polies la suivent.
+        let corrected = [super::ConjugationOverride {
+            form: "nai".into(),
+            kana: "しずかではない".into(),
+            kanji: None,
+        }];
+        let forms = adjective_polite("しずか", None, AdjectiveType::Na, &corrected).unwrap();
+        assert_eq!(forms[1].kana, "しずかではないです");
+        assert_eq!(forms[3].kana, "しずかではなかったです");
+        assert_eq!(forms[0].kana, "しずかです");
+    }
+
+    #[test]
+    fn forme_de_carte_verbe_ou_adjectif() {
+        use super::{AdjectiveForm, CardForm};
+        assert_eq!(CardForm::from_db("te"), Some(CardForm::Verb(VerbForm::Te)));
+        assert_eq!(
+            CardForm::from_db("adj_past"),
+            Some(CardForm::Adjective(AdjectiveForm::Past))
+        );
+        assert_eq!(CardForm::from_db("past"), None);
+        for form in AdjectiveForm::ALL {
+            assert_eq!(
+                CardForm::from_db(form.as_str()).map(CardForm::as_str),
+                Some(form.as_str())
+            );
+        }
+        assert_eq!(
+            serde_json::to_string(&CardForm::Adjective(AdjectiveForm::PastNegative)).unwrap(),
+            "\"adj_past_negative\""
+        );
     }
 
     #[test]

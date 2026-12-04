@@ -5,14 +5,17 @@
 // Une partie (D137 A) est l'unité que l'on coche "vu en cours" : "Les mois", "Centaines"...
 // Un élément est une chose à savoir dire : "avril" => しがつ (四月). Il a deux cartes (D136 B).
 
+use crate::conjugation::AdjectiveType;
+
 // Module du carnet, c'est-à-dire un onglet de Grammaire. En JSON : "calendar", "numbers",
-// "tools".
+// "tools", "adjectives".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum RuleModule {
     Calendar,
     Numbers,
-    Tools, // mots-outils : こそあど et mots interrogatifs
+    Tools,      // mots-outils : こそあど et mots interrogatifs
+    Adjectives, // adjectifs en い et en な, nom + です (D135 A, D144 B)
 }
 
 // Une partie du carnet. `lessons` : leçons du manuel où elle est vue, quand le récapitulatif
@@ -36,7 +39,7 @@ pub(crate) struct Counter {
 }
 
 // Toutes les parties, dans l'ordre d'affichage.
-pub(crate) const PARTS: [Part; 29] = [
+pub(crate) const PARTS: [Part; 32] = [
     Part {
         id: "calendar.months",
         module: RuleModule::Calendar,
@@ -193,6 +196,68 @@ pub(crate) const PARTS: [Part; 29] = [
     question_part(&QUESTIONS[8]),
     question_part(&QUESTIONS[9]),
     question_part(&QUESTIONS[10]),
+    adjective_part(
+        "adjectives.i",
+        "Adjectifs en い",
+        "Présent : たかいです. Négatif : い devient くないです. Passé : い devient かったです. Passé négatif : くなかったです. Piège : いい devient よ (よくないです, よかったです).",
+    ),
+    adjective_part(
+        "adjectives.na",
+        "Adjectifs en な",
+        "Comme le nom + です : しずかです, じゃないです, でした, じゃなかったです. Le な ne sert que devant un nom. Piège : きれい et ゆうめい finissent par い mais sont des adjectifs en な.",
+    ),
+    adjective_part(
+        "adjectives.noun",
+        "Nom + です",
+        "Le nom ne change pas, seule la fin change : です, じゃないです, でした, じゃなかったです.",
+    ),
+];
+
+// Partie du module Adjectifs. Les parties en い et en な n'ont pas d'élément dans le
+// catalogue : leurs cartes sont celles des adjectifs de la base (4 formes polies, D142 A).
+const fn adjective_part(id: &'static str, name: &'static str, summary: &'static str) -> Part {
+    Part {
+        id,
+        module: RuleModule::Adjectives,
+        name,
+        summary,
+        lessons: &[],
+        counter: None,
+    }
+}
+
+// Type d'adjectif d'une partie du module Adjectifs ; None pour les autres parties.
+pub(crate) fn adjective_type_of(part_id: &str) -> Option<AdjectiveType> {
+    match part_id {
+        "adjectives.i" => Some(AdjectiveType::I),
+        "adjectives.na" => Some(AdjectiveType::Na),
+        _ => None,
+    }
+}
+
+// Nom + です : les 4 fins, avec un exemple sur がくせい (D143 A).
+// (consigne, fin, règle avec l'exemple)
+const NOUN_DESU: [(&str, &str, &str); 4] = [
+    (
+        "nom + です, au présent",
+        "です",
+        "がくせいです : je suis étudiant(e).",
+    ),
+    (
+        "nom + です, au négatif",
+        "じゃないです",
+        "がくせいじゃないです : je ne suis pas étudiant(e). Plus soutenu : じゃありません.",
+    ),
+    (
+        "nom + です, au passé",
+        "でした",
+        "がくせいでした : j'étais étudiant(e).",
+    ),
+    (
+        "nom + です, au passé négatif",
+        "じゃなかったです",
+        "がくせいじゃなかったです : je n'étais pas étudiant(e). Plus soutenu : じゃありませんでした.",
+    ),
 ];
 
 // Partie du module Mots-outils.
@@ -1020,6 +1085,14 @@ pub(crate) fn elements(part: &str) -> Vec<RuleElement> {
         "counters.sai" => counter_elements(part, "歳", ("an", "ans"), &SAI, CONTRACT_RULE),
         id if id.starts_with("kosoado.") => kosoado_elements(id),
         id if id.starts_with("questions.") => question_elements(id),
+        "adjectives.noun" => NOUN_DESU
+            .iter()
+            .zip(0u32..)
+            .map(|(&(prompt, ending, rule), value)| RuleElement {
+                rule: Some(rule),
+                ..element(part, value, prompt.to_string(), ending, ending.to_string())
+            })
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -1144,7 +1217,13 @@ mod tests {
         let mut keys = std::collections::HashSet::new();
         for part in PARTS {
             let list = elements(part.id);
-            assert!(!list.is_empty(), "{}", part.id);
+            // Adjectifs en い et en な : leurs cartes sont celles des mots de la base.
+            assert_eq!(
+                list.is_empty(),
+                adjective_type_of(part.id).is_some(),
+                "{}",
+                part.id
+            );
             for e in list {
                 assert!(e.key.starts_with(&format!("{}:", part.id)));
                 assert!(!e.kana.is_empty() && !e.prompt.is_empty() && !e.written.is_empty());
@@ -1154,10 +1233,10 @@ mod tests {
             }
         }
         // 12 mois, 7 jours, 31 jours, puis 10 + 10 + 9 + 9 + 3 nombres, 7 compteurs de 10
-        // formes et はたち, 3 lignes de こそあど, 11 mots interrogatifs.
+        // formes et はたち, 3 lignes de こそあど, 11 mots interrogatifs, 4 fins du nom + です.
         assert_eq!(
             keys.len(),
-            12 + 7 + 31 + 10 + 10 + 9 + 9 + 3 + 7 * 10 + 1 + 3 * 4 + 11
+            12 + 7 + 31 + 10 + 10 + 9 + 9 + 3 + 7 * 10 + 1 + 3 * 4 + 11 + 4
         );
     }
 

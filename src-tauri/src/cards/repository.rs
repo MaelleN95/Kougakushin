@@ -6,8 +6,9 @@ use super::model::{
     CardKey, Direction, FsrsRow, KanjiProgressRow, SessionRow, SessionScope, state_to_db,
     to_db_date, wanted_cards,
 };
-use crate::conjugation::{self, VerbForm, VerbType};
+use crate::conjugation::{self, AdjectiveForm, AdjectiveType, CardForm, VerbForm, VerbType};
 use crate::items::ItemContent;
+use crate::rules;
 
 // Les requêtes de session ne proposent que les cartes d'éléments actifs, jamais les cartes
 // "utilisation" (D108 A : notées seulement par les séries de traduction).
@@ -244,7 +245,8 @@ pub(crate) async fn sync_for_item(
 ) -> Result<(), sqlx::Error> {
     // &mut *conn : on prête la connexion pour cette requête seulement.
     let known_forms = conjugation::known_forms(&mut *conn).await?;
-    let wanted = wanted_cards(content, &known_forms);
+    let known_adjectives = rules::known_adjective_types(&mut *conn).await?;
+    let wanted = wanted_cards(content, &known_forms, &known_adjectives);
 
     // Cartes en trop (ou illisibles) : supprimées, avec leur historique (CASCADE).
     let existing: Vec<(i64, String, Option<String>)> =
@@ -281,7 +283,7 @@ async fn insert_card(
     )
     .bind(item_id)
     .bind(key.direction.as_str())
-    .bind(key.form.map(VerbForm::as_str))
+    .bind(key.form.map(CardForm::as_str))
     .execute(conn)
     .await?;
     Ok(())
@@ -315,6 +317,42 @@ pub(crate) async fn sync_conjugation_form(
             .is_some_and(|t| conjugation::conjugate(&kana, None, t).is_ok());
         if conjugable {
             insert_card(&mut *conn, item_id, CardKey::conjugation(form)).await?;
+        }
+    }
+    Ok(())
+}
+
+// Un type d'adjectif vient d'être coché ou décoché dans le carnet (D144 B) : crée les 4 cartes
+// de forme polie de chaque adjectif de ce type qui se conjugue, ou les supprime toutes (avec
+// leur progression). À appeler dans la transaction qui change la partie.
+pub(crate) async fn sync_adjective_type(
+    conn: &mut SqliteConnection,
+    adjective_type: AdjectiveType,
+    known: bool,
+) -> Result<(), sqlx::Error> {
+    let word_type = adjective_type.as_str();
+    if !known {
+        sqlx::query(
+            "DELETE FROM card WHERE direction = 'conjugation'
+               AND form IN ('adj_present', 'adj_negative', 'adj_past', 'adj_past_negative')
+               AND item_id IN (SELECT id FROM item WHERE word_type = ?)",
+        )
+        .bind(word_type)
+        .execute(&mut *conn)
+        .await?;
+        return Ok(());
+    }
+
+    let adjectives: Vec<(i64, String)> =
+        sqlx::query_as("SELECT id, kana FROM item WHERE kind = 'vocab' AND word_type = ?")
+            .bind(word_type)
+            .fetch_all(&mut *conn)
+            .await?;
+    for (item_id, kana) in adjectives {
+        if conjugation::adjective_polite(&kana, None, adjective_type, &[]).is_ok() {
+            for form in AdjectiveForm::ALL {
+                insert_card(&mut *conn, item_id, CardKey::adjective(form)).await?;
+            }
         }
     }
     Ok(())

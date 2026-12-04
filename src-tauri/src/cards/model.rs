@@ -2,7 +2,9 @@
 
 use chrono::{DateTime, Local, NaiveDateTime, Utc};
 
-use crate::conjugation::{self, ConjugationOverride, VerbForm, VerbType};
+use crate::conjugation::{
+    self, AdjectiveForm, AdjectiveType, CardForm, ConjugationOverride, VerbForm, VerbType,
+};
 use crate::error::AppError;
 use crate::items::ItemContent;
 use crate::rules::{self, RuleElement};
@@ -92,7 +94,7 @@ impl Direction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct CardKey {
     pub(super) direction: Direction,
-    pub(super) form: Option<VerbForm>,
+    pub(super) form: Option<CardForm>,
 }
 
 impl CardKey {
@@ -106,7 +108,15 @@ impl CardKey {
     pub(super) fn conjugation(form: VerbForm) -> CardKey {
         CardKey {
             direction: Direction::Conjugation,
-            form: Some(form),
+            form: Some(CardForm::Verb(form)),
+        }
+    }
+
+    // Carte d'une forme polie d'adjectif (D142 A).
+    pub(super) fn adjective(form: AdjectiveForm) -> CardKey {
+        CardKey {
+            direction: Direction::Conjugation,
+            form: Some(CardForm::Adjective(form)),
         }
     }
 
@@ -114,9 +124,10 @@ impl CardKey {
     pub(super) fn from_db(direction: &str, form: Option<&str>) -> Option<CardKey> {
         let direction = Direction::from_db(direction)?;
         match (direction, form) {
-            (Direction::Conjugation, Some(form)) => {
-                VerbForm::from_db(form).map(CardKey::conjugation)
-            }
+            (Direction::Conjugation, Some(form)) => CardForm::from_db(form).map(|form| CardKey {
+                direction,
+                form: Some(form),
+            }),
             (Direction::Conjugation, None) | (_, Some(_)) => None,
             (direction, None) => Some(CardKey::plain(direction)),
         }
@@ -124,10 +135,15 @@ impl CardKey {
 }
 
 // Cartes qu'un élément doit avoir : 2 par mot, 3 s'il a un kanji, aucune pour la grammaire,
-// plus une carte de conjugaison par forme connue pour un verbe conjugable (D41), plus la
+// plus une carte de conjugaison par forme connue pour un verbe conjugable (D41), plus les 4
+// formes polies d'un adjectif dont le type est coché dans le carnet (D142 A, D144 B), plus la
 // carte "utilisation" de chaque mot sauf la copule (D108 A, migration 20261203000100).
 // Même règle que les rattrapages SQL des migrations 20261122100000 et 20261126000200.
-pub(super) fn wanted_cards(content: &ItemContent, known_forms: &[VerbForm]) -> Vec<CardKey> {
+pub(super) fn wanted_cards(
+    content: &ItemContent,
+    known_forms: &[VerbForm],
+    known_adjectives: &[AdjectiveType],
+) -> Vec<CardKey> {
     match content {
         ItemContent::Vocab {
             kana,
@@ -148,6 +164,15 @@ pub(super) fn wanted_cards(content: &ItemContent, known_forms: &[VerbForm]) -> V
             let verb_type = word_type.and_then(VerbType::from_word_type);
             if verb_type.is_some_and(|t| conjugation::conjugate(kana, None, t).is_ok()) {
                 cards.extend(known_forms.iter().copied().map(CardKey::conjugation));
+            }
+            // Adjectif d'un type vu en cours, dont les formes se calculent.
+            let adjective_type = word_type
+                .and_then(AdjectiveType::from_word_type)
+                .filter(|t| known_adjectives.contains(t));
+            if adjective_type
+                .is_some_and(|t| conjugation::adjective_polite(kana, None, t, &[]).is_ok())
+            {
+                cards.extend(AdjectiveForm::ALL.map(CardKey::adjective));
             }
             if !conjugation::is_copula(kana) {
                 cards.push(CardKey::plain(Direction::Usage));
@@ -292,7 +317,7 @@ pub(super) struct SessionRow {
 // Pour la forme du dictionnaire, la question part de la forme en ます (たべます => たべる).
 #[derive(Debug, serde::Serialize)]
 pub(crate) struct ConjugationQuiz {
-    form: VerbForm,
+    form: CardForm,
     question_kana: String,
     question_kanji: Option<String>,
     answer_kana: String,
@@ -306,8 +331,14 @@ impl ConjugationQuiz {
         kanji: Option<&str>,
         word_type: Option<&str>,
         overrides: &[ConjugationOverride],
-        form: VerbForm,
+        form: CardForm,
     ) -> Option<ConjugationQuiz> {
+        let form = match form {
+            CardForm::Verb(form) => form,
+            CardForm::Adjective(form) => {
+                return Self::build_adjective(kana, kanji, word_type, overrides, form);
+            }
+        };
         let verb_type = word_type.and_then(VerbType::from_db)?;
         let mut forms = conjugation::conjugate(kana, kanji, verb_type).ok()?;
         conjugation::apply_overrides(&mut forms, overrides);
@@ -320,11 +351,37 @@ impl ConjugationQuiz {
         let question = find(question_form)?;
         let answer = find(form)?;
         Some(ConjugationQuiz {
-            form,
+            form: CardForm::Verb(form),
             question_kana: question.kana.clone(),
             question_kanji: question.kanji.clone(),
             answer_kana: answer.kana.clone(),
             answer_kanji: answer.kanji.clone(),
+        })
+    }
+}
+
+impl ConjugationQuiz {
+    // Adjectif : la question est le mot tel qu'il est enregistré (たかい, しずか), la réponse
+    // sa forme polie demandée. None si le mot n'est pas un adjectif qui se conjugue.
+    fn build_adjective(
+        kana: &str,
+        kanji: Option<&str>,
+        word_type: Option<&str>,
+        overrides: &[ConjugationOverride],
+        form: AdjectiveForm,
+    ) -> Option<ConjugationQuiz> {
+        let adjective_type = word_type.and_then(AdjectiveType::from_db)?;
+        let forms = conjugation::adjective_polite(kana, kanji, adjective_type, overrides).ok()?;
+        let answer = forms.into_iter().find(|f| f.form == form)?;
+        Some(ConjugationQuiz {
+            form: CardForm::Adjective(form),
+            question_kana: kana.trim().to_string(),
+            question_kanji: kanji
+                .map(str::trim)
+                .filter(|k| !k.is_empty())
+                .map(str::to_string),
+            answer_kana: answer.kana,
+            answer_kanji: answer.kanji,
         })
     }
 }
@@ -418,7 +475,7 @@ impl SessionRow {
                 );
                 if quiz.is_none() {
                     log::warn!(
-                        "Carte de conjugaison {} écartée : verbe non conjugable",
+                        "Carte de conjugaison {} écartée : mot non conjugable",
                         self.card_id
                     );
                     return Ok(None);
@@ -569,7 +626,7 @@ mod tests {
         CardKey, ConjugationQuiz, Direction, from_db_date, start_of_local_day, state_from_db,
         state_to_db, to_db_date, wanted_cards,
     };
-    use crate::conjugation::VerbForm;
+    use crate::conjugation::{AdjectiveForm, AdjectiveType, CardForm, VerbForm};
     use crate::items::{ItemContent, WordType};
 
     fn vocab(kanji: Option<&str>) -> ItemContent {
@@ -588,7 +645,7 @@ mod tests {
 
     // Sens seuls (sans forme), pour comparer simplement.
     fn directions(content: &ItemContent, known: &[VerbForm]) -> Vec<Direction> {
-        wanted_cards(content, known)
+        wanted_cards(content, known, &[])
             .into_iter()
             .map(|k| k.direction)
             .collect()
@@ -603,7 +660,7 @@ mod tests {
             kun_readings: kun.map(String::from),
         };
         let directions = |content: &ItemContent| -> Vec<Direction> {
-            wanted_cards(content, &[VerbForm::Masu])
+            wanted_cards(content, &[VerbForm::Masu], &[])
                 .into_iter()
                 .map(|k| k.direction)
                 .collect()
@@ -645,7 +702,7 @@ mod tests {
             title: "t".into(),
             explanation: "e".into(),
         };
-        assert!(wanted_cards(&grammar, &known).is_empty());
+        assert!(wanted_cards(&grammar, &known, &[]).is_empty());
     }
 
     #[test]
@@ -653,7 +710,7 @@ mod tests {
         let known = [VerbForm::Masu, VerbForm::Te];
         let ru = verb("たべる", None, Some(WordType::RuVerb));
         assert_eq!(
-            wanted_cards(&ru, &known)[2..4],
+            wanted_cards(&ru, &known, &[])[2..4],
             [
                 CardKey::conjugation(VerbForm::Masu),
                 CardKey::conjugation(VerbForm::Te)
@@ -661,12 +718,12 @@ mod tests {
         );
         // Aucune forme connue, ou terminaison incompatible avec le type : pas de carte.
         // (2 cartes principales + la carte "utilisation")
-        assert_eq!(wanted_cards(&ru, &[]).len(), 3);
+        assert_eq!(wanted_cards(&ru, &[], &[]).len(), 3);
         let broken = verb("たべ", None, Some(WordType::RuVerb));
-        assert_eq!(wanted_cards(&broken, &known).len(), 3);
+        assert_eq!(wanted_cards(&broken, &known, &[]).len(), 3);
         // Un nom n'a pas de conjugaison.
         let noun = verb("ほん", None, Some(WordType::Noun));
-        assert_eq!(wanted_cards(&noun, &known).len(), 3);
+        assert_eq!(wanted_cards(&noun, &known, &[]).len(), 3);
     }
 
     #[test]
@@ -688,22 +745,42 @@ mod tests {
 
     #[test]
     fn question_de_conjugaison() {
-        let te =
-            ConjugationQuiz::build("たべる", Some("食べる"), Some("ru_verb"), &[], VerbForm::Te)
-                .unwrap();
+        let te = ConjugationQuiz::build(
+            "たべる",
+            Some("食べる"),
+            Some("ru_verb"),
+            &[],
+            CardForm::Verb(VerbForm::Te),
+        )
+        .unwrap();
         assert_eq!(
             (te.question_kana.as_str(), te.answer_kana.as_str()),
             ("たべる", "たべて")
         );
         assert_eq!(te.answer_kanji.as_deref(), Some("食べて"));
         // Forme du dictionnaire : la question part de la forme en ます.
-        let dico = ConjugationQuiz::build("いく", None, Some("u_verb"), &[], VerbForm::Dictionary)
-            .unwrap();
+        let dico = ConjugationQuiz::build(
+            "いく",
+            None,
+            Some("u_verb"),
+            &[],
+            CardForm::Verb(VerbForm::Dictionary),
+        )
+        .unwrap();
         assert_eq!(
             (dico.question_kana.as_str(), dico.answer_kana.as_str()),
             ("いきます", "いく")
         );
-        assert!(ConjugationQuiz::build("たべる", None, Some("noun"), &[], VerbForm::Te).is_none());
+        assert!(
+            ConjugationQuiz::build(
+                "たべる",
+                None,
+                Some("noun"),
+                &[],
+                CardForm::Verb(VerbForm::Te)
+            )
+            .is_none()
+        );
 
         // Correction manuelle (D46) : いらっしゃる fait いらっしゃいます, pas いらっしゃります.
         let fix = [crate::conjugation::ConjugationOverride {
@@ -711,9 +788,14 @@ mod tests {
             kana: "いらっしゃいます".into(),
             kanji: None,
         }];
-        let masu =
-            ConjugationQuiz::build("いらっしゃる", None, Some("u_verb"), &fix, VerbForm::Masu)
-                .unwrap();
+        let masu = ConjugationQuiz::build(
+            "いらっしゃる",
+            None,
+            Some("u_verb"),
+            &fix,
+            CardForm::Verb(VerbForm::Masu),
+        )
+        .unwrap();
         assert_eq!(masu.answer_kana, "いらっしゃいます");
     }
 
@@ -757,5 +839,71 @@ mod tests {
         let start = start_of_local_day(now);
         assert!(start <= now);
         assert!(now - start < Duration::hours(24));
+    }
+
+    #[test]
+    fn cartes_d_un_adjectif_selon_les_types_coches() {
+        let adjective = |kana: &str, t| ItemContent::Vocab {
+            kana: kana.to_string(),
+            kanji: None,
+            romaji: None,
+            word_type: Some(t),
+            meanings: vec!["sens".to_string()],
+        };
+        let count = |content: &ItemContent, known: &[AdjectiveType]| {
+            wanted_cards(content, &[], known)
+                .iter()
+                .filter(|k| k.direction == Direction::Conjugation)
+                .count()
+        };
+        let high = adjective("たかい", WordType::IAdjective);
+        assert_eq!(count(&high, &[]), 0);
+        assert_eq!(count(&high, &[AdjectiveType::Na]), 0);
+        assert_eq!(count(&high, &[AdjectiveType::I]), 4);
+        // Adjectif en -i mal saisi : pas de cartes (rien à calculer).
+        assert_eq!(
+            count(
+                &adjective("しずか", WordType::IAdjective),
+                &[AdjectiveType::I]
+            ),
+            0
+        );
+        assert_eq!(
+            count(
+                &adjective("しずか", WordType::NaAdjective),
+                &[AdjectiveType::Na]
+            ),
+            4
+        );
+        assert_eq!(
+            CardKey::from_db("conjugation", Some("adj_past")),
+            Some(CardKey::adjective(AdjectiveForm::Past))
+        );
+    }
+
+    #[test]
+    fn question_d_une_carte_d_adjectif() {
+        let quiz = ConjugationQuiz::build(
+            "いい",
+            Some("良い"),
+            Some("i_adjective"),
+            &[],
+            CardForm::Adjective(AdjectiveForm::Past),
+        )
+        .unwrap();
+        assert_eq!(quiz.question_kana, "いい");
+        assert_eq!(quiz.answer_kana, "よかったです");
+        assert_eq!(quiz.answer_kanji.as_deref(), Some("良かったです"));
+        // Un verbe n'a pas de forme d'adjectif.
+        assert!(
+            ConjugationQuiz::build(
+                "たべる",
+                None,
+                Some("ru_verb"),
+                &[],
+                CardForm::Adjective(AdjectiveForm::Past)
+            )
+            .is_none()
+        );
     }
 }

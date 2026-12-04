@@ -4,8 +4,9 @@ use sqlx::{SqliteConnection, SqlitePool};
 use tauri::State;
 
 use super::model::{
-    AdjectiveType, Conjugation, VerbForm, VerbIssue, VerbType,
-    adjective_negative as adjective_table, apply_overrides, conjugate, conjugate_word, verb_issue,
+    AdjectiveCell, AdjectiveType, Conjugation, ConjugationOverride, VerbForm, VerbIssue, VerbType,
+    adjective_negative as adjective_table, adjective_polite, apply_overrides, conjugate,
+    conjugate_word, verb_issue,
 };
 use super::repository;
 use crate::cards;
@@ -35,6 +36,64 @@ async fn form_states(pool: &SqlitePool) -> Result<Vec<ConjugationFormState>, App
             known: known.contains(&form),
         })
         .collect())
+}
+
+// Un adjectif de la base et ses 4 formes polies (onglet Adjectifs, D142 A). `forms` vide :
+// l'adjectif ne se conjugue pas automatiquement (en -i sans い final).
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct AdjectiveForms {
+    item_id: i64,
+    kana: String,
+    kanji: Option<String>,
+    adjective_type: AdjectiveType,
+    meaning: String,
+    forms: Vec<AdjectiveCell>,
+}
+
+// Ligne lue en base : id, kana, kanji, word_type, premier sens.
+type AdjectiveRow = (i64, String, Option<String>, String, Option<String>);
+
+// Adjectifs actifs avec leurs formes polies, corrections de la négation comprises (D58).
+async fn adjective_forms(pool: &SqlitePool) -> Result<Vec<AdjectiveForms>, AppError> {
+    let rows: Vec<AdjectiveRow> = sqlx::query_as(
+        "SELECT i.id, i.kana, i.kanji, i.word_type,
+                (SELECT m.meaning FROM item_meaning m WHERE m.item_id = i.id ORDER BY m.position LIMIT 1)
+         FROM item i
+         WHERE i.kind = 'vocab' AND i.active = 1 AND i.word_type IN ('i_adjective', 'na_adjective')
+         ORDER BY i.word_type, i.kana",
+    )
+    .fetch_all(pool)
+    .await?;
+    let overrides = repository::find_all_overrides(pool).await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(item_id, kana, kanji, word_type, meaning)| {
+            let adjective_type = AdjectiveType::from_db(&word_type)?;
+            let own: Vec<ConjugationOverride> = overrides
+                .iter()
+                .filter(|(id, _)| *id == item_id)
+                .map(|(_, o)| o.clone())
+                .collect();
+            let forms =
+                adjective_polite(&kana, kanji.as_deref(), adjective_type, &own).unwrap_or_default();
+            Some(AdjectiveForms {
+                item_id,
+                kana,
+                kanji,
+                adjective_type,
+                meaning: meaning.unwrap_or_default(),
+                forms,
+            })
+        })
+        .collect())
+}
+
+// JS : invoke("list_adjective_forms") : mes adjectifs et leurs formes polies.
+#[tauri::command]
+pub(crate) async fn list_adjective_forms(
+    pool: State<'_, SqlitePool>,
+) -> Result<Vec<AdjectiveForms>, AppError> {
+    adjective_forms(pool.inner()).await
 }
 
 // JS : invoke("conjugate_verb", { kana: "たべる", kanji: "食べる", verbType: "ru_verb" }).

@@ -11,6 +11,7 @@ import type { Book, Item, Lesson, Topic } from "../types";
 import ItemForm, { type FormKind } from "./ItemForm";
 import PageHeader from "./PageHeader";
 import { Loading, Skeleton } from "./Skeleton";
+import JpText from "./JpText";
 
 // Sessions qui peuvent être en pause pendant l'ajout (D95).
 const SESSION_NAMES: Record<SessionPage, string> = {
@@ -233,7 +234,9 @@ function AddedWord({ item }: { item: Item }) {
   const fr = c.kind === "grammar" ? "" : c.meanings.join(", ");
   return (
     <span className="flex min-w-0 items-baseline gap-2.5">
-      <span className="shrink-0 font-jp text-[17px]">{jp}</span>
+      <span className="shrink-0 font-jp text-[17px]">
+        <JpText text={jp} />
+      </span>
       <span className="truncate text-[13px] text-muted">{fr}</span>
     </span>
   );

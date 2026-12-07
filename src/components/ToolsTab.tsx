@@ -12,6 +12,7 @@ import RecentDots from "./RecentDots";
 import RulePartsBar, { PartSwitch } from "./RulePartsBar";
 import UiText from "./UiText";
 import { Loading, Skeleton } from "./Skeleton";
+import JpText from "./JpText";
 
 type SetParts = Dispatch<SetStateAction<RulePart[] | null>>;
 
@@ -86,7 +87,10 @@ function KosoadoSection({ rows, setParts }: { rows: RulePart[]; setParts: SetPar
             </text>
           </svg>
           <figcaption className="text-center text-[13px] text-muted">
-            <span className="font-jp text-ink">{word}</span> : {z.caption}
+            <span className="font-jp text-ink">
+              <JpText text={word} />
+            </span>{" "}
+            : {z.caption}
           </figcaption>
         </figure>
 
@@ -180,7 +184,11 @@ function QuestionsSection({ questions, setParts }: { questions: RulePart[]; setP
                   {e.prompt}
                   <RecentDots answers={q.recent[e.key]} />
                 </span>
-                {e.example_jp && <span className="font-jp text-[15px] text-muted">{e.example_jp}</span>}
+                {e.example_jp && (
+                  <span className="font-jp text-[15px] text-muted">
+                    <JpText text={e.example_jp} />
+                  </span>
+                )}
                 {on && e.example_fr && <span className="text-[13px] text-ok">{e.example_fr}</span>}
                 {e.rule && <span className="text-xs text-copper">{e.rule}</span>}
               </button>

@@ -12,6 +12,7 @@ import { useDisplay } from "../displaySettings";
 import Seal from "./Seal";
 import { Loading, Skeleton } from "./Skeleton";
 import TodayBanner from "./TodayBanner";
+import JpText, { ContentWord } from "./JpText";
 
 // Élément d'une partie par sa valeur : find("calendar.days", 4) => le 4 du mois.
 function find(parts: RulePart[], partId: string, value: number): RuleElement | undefined {
@@ -85,7 +86,9 @@ export default function CalendarTab({ onChallenge }: Props) {
               {monthName} {year}{" "}
               {monthElement && (
                 <span className="font-jp font-normal text-muted">
-                  <Furigana kanji={monthElement.written} kana={monthElement.kana} show={furigana} />
+                  <ContentWord word={monthElement.written}>
+                    <Furigana kanji={monthElement.written} kana={monthElement.kana} show={furigana} />
+                  </ContentWord>
                 </span>
               )}
             </h3>
@@ -103,7 +106,7 @@ export default function CalendarTab({ onChallenge }: Props) {
             {weekdays.map((w, i) => (
               <div key={i} className="flex flex-col items-center gap-0.5 pb-2 pt-1">
                 <span className={`font-jp text-base ${i === 0 ? "text-seal" : ""}`}>
-                  {w?.written.charAt(0)}
+                  {w && <ContentWord word={w.written}>{w.written.charAt(0)}</ContentWord>}
                 </span>
                 <span className="whitespace-nowrap font-jp text-[10px] text-muted max-sm:hidden">
                   {w?.kana}
@@ -149,8 +152,12 @@ export default function CalendarTab({ onChallenge }: Props) {
           {day && (
             <>
               <span className="flex items-center gap-3 font-mincho text-3xl text-muted">
-                {day.written}
-                {dayWeekday && `（${dayWeekday.written.charAt(0)}）`}
+                <JpText text={day.written} />
+                {dayWeekday && (
+                  <span>
+                    （<ContentWord word={dayWeekday.written}>{dayWeekday.written.charAt(0)}</ContentWord>）
+                  </span>
+                )}
                 {day.irregular && <Seal kanji="例" size={28} label="Lecture irrégulière" />}
               </span>
               <span className="font-jp text-4xl leading-tight">{day.kana}</span>
@@ -185,7 +192,9 @@ export default function CalendarTab({ onChallenge }: Props) {
                   m.irregular ? "border-seal/70 bg-seal/15" : "border-transparent bg-line-soft"
                 } ${m.key === monthElement?.key ? "outline-2 -outline-offset-2 outline-copper" : ""}`}
               >
-                <span className="font-jp text-lg">{m.written}</span>
+                <span className="font-jp text-lg">
+                  <JpText text={m.written} />
+                </span>
                 <span className={`font-jp text-sm ${m.irregular ? "font-bold text-copper" : ""}`}>
                   {m.kana}
                 </span>

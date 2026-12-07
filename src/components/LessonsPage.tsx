@@ -16,6 +16,7 @@ import PageHeader from "./PageHeader";
 import Sheet from "./Sheet";
 import { Loading, Skeleton } from "./Skeleton";
 import Select from "./Select";
+import JpText from "./JpText";
 
 // Ce qu'affiche le panneau ; id null = création.
 type Panel =
@@ -268,7 +269,10 @@ export default function LessonsPage({ onShowItems }: Props) {
                       <span className="min-w-0">
                         {topic ? (
                           <>
-                            Topic {topic.number} · <span className="font-jp font-medium">{topic.title}</span>
+                            Topic {topic.number} ·{" "}
+                            <span className="font-jp font-medium">
+                              <JpText text={topic.title} />
+                            </span>
                           </>
                         ) : (
                           "Hors topic"
@@ -299,7 +303,9 @@ export default function LessonsPage({ onShowItems }: Props) {
                               }`}
                             >
                               <span className="flex min-w-0 flex-col gap-0.5">
-                                <span className="font-jp text-base">{lesson.title}</span>
+                                <span className="font-jp text-base">
+                                  <JpText text={lesson.title} />
+                                </span>
                                 <span className="text-xs text-muted">{counts ?? "Aucun élément"}</span>
                               </span>
                               <span className="whitespace-nowrap text-[13px] text-muted">{shortDate(lesson.date)}</span>

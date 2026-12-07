@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import type { JapaneseDate } from "../types";
+import { ContentHints, ContentWord } from "./JpText";
 
 type Props = {
   className?: string;
@@ -29,7 +30,14 @@ export default function TodayBanner({ className = "" }: Props) {
         <span className="text-xs font-semibold uppercase tracking-[0.08em] text-copper">
           Aujourd'hui
         </span>
-        <span className="whitespace-nowrap font-mincho text-3xl leading-tight sm:text-4xl">{date.written}</span>
+        <span className="whitespace-nowrap font-mincho text-3xl leading-tight sm:text-4xl">
+          {/* Info-bulle seulement une fois la lecture affichée : avant, c'est la question. */}
+          <ContentHints off={!showReading}>
+            <ContentWord word={date.written} entry={{ word: date.written, kana: date.kana, meaning: date.french, romaji: true }}>
+              {date.written}
+            </ContentWord>
+          </ContentHints>
+        </span>
         {showReading && (
           <>
             <span className="font-jp text-lg">{date.kana}</span>

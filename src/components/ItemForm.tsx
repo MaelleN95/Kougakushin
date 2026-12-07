@@ -14,6 +14,7 @@ import UiText from "./UiText";
 import AdjectiveNegativeField, { isAdjectiveType } from "./AdjectiveNegativeField";
 import VerbFields, { isVerbType } from "./VerbFields";
 import Select from "./Select";
+import JpText from "./JpText";
 
 // Record<K, V> : un objet qui a exactement une valeur V pour chaque clé K.
 // Si on ajoute un WordType sans libellé, tsc refuse de compiler.
@@ -615,7 +616,9 @@ function SameKanaAlert({
         <ul>
           {words.map((w) => (
             <li key={w.id}>
-              <span className="font-jp">{w.kanji ?? kana}</span>
+              <span className="font-jp">
+                <JpText text={w.kanji ?? kana} />
+              </span>
               {w.meanings.length > 0 && <> ({w.meanings.join(", ")})</>}
               <span className="text-muted"> - {lessonPath(lessonGroups, w.lesson_id) ?? "leçon inconnue"}</span>
             </li>

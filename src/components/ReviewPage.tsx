@@ -33,6 +33,7 @@ import Sheet from "./Sheet";
 import { pageKanji } from "../pages";
 import TodayBanner from "./TodayBanner";
 import Select from "./Select";
+import JpText, { ContentHints, ContentWord } from "./JpText";
 
 // Valeur du menu de leçons pour le carnet de règles seul (D140 A).
 const RULES_CHOICE = "rules";
@@ -97,13 +98,19 @@ function Question({
     case "jp_fr":
       return <p className={`font-jp ${big}`}>{card.kana}</p>;
     case "kanji_read":
-      return <p className={`font-jp ${compact ? "text-4xl" : "text-6xl"}`}>{card.kanji}</p>;
+      return (
+        <p className={`font-jp ${compact ? "text-4xl" : "text-6xl"}`}>
+          <JpText text={card.kanji ?? ""} />
+        </p>
+      );
     // Fiche kanji (D67 A) : le caractère seul, on demande son sens ou ses lectures.
     case "kanji_meaning":
     case "kanji_readings":
       return (
         <div className="space-y-2">
-          <p className={`font-jp ${compact ? "text-5xl" : "text-7xl"}`}>{card.kanji}</p>
+          <p className={`font-jp ${compact ? "text-5xl" : "text-7xl"}`}>
+            <JpText text={card.kanji ?? ""} />
+          </p>
           <p className="text-lg text-muted">
             {card.direction === "kanji_meaning" ? "Sens ?" : "Lectures on et kun ?"}
           </p>
@@ -119,7 +126,9 @@ function Question({
             {question_kanji === null ? (
               question_kana
             ) : (
-              <Furigana kanji={question_kanji} kana={question_kana} show={showFurigana} />
+              <ContentWord word={question_kanji}>
+                <Furigana kanji={question_kanji} kana={question_kana} show={showFurigana} />
+              </ContentWord>
             )}
           </p>
           <p className="text-lg text-muted">{formName(card.conjugation.form)} ?</p>
@@ -139,7 +148,9 @@ function Question({
       if (card.rule === null) return null;
       return (
         <div className="space-y-2">
-          <p className={`font-jp ${big}`}>{card.rule.written}</p>
+          <p className={`font-jp ${big}`}>
+            <JpText text={card.rule.written} />
+          </p>
           <p className="text-lg text-muted">{card.rule.part_name} : lecture et sens ?</p>
         </div>
       );
@@ -161,7 +172,9 @@ function Word({
   return (
     <p className="font-jp text-6xl font-medium leading-[1.6]">
       {kanji !== null && kanji !== kana ? (
-        <Furigana kanji={kanji} kana={kana} show={showFurigana} />
+        <ContentWord word={kanji}>
+          <Furigana kanji={kanji} kana={kana} show={showFurigana} />
+        </ContentWord>
       ) : (
         kana
       )}
@@ -185,7 +198,9 @@ function Answer({
     return (
       <div className="flex w-full flex-col items-center gap-3">
         {card.direction === "rule_produce" && (
-          <p className="font-jp text-5xl font-medium leading-[1.4]">{written}</p>
+          <p className="font-jp text-5xl font-medium leading-[1.4]">
+            <JpText text={written} />
+          </p>
         )}
         <p className="flex items-center gap-3 font-jp text-3xl">
           <MarkedReading text={marked ?? kana} />
@@ -200,7 +215,9 @@ function Answer({
         {example_jp && (
           <div className="flex w-full flex-col gap-1 border-t border-dashed border-line pt-3.5 text-left">
             <span className="text-xs text-muted">Exemple</span>
-            <p className="font-jp text-xl leading-relaxed">{example_jp}</p>
+            <p className="font-jp text-xl leading-relaxed">
+              <JpText text={example_jp} />
+            </p>
             {example_fr && <span className="text-sm text-muted">{example_fr}</span>}
           </div>
         )}
@@ -251,7 +268,9 @@ function Answer({
         // Pas de furigana sur l'exemple : la base n'a pas sa lecture (D99 A).
         <div className="mt-2 flex w-full flex-col gap-1 border-t border-dashed border-line pt-3.5 text-left">
           <span className="text-xs text-muted">Exemple</span>
-          <p className="font-jp text-xl leading-relaxed">{card.example_jp}</p>
+          <p className="font-jp text-xl leading-relaxed">
+            <JpText text={card.example_jp} />
+          </p>
           {card.example_fr && <span className="text-sm text-muted">{card.example_fr}</span>}
         </div>
       )}
@@ -674,7 +693,10 @@ export default function ReviewPage({
           {DIRECTION_LABELS[current.direction]}
           {current.state === "new" && " - nouvelle"}
         </p>
-        <Question card={current} compact={revealed} showFurigana={showFurigana} />
+        {/* Pas d'info-bulle sur la question avant la réponse : elle la donnerait (D164 A). */}
+        <ContentHints off={!revealed}>
+          <Question card={current} compact={revealed} showFurigana={showFurigana} />
+        </ContentHints>
         {revealed ? (
           <Answer card={current} showRomaji={showRomaji} showFurigana={showFurigana} />
         ) : (

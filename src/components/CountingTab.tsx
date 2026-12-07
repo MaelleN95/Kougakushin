@@ -16,6 +16,7 @@ import { useDisplay } from "../displaySettings";
 import Seal from "./Seal";
 import MarkedReading from "./MarkedReading";
 import { Loading, Skeleton } from "./Skeleton";
+import JpText, { ContentWord } from "./JpText";
 
 // Prix proposés dans la fiche des grands nombres : ils couvrent les irrégularités.
 const PRICES = [300, 600, 800, 1500, 3000, 3800, 8000, 12800];
@@ -62,7 +63,14 @@ function CountersSection({ counters, setParts }: { counters: RulePart[]; setPart
               } ${c.seen ? "" : "opacity-65"}`}
             >
               <span className="font-jp text-[26px] leading-none">
-                {c.counter && <Furigana kanji={c.counter.symbol} kana={c.counter.reading} show={furigana} />}
+                {c.counter && (
+                  <ContentWord
+                    word={c.counter.symbol}
+                    entry={{ word: c.counter.symbol, kana: c.counter.reading, meaning: `compteur : ${c.counter.what}`, romaji: true }}
+                  >
+                    <Furigana kanji={c.counter.symbol} kana={c.counter.reading} show={furigana} />
+                  </ContentWord>
+                )}
               </span>
               <span className="text-xs text-muted">{c.counter?.what}</span>
               <span className="text-[11px] text-muted">
@@ -80,7 +88,9 @@ function CountersSection({ counters, setParts }: { counters: RulePart[]; setPart
           className="flex min-w-0 flex-[3_1_420px] flex-col gap-3.5 rounded-[3px] border border-line bg-sheet p-6 outline outline-1 -outline-offset-8 outline-copper/20"
         >
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
-            <span className="font-jp text-3xl text-muted">{element.written}</span>
+            <span className="font-jp text-3xl text-muted">
+              <JpText text={element.written} />
+            </span>
             <span className="font-jp text-5xl leading-tight">
               <MarkedReading text={element.marked ?? element.kana} />
             </span>
@@ -294,7 +304,9 @@ export default function CountingTab({ onChallenge }: Props) {
                   }`}
                 >
                   <span className="text-[13px] font-semibold">{e.prompt}</span>
-                  <span className="font-jp text-lg">{e.written}</span>
+                  <span className="font-jp text-lg">
+                    <JpText text={e.written} />
+                  </span>
                   <span className={`whitespace-nowrap font-jp text-sm ${e.irregular ? "font-bold text-copper" : ""}`}>
                     {e.kana}
                   </span>
@@ -306,7 +318,9 @@ export default function CountingTab({ onChallenge }: Props) {
           </div>
           {selected !== null && part.elements.some((e) => e.key === selected.key) && (
             <div aria-live="polite" className="flex flex-wrap items-center gap-4 rounded-[3px] border border-line bg-sheet px-5 py-4">
-              <span className="font-jp text-3xl">{selected.written}</span>
+              <span className="font-jp text-3xl">
+                <JpText text={selected.written} />
+              </span>
               <span className="font-jp text-2xl">{selected.kana}</span>
               {selected.irregular && <Seal kanji="例" size={28} label="Lecture irrégulière" />}
               <p className="min-w-0 flex-[1_1_260px] break-keep text-sm leading-relaxed text-muted">

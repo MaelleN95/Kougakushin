@@ -1,6 +1,7 @@
 // Appels typés aux commandes Tauri : le seul fichier qui connaît leurs noms et leurs arguments.
 
 import { invoke } from "@tauri-apps/api/core";
+import { reloadContent } from "./contentKanji";
 import { publishSettings } from "./displaySettings";
 import type {
   AdjectiveType,
@@ -58,6 +59,13 @@ import type {
   VerbWarning,
 } from "./types";
 
+// Après un changement d'élément : le dictionnaire des info-bulles (contentKanji.ts) est
+// rechargé en arrière-plan. Renvoie la valeur reçue, pour s'enchaîner dans un .then().
+function changed<T>(value: T): T {
+  void reloadContent();
+  return value;
+}
+
 export const api = {
   listBooks: () => invoke<Book[]>("list_books"),
   createBook: (input: BookInput) => invoke<Book>("create_book", { input }),
@@ -77,7 +85,7 @@ export const api = {
   deleteLesson: (id: number) => invoke<null>("delete_lesson", { id }),
 
   listItems: (filter: ItemFilter = {}) => invoke<Item[]>("list_items", { filter }),
-  createItem: (input: ItemInput) => invoke<Item>("create_item", { input }),
+  createItem: (input: ItemInput) => invoke<Item>("create_item", { input }).then(changed),
   // Mots de la base écrits avec ce kanji (fiche kanji, D67 A).
   listKanjiWords: (character: string) =>
     invoke<KanjiWord[]>("list_kanji_words", { character }),
@@ -86,16 +94,16 @@ export const api = {
     invoke<SameKanaWord[]>("list_same_kana", { kana, excludeId }),
   listItemsAddedToday: (lessonId: number) =>
     invoke<Item[]>("list_items_added_today", { lessonId }),
-  updateItem: (id: number, input: ItemInput) => invoke<Item>("update_item", { id, input }),
+  updateItem: (id: number, input: ItemInput) => invoke<Item>("update_item", { id, input }).then(changed),
   setItemActive: (id: number, active: boolean) =>
     invoke<Item>("set_item_active", { id, active }),
-  deleteItem: (id: number) => invoke<null>("delete_item", { id }),
+  deleteItem: (id: number) => invoke<null>("delete_item", { id }).then(changed),
   // Actions groupées : renvoient le nombre d'éléments concernés.
   setItemsActive: (ids: number[], active: boolean) =>
     invoke<number>("set_items_active", { ids, active }),
   moveItems: (ids: number[], lessonId: number) =>
     invoke<number>("move_items", { ids, lessonId }),
-  deleteItems: (ids: number[]) => invoke<number>("delete_items", { ids }),
+  deleteItems: (ids: number[]) => invoke<number>("delete_items", { ids }).then(changed),
 
   // scope vide => toutes les leçons ; extraNew : nouvelles cartes au-delà de la limite.
   // Grille de l'onglet Kanji : toutes les fiches et leur état (D70 B).
@@ -201,7 +209,7 @@ export const api = {
 
   // null : fenêtre fermée sans choisir de fichier.
   exportData: () => invoke<string | null>("export_data"),
-  importData: () => invoke<ImportReport | null>("import_data"),
+  importData: () => invoke<ImportReport | null>("import_data").then(changed),
 };
 
 // Les erreurs Rust arrivent sous forme de chaîne (voir src-tauri/src/error.rs).

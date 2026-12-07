@@ -10,6 +10,7 @@ import type { AdjectiveForm, AdjectiveForms, RulePart } from "../types";
 import MarkedReading from "./MarkedReading";
 import RulePartsBar, { PartSwitch } from "./RulePartsBar";
 import { Loading, Skeleton } from "./Skeleton";
+import JpText from "./JpText";
 
 const FORM_ORDER: AdjectiveForm[] = ["adj_present", "adj_negative", "adj_past", "adj_past_negative"];
 
@@ -78,7 +79,9 @@ function FormsTable({
                     <PartSwitch part={part} setParts={setParts} />
                   </span>
                 )}
-                <span className="font-jp text-sm text-muted">{example.title}</span>
+                <span className="font-jp text-sm text-muted">
+                  <JpText text={example.title} />
+                </span>
               </div>
               <table className="w-full border-collapse break-keep text-sm">
                 <thead>
@@ -128,7 +131,9 @@ function Pitfalls() {
       <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {PITFALLS.map((p) => (
           <li key={p.word} className="flex gap-3 rounded-[2px] border border-seal/50 bg-seal/10 px-4 py-3">
-            <span className="shrink-0 whitespace-nowrap font-jp text-lg">{p.word}</span>
+            <span className="shrink-0 whitespace-nowrap font-jp text-lg">
+              <JpText text={p.word} />
+            </span>
             <span className="break-keep text-[13px] leading-normal text-muted">{p.text}</span>
           </li>
         ))}
@@ -178,7 +183,11 @@ function MyAdjectives({ adjectives, parts }: { adjectives: AdjectiveForms[]; par
                     <span className="flex flex-col">
                       <span className="font-jp text-[15px]">
                         {a.kana}
-                        {a.kanji && <span className="ml-1.5 text-muted">{a.kanji}</span>}
+                        {a.kanji && (
+                          <span className="ml-1.5 text-muted">
+                            <JpText text={a.kanji} />
+                          </span>
+                        )}
                       </span>
                       <span className="text-xs text-muted">
                         {a.meaning} · {a.adjective_type === "i_adjective" ? "en い" : "en な"}

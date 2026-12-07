@@ -33,6 +33,7 @@ import { pageKanji } from "../pages";
 import { WIDE_QUERY, useMediaQuery } from "../useMediaQuery";
 import { shortDate } from "../utils";
 import Select from "./Select";
+import JpText from "./JpText";
 
 type Props = {
   onAdd: () => void; // ouvre la page d'ajout (D94)
@@ -372,9 +373,13 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
               <span
                 className={`truncate ${item.content.kind === "grammar" ? "font-medium" : "font-jp text-[19px]"}`}
               >
-                {parts.main}
+                <JpText text={parts.main} />
               </span>
-              {parts.sub && <span className="truncate font-jp text-[15px] text-muted">{parts.sub}</span>}
+              {parts.sub && (
+                <span className="truncate font-jp text-[15px] text-muted">
+                  <JpText text={parts.sub} />
+                </span>
+              )}
             </span>
             <span className="truncate">{parts.meaning}</span>
             {showType && <span className="hidden text-xs text-muted md:block">{parts.type}</span>}

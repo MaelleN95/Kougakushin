@@ -31,6 +31,7 @@ import Sheet from "./Sheet";
 import { SkeletonLines } from "./Skeleton";
 import { isAdjectiveType } from "./AdjectiveNegativeField";
 import { isVerbType } from "./VerbFields";
+import JpText from "./JpText";
 
 // Message affiché sous un mot signalé par Rust (list_verb_warnings).
 const VERB_WARNING_LABELS = {
@@ -81,12 +82,18 @@ export default function ItemDetail(props: Props) {
           {content.kind === "vocab" && (
             <>
               <span className="font-jp text-[34px] leading-tight">{content.kana}</span>
-              {content.kanji && <span className="font-jp text-lg text-muted">{content.kanji}</span>}
+              {content.kanji && (
+                <span className="font-jp text-lg text-muted">
+                  <JpText text={content.kanji} />
+                </span>
+              )}
               {content.romaji && <span className="text-sm text-muted">{content.romaji}</span>}
             </>
           )}
           {content.kind === "kanji" && (
-            <span className="font-jp text-[64px] leading-none">{content.character}</span>
+            <span className="font-jp text-[64px] leading-none">
+              <JpText text={content.character} />
+            </span>
           )}
           {content.kind === "grammar" && <span className="text-xl font-semibold">{content.title}</span>}
         </div>
@@ -131,7 +138,9 @@ export default function ItemDetail(props: Props) {
 
       {item.example_jp && (
         <p className="text-sm">
-          <span className="font-jp">{item.example_jp}</span>
+          <span className="font-jp">
+            <JpText text={item.example_jp} />
+          </span>
           {item.example_fr && <span className="text-muted"> - {item.example_fr}</span>}
         </p>
       )}
@@ -338,8 +347,14 @@ function UsageSentences({ itemId }: { itemId: number }) {
               <span className="text-xs text-muted">
                 {formatDbDate(u.reviewed_at)} · {u.rating >= 2 ? "juste" : "en rouge"} · {u.french}
               </span>
-              <span className="font-jp">{u.answer}</span>
-              {u.verdict !== "correct" && <span className="font-jp text-copper">{u.correction}</span>}
+              <span className="font-jp">
+                <JpText text={u.answer} />
+              </span>
+              {u.verdict !== "correct" && (
+                <span className="font-jp text-copper">
+                  <JpText text={u.correction} />
+                </span>
+              )}
             </li>
           ))}
         </ul>

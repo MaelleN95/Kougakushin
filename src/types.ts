@@ -288,7 +288,7 @@ export type Settings = {
   translation_model: string; // traducteur dédié japonais => français
   theme: Theme; // D82
   translation_series_length: number; // 3 à 20, retenu d'une série à l'autre
-  kanji_hints: boolean; // lecture et sens des kanji de l'interface au survol
+  kanji_hints: boolean; // lecture et sens des kanji au survol (interface et contenu, D164 A)
 };
 
 // "system" : suit le mode clair ou sombre de Windows.

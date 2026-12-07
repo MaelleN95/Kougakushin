@@ -5,6 +5,7 @@
 import { GRADES, GRADE_ORDER } from "../grades";
 import type { Grade, GradeChange } from "../types";
 import GradeName from "./GradeName";
+import JpText from "./JpText";
 
 // Petite pastille de couleur et grade en toutes lettres.
 export function GradeChip({ grade }: { grade: Grade }) {
@@ -73,7 +74,9 @@ function ChangeList({ title, arrow, arrowClass, changes }: ListProps) {
             className="flex flex-wrap items-center justify-between gap-3 border-b border-line-soft py-2"
           >
             <span className="flex items-baseline gap-2">
-              <span className="font-jp text-lg">{c.kanji ?? c.kana}</span>
+              <span className="font-jp text-lg">
+                <JpText text={c.kanji ?? c.kana ?? ""} />
+              </span>
               {c.kanji && c.kana && <span className="text-sm text-muted">{c.kana}</span>}
               {c.meaning && <span className="text-sm text-muted">· {c.meaning}</span>}
               {c.kind === "usage" && (

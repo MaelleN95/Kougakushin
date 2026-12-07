@@ -16,6 +16,7 @@ import PageHeader from "./PageHeader";
 import Sheet from "./Sheet";
 import UiText from "./UiText";
 import { Loading, Skeleton } from "./Skeleton";
+import JpText from "./JpText";
 
 // Où en sont les cartes du kanji, en clair (Record : tsc exige un texte par état).
 const STATUS_TEXT: Record<KanjiStatus, string> = {
@@ -195,7 +196,9 @@ function KanjiTile({
         } ${k.active ? "" : "opacity-45"}`}
       >
         {due && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-copper" />}
-        <span className="font-jp text-[34px] leading-none">{k.character}</span>
+        <span className="font-jp text-[34px] leading-none">
+          <JpText text={k.character} />
+        </span>
         {/* Hauteur réservée même sans grade : toutes les cases restent alignées. */}
         <span aria-hidden="true" className={`h-4 font-jp text-xs leading-4 ${grade && k.active ? GRADES[grade].text : ""}`}>
           {grade && k.active ? <UiText text={GRADES[grade].kanji} /> : ""}
@@ -212,7 +215,9 @@ function KanjiDetail({ kanji: k, grade, lesson }: { kanji: KanjiProgress; grade:
   return (
     <Sheet className="flex flex-col gap-4 p-6">
       <div className="flex items-center gap-5">
-        <span className="font-jp text-[80px] leading-none">{k.character}</span>
+        <span className="font-jp text-[80px] leading-none">
+          <JpText text={k.character} />
+        </span>
         <div className="flex min-w-0 flex-col gap-1.5">
           <span className="text-[22px] font-semibold leading-tight">{k.meanings.join(", ")}</span>
           {grade && k.active && <GradeChip grade={grade} />}

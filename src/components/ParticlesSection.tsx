@@ -12,6 +12,7 @@ import ParticleUsageForm from "./ParticleUsageForm";
 import Sheet from "./Sheet";
 import { Loading, Skeleton } from "./Skeleton";
 import Switch from "./Switch";
+import JpText from "./JpText";
 
 // Emplois regroupés par particule, dans l'ordre du catalogue (la liste arrive déjà triée).
 function groupByParticle(usages: ParticleUsage[]): { particle: string; usages: ParticleUsage[] }[] {
@@ -261,7 +262,9 @@ function ParticleDetail({
                   </div>
                   <span className="text-[13px] leading-normal text-muted">{usage.explanation}</span>
                   <span className="text-sm">
-                    <span className="font-jp text-base">{usage.example_jp}</span>
+                    <span className="font-jp text-base">
+                      <JpText text={usage.example_jp} />
+                    </span>
                     <span className="text-muted"> - {usage.example_fr}</span>
                   </span>
                 </div>

@@ -8,6 +8,7 @@ import { api, errorMessage } from "../api";
 import type { ConjugatedForm, VerbForm, VerbType } from "../types";
 import { PROGRESSIVE_FORMS, VERB_FORMS } from "../verbForms";
 import { Loading, Skeleton } from "./Skeleton";
+import JpText from "./JpText";
 
 // Hook : relance la conjugaison à chaque changement de saisie.
 // `stale` : une réponse arrivée après une frappe plus récente est ignorée (sinon l'aperçu
@@ -67,14 +68,20 @@ function StateVerbNote({ forms }: { forms: ConjugatedForm[] }) {
         {polite && (
           <>
             {" "}
-            : <span className="font-jp">{display(polite)}</span>
+            : <span className="font-jp">
+              <JpText text={display(polite)} />
+            </span>
           </>
         )}
         .
         {noNegative && plainNegative && (
           <>
             {" "}
-            Au négatif, on garde la forme simple : <span className="font-jp">{display(plainNegative)}</span>.
+            Au négatif, on garde la forme simple :{" "}
+            <span className="font-jp">
+              <JpText text={display(plainNegative)} />
+            </span>
+            .
           </>
         )}
       </p>
@@ -118,7 +125,9 @@ function FormRow({
         <span className="text-xs text-muted @md:text-[13px]">{info.short ?? info.name}</span>
         {children ?? (
           <span className="flex flex-wrap items-baseline gap-x-2">
-            <span className="font-jp text-base">{display(f)}</span>
+            <span className="font-jp text-base">
+              <JpText text={display(f)} />
+            </span>
             {f.kanji !== null && f.kanji !== f.kana && <span className="font-jp text-xs text-muted">{f.kana}</span>}
           </span>
         )}

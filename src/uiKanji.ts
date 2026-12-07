@@ -73,6 +73,11 @@ export function uiKanji(word: string): UiKanji | undefined {
 // Mots du dictionnaire, du plus long au plus court : dans un texte, 日本語 passe avant 語.
 const WORDS = Object.keys(ENTRIES).sort((a, b) => b.length - a.length);
 
+// Mot du dictionnaire qui commence à la position i du texte (le plus long), ou rien.
+export function uiAt(text: string, i: number): string | undefined {
+  return WORDS.find((w) => text.startsWith(w, i));
+}
+
 // Texte découpé en morceaux : un mot du dictionnaire, ou du texte ordinaire.
 export type UiPiece = { text: string; entry: UiKanji | null };
 

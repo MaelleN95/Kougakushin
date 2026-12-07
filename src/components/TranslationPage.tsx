@@ -30,6 +30,7 @@ import { pageKanji } from "../pages";
 import { useDisplay } from "../displaySettings";
 import { uiKanji } from "../uiKanji";
 import { useHint } from "./UiText";
+import JpText, { ContentHints } from "./JpText";
 
 // Verdict de l'IA : un tampon à l'encre de sa couleur (correct, presque, faux).
 const VERDICTS: Record<Verdict, { label: string; kanji: string; color: string }> = {
@@ -111,10 +112,10 @@ function MarkedCorrection({ parts, jp }: { parts: CorrectionPart[]; jp: (text: s
         const shown = jp(before + part.text + after).slice(before.length, after.length > 0 ? -1 : undefined);
         return part.changed ? (
           <span key={i} className="font-bold text-danger">
-            {shown}
+            <JpText text={shown} />
           </span>
         ) : (
-          shown
+          <JpText key={i} text={shown} />
         );
       })}
     </>
@@ -485,7 +486,7 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
                 <div className="flex min-w-0 flex-col gap-0.5 text-sm">
                   <span className="sr-only">{VERDICTS[d.correction.verdict].label} : </span>
                   <span className="text-muted">
-                    {d.exercise.direction === "fr_jp" ? d.exercise.french : jp(d.exercise.japanese)}
+                    {d.exercise.direction === "fr_jp" ? d.exercise.french : <JpText text={jp(d.exercise.japanese)} />}
                   </span>
                   <span className="font-jp">
                     <MarkedCorrection parts={d.correction.answer_parts} jp={(t) => t} />
@@ -580,7 +581,14 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
                   {toJapanese ? "À traduire en japonais" : "À traduire en français"}
                 </span>
                 <p className={`text-[26px] font-semibold leading-snug ${toJapanese ? "" : "font-jp"}`}>
-                  {toJapanese ? current.french : jp(current.japanese)}
+                  {/* Phrase à traduire : pas d'info-bulle avant la correction (D164 A). */}
+                  {toJapanese ? (
+                    current.french
+                  ) : (
+                    <ContentHints off={correction === null}>
+                      <JpText text={jp(current.japanese)} />
+                    </ContentHints>
+                  )}
                 </p>
                 {current.unknown_words.length > 0 && (
                   <p className="text-sm text-warn">
@@ -654,7 +662,9 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
                     <p className="text-xs text-muted">
                       Phrase de référence :{" "}
                       {toJapanese ? (
-                        <span className="font-jp">{jp(current.japanese)}</span>
+                        <span className="font-jp">
+                          <JpText text={jp(current.japanese)} />
+                        </span>
                       ) : (
                         current.french
                       )}

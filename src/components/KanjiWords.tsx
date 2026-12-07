@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import type { KanjiWord } from "../types";
 import { Loading, Skeleton } from "./Skeleton";
+import JpText from "./JpText";
 
 export default function KanjiWords({ character, rows = false }: { character: string; rows?: boolean }) {
   const [words, setWords] = useState<KanjiWord[] | null>(null);
@@ -39,7 +40,7 @@ export default function KanjiWords({ character, rows = false }: { character: str
             className={`flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 bg-raised px-3.5 py-2.5 ${w.active ? "" : "text-muted"}`}
           >
             <span className="font-jp text-lg">
-              {w.kanji}
+              <JpText text={w.kanji} />
               <span className="ml-2 text-sm text-muted">{w.kana}</span>
             </span>
             <span className="text-sm text-muted">

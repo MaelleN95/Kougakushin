@@ -6,19 +6,27 @@
 // Elle sert aussi d'info-bulle générale (D159 A) : tout élément qui porte data-tip="..." la
 // montre au survol (après un court délai) et au focus clavier. Elle remplace l'attribut
 // HTML title, dont la bulle est dessinée par Windows et ne peut pas être stylée.
+// Les kanji du contenu (tes mots, le carnet de règles) passent par JpText.tsx (D164 A).
 
 import { useEffect, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { useDisplay } from "../displaySettings";
 import { toRomaji } from "../romaji";
+import type { ContentEntry } from "../contentKanji";
 import { splitUiText, uiKanji, type UiKanji } from "../uiKanji";
 import Furigana from "./Furigana";
 
 // --- Info-bulle partagée ---
 
-// Union discriminée par "kind" (comme un enum Rust à variantes) : un kanji d'interface, ou
-// un texte libre venu de data-tip. TypeScript sait, après un test sur kind, quels champs existent.
+// Union discriminée par "kind" (comme un enum Rust à variantes) : un kanji d'interface, un
+// mot du contenu, ou un texte libre venu de data-tip. TypeScript sait, après un test sur kind,
+// quels champs existent.
 type Place = { x: number; top: number; bottom: number };
-type Hint = ({ kind: "kanji"; word: string; entry: UiKanji } | { kind: "text"; text: string }) & Place;
+type Hint = (
+  | { kind: "kanji"; word: string; entry: UiKanji }
+  | { kind: "content"; entry: ContentEntry }
+  | { kind: "text"; text: string }
+) &
+  Place;
 let hint: Hint | null = null;
 const listeners = new Set<() => void>();
 
@@ -110,6 +118,16 @@ export function useHint(word: string, entry: UiKanji | undefined) {
   };
 }
 
+// Même chose pour un mot du contenu (JpText.tsx) ; le réglage est vérifié par l'appelant.
+export function contentHover(entry: ContentEntry) {
+  return {
+    onMouseEnter: (event: MouseEvent<HTMLElement>) => {
+      setHint({ kind: "content", entry, ...placeOf(event.currentTarget) });
+    },
+    onMouseLeave: () => setHint(null),
+  };
+}
+
 // Posé une fois dans App. Sous le mot, ou au-dessus s'il est en bas de l'écran.
 export function HintLayer() {
   const current = useSyncExternalStore(subscribe, () => hint);
@@ -138,6 +156,14 @@ export function HintLayer() {
       {current.kind === "text" ? (
         // pre-line : un "\n" dans le texte passe à la ligne (compétences d'un mot).
         <span className="whitespace-pre-line text-xs leading-snug text-ink">{current.text}</span>
+      ) : current.kind === "content" ? (
+        // Pas de furigana sur le contenu : la lecture est toujours dans la bulle.
+        <KanjiHint
+          word={current.entry.word}
+          entry={current.entry}
+          furigana={false}
+          romaji={romaji && current.entry.romaji}
+        />
       ) : (
         <KanjiHint word={current.word} entry={current.entry} furigana={furigana} romaji={romaji} />
       )}

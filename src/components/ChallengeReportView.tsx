@@ -4,6 +4,7 @@
 
 import type { ChallengeReport } from "../types";
 import Seal from "./Seal";
+import JpText from "./JpText";
 
 function percent(correct: number, answered: number): number {
   return answered === 0 ? 0 : Math.round((correct / answered) * 100);
@@ -114,8 +115,14 @@ export default function ChallengeReportView({ name, seal, report, onReplay, onEr
             {report.mistakes.map((m) => (
               <li key={m.key} className="flex flex-col gap-1.5 rounded-[2px] border border-line bg-sheet px-4 py-3">
                 <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <span className="text-sm font-semibold">{m.prompt}</span>
-                  {m.written && <span className="font-jp text-sm text-muted">{m.written}</span>}
+                  <span className="text-sm font-semibold">
+                    <JpText text={m.prompt} />
+                  </span>
+                  {m.written && (
+                    <span className="font-jp text-sm text-muted">
+                      <JpText text={m.written} />
+                    </span>
+                  )}
                 </span>
                 <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1 font-jp text-lg">
                   <span className="text-danger line-through decoration-2" aria-label={`Ta réponse : ${m.given}`}>

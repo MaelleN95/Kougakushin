@@ -206,7 +206,7 @@ export default function SettingsPage() {
           <SettingRow compact label="Romaji" help="Sous les réponses et dans la liste des éléments ; touche R dans Réviser.">
             <Switch label="Romaji" checked={settings.show_romaji} onChange={(v) => change({ show_romaji: v })} />
           </SettingRow>
-          <SettingRow compact label="Sens des kanji au survol" help="Kanji de l'interface (titres, sceaux, grades) : leur sens au passage de la souris, avec le romaji s'il est activé. Les kanji des cours ne sont pas concernés.">
+          <SettingRow compact label="Sens des kanji au survol" help="Lecture et sens au passage de la souris : kanji de l'interface, mots de ta base, carnet de règles, avec le romaji s'il est activé. Jamais sur une question en cours (recto d'une carte, phrase à traduire, défi).">
             <Switch label="Sens des kanji au survol" checked={settings.kanji_hints} onChange={(v) => change({ kanji_hints: v })} />
           </SettingRow>
         </SettingSection>

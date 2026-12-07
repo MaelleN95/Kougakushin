@@ -8,6 +8,7 @@ import LessonsPage from "./components/LessonsPage";
 import GrammarPage from "./components/GrammarPage";
 import LeaveChallengeDialog from "./components/LeaveChallengeDialog";
 import { HintLayer } from "./components/UiText";
+import { reloadContent } from "./contentKanji";
 import ReviewPage from "./components/ReviewPage";
 import SettingsPage from "./components/SettingsPage";
 import Sidebar from "./components/Sidebar";
@@ -80,6 +81,11 @@ export default function App() {
       .getSettings()
       .then((s) => applyTheme(s.theme))
       .catch(() => {});
+  }, []);
+
+  // Dictionnaire des info-bulles du contenu (D164 A) : tes mots et le carnet de règles.
+  useEffect(() => {
+    void reloadContent();
   }, []);
 
   // Ctrl N : page d'ajout (D94) depuis n'importe quel écran, même en pleine session (D88, D95).

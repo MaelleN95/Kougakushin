@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChallengeQuestion, ChallengeStart, GivenAnswer } from "../types";
 import { digitKey, shuffled } from "../utils";
 import Seal from "./Seal";
+import JpText, { ContentHints } from "./JpText";
 
 // Délai avant la question suivante après une bonne réponse, le temps de voir le vert.
 const NEXT_DELAY_MS = 650;
@@ -179,10 +180,17 @@ export default function ChallengeRun({ name, seal, start, onFinish, onLeave }: P
           className="flex min-w-0 flex-[3_1_480px] flex-col items-center gap-5 rounded-[3px] border border-line bg-sheet px-6 py-8 text-center outline outline-copper/20 -outline-offset-8 max-sm:px-4 max-sm:py-6"
         >
           <span className="text-[13px] text-muted">Comment dit-on…</span>
-          <span className="text-2xl font-semibold">{question.prompt}</span>
-          {question.written && (
-            <span className="font-jp text-5xl leading-none text-copper">{question.written}</span>
-          )}
+          {/* Question et choix sans info-bulle tant qu'on n'a pas répondu (D164 A). */}
+          <ContentHints off={picked === null}>
+            <span className="text-2xl font-semibold">
+              <JpText text={question.prompt} />
+            </span>
+            {question.written && (
+              <span className="font-jp text-5xl leading-none text-copper">
+                <JpText text={question.written} />
+              </span>
+            )}
+          </ContentHints>
           <div role="group" aria-label="Réponses" className="grid w-full grid-cols-2 gap-2.5 max-[420px]:grid-cols-1">
             {choices.map((choice, i) => {
               let look = "border-transparent bg-raised hover:bg-line-soft";
@@ -198,7 +206,11 @@ export default function ChallengeRun({ name, seal, start, onFinish, onLeave }: P
                   className={`flex min-h-16 items-center justify-center gap-2.5 rounded-[2px] border-2 px-3.5 disabled:[cursor:var(--cur-default)] ${look}`}
                 >
                   <span className="text-xs text-muted">{i + 1}</span>
-                  <span className="font-jp text-xl">{choice}</span>
+                  <span className="font-jp text-xl">
+                    <ContentHints off={picked === null}>
+                      <JpText text={choice} />
+                    </ContentHints>
+                  </span>
                 </button>
               );
             })}
@@ -213,7 +225,11 @@ export default function ChallengeRun({ name, seal, start, onFinish, onLeave }: P
                 <b>{right ? "Bien vu." : "Pas tout à fait."}</b>{" "}
                 {!right && (
                   <>
-                    C'est <span className="font-jp">{question.answer}</span>.{" "}
+                    C'est{" "}
+                    <span className="font-jp">
+                      <JpText text={question.answer} />
+                    </span>
+                    .{" "}
                   </>
                 )}
                 {question.rule}

@@ -25,6 +25,7 @@ import Seal from "./Seal";
 import Sheet from "./Sheet";
 import { Loading, Skeleton, SkeletonLines } from "./Skeleton";
 import { pageKanji } from "../pages";
+import JpText from "./JpText";
 
 // Message affiché : celui de l'IA garde sa traduction, chargée à la première demande.
 type Entry =
@@ -322,8 +323,12 @@ export default function ConversationPage() {
               <ul className="flex flex-col gap-4">
                 {summary.errors.map((err, i) => (
                   <li key={i} className="flex flex-col gap-1 border-t border-dashed border-line pt-3 first:border-0 first:pt-0">
-                    <p className="font-jp text-danger line-through">{err.student}</p>
-                    <p className="font-jp text-xl">{jp(err.correction)}</p>
+                    <p className="font-jp text-danger line-through">
+                      <JpText text={err.student} />
+                    </p>
+                    <p className="font-jp text-xl">
+                      <JpText text={jp(err.correction)} />
+                    </p>
                     <p className="text-sm text-muted">{err.explanation}</p>
                   </li>
                 ))}
@@ -379,7 +384,9 @@ export default function ConversationPage() {
             <div key={i} className="flex max-w-[92%] flex-col gap-1.5 self-start sm:max-w-[80%]">
               <span className="text-xs text-muted">Partenaire</span>
               <div className="flex flex-col gap-2 bg-raised px-5 py-4">
-                <p className="font-jp text-xl leading-[1.9] sm:text-[22px]">{jp(entry.message.japanese)}</p>
+                <p className="font-jp text-xl leading-[1.9] sm:text-[22px]">
+                  <JpText text={jp(entry.message.japanese)} />
+                </p>
                 {entry.message.unknown_words.length > 0 && (
                   <p className="text-xs text-warn">Hors de ta base : {entry.message.unknown_words.join(", ")}</p>
                 )}
@@ -395,7 +402,10 @@ export default function ConversationPage() {
                   ))}
                 {showHint && i === lastPartner && (
                   <p className="border-t border-dashed border-line pt-2 text-sm text-muted">
-                    Indice : <span className="font-jp text-ink">{jp(entry.message.hint)}</span>
+                    Indice :{" "}
+                    <span className="font-jp text-ink">
+                      <JpText text={jp(entry.message.hint)} />
+                    </span>
                   </p>
                 )}
               </div>
@@ -404,7 +414,9 @@ export default function ConversationPage() {
             <div key={i} className="flex max-w-[92%] flex-col items-end gap-1.5 self-end sm:max-w-[80%]">
               <span className="text-xs text-muted">Toi</span>
               <div className="flex flex-col gap-1 bg-primary px-5 py-4 text-on-primary">
-                <p className="font-jp text-xl leading-[1.9] sm:text-[22px]">{entry.text}</p>
+                <p className="font-jp text-xl leading-[1.9] sm:text-[22px]">
+                  <JpText text={entry.text} />
+                </p>
                 {entry.unknownKanji.length > 0 && (
                   <p className="text-xs text-on-primary/80">
                     Kanji hors de ta base : {entry.unknownKanji.join(", ")}. Vérifie la conversion du clavier.

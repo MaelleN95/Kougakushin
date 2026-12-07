@@ -219,7 +219,7 @@ export default function ItemDetail(props: Props) {
   );
 }
 
-// "Comprendre · 葉 は - feuille · retenu ~12 jours".
+// "Reconnaître · 葉 は - feuille · retenu ~12 jours".
 function SkillLines({ word }: { word: WordProgress }) {
   const card = (direction: string) => word.cards.find((c) => c.direction === direction);
   const cardOf = { comprehension: card("jp_fr"), production: card("fr_jp"), usage: card("usage") };

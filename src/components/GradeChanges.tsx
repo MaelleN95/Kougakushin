@@ -1,5 +1,5 @@
 // Bilan des grades d'une session (Réviser) ou d'une série (Traduction) : ce qui a monté et ce
-// qui a baissé (D115 A ; remplace D52, qui n'annonçait que les montées). Une ligne "Utiliser"
+// qui a baissé (D115 A ; remplace D52, qui n'annonçait que les montées). Une ligne "Employer"
 // signale la compétence d'emploi en traduction, une ligne sans mention le grade du mot.
 
 import { GRADES, GRADE_ORDER } from "../grades";
@@ -77,7 +77,7 @@ function ChangeList({ title, arrow, arrowClass, changes }: ListProps) {
               {c.kanji && c.kana && <span className="text-sm text-muted">{c.kana}</span>}
               {c.meaning && <span className="text-sm text-muted">· {c.meaning}</span>}
               {c.kind === "usage" && (
-                <span className="rounded border border-line px-1 text-xs text-muted">Utiliser</span>
+                <span className="rounded border border-line px-1 text-xs text-muted">Employer</span>
               )}
             </span>
             <span className="flex items-center gap-2">

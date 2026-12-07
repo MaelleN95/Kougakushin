@@ -169,8 +169,8 @@ pub(super) fn grade_of(kind: &str, cards: &[CardProgress]) -> Option<Grade> {
     Some(grade)
 }
 
-// Les trois compétences d'un mot (D112 A) : Comprendre (jp_fr), Produire (fr_jp), Utiliser
-// (carte "utilisation"). None pour une fiche kanji, ou une compétence sans carte.
+// Les trois compétences d'un mot (D112 A) : Reconnaître (jp_fr), Retrouver (fr_jp), Employer
+// (carte "utilisation", noms de D158 A). None pour une fiche kanji, ou une compétence sans carte.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct Skills {
     pub(super) comprehension: Option<Grade>,
@@ -220,8 +220,8 @@ pub(super) fn skills_of(cards: &[CardProgress]) -> Skills {
 }
 
 // Ce qui manque pour le grade suivant, en français courant (D112 A) :
-// "Pour atteindre 花 : le retenir ~21 jours (Produire) et l'employer une fois sans faute dans
-// une traduction (Utiliser)." None pour une fiche kanji, un mot sans grade ou déjà 桜.
+// "Pour atteindre 花 : le retenir ~21 jours (Retrouver) et l'employer une fois sans faute dans
+// une traduction." None pour une fiche kanji, un mot sans grade ou déjà 桜.
 pub(super) fn next_step(
     kind: &str,
     cards: &[CardProgress],
@@ -236,22 +236,22 @@ pub(super) fn next_step(
         missing.push("le découvrir dans Réviser".into());
     } else {
         // Action à faire, avec les compétences concernées : deux compétences qui demandent la
-        // même chose sont regroupées ("le retenir ~21 jours (Comprendre et Produire)").
+        // même chose sont regroupées ("le retenir ~21 jours (Reconnaître et Retrouver)").
         let mut actions: Vec<(String, Vec<&str>)> = Vec::new();
-        for (direction, skill) in [("jp_fr", "Comprendre"), ("fr_jp", "Produire")] {
+        for (direction, skill) in [("jp_fr", "Reconnaître"), ("fr_jp", "Retrouver")] {
             let Some(card) = card_of(cards, direction) else {
                 continue;
             };
             if card_grade(card) >= target {
                 continue;
             }
-            // Stabilité suffisante mais pas encore de vrai rappel : il faut le retrouver à son
+            // Stabilité suffisante mais pas encore de vrai rappel : il faut réussir la carte à son
             // échéance, pas le retenir plus longtemps.
             let action = if target >= Grade::Flower
                 && card.stability >= target.days()
                 && !card.real_recall
             {
-                "le retrouver une fois à son échéance".to_string()
+                "le réussir une fois à son échéance".to_string()
             } else {
                 format!("le retenir ~{} jours", target.days())
             };
@@ -270,12 +270,11 @@ pub(super) fn next_step(
         }
         if let Some(usage) = card_of(cards, "usage") {
             if target == Grade::Flower && !usage.has_success {
-                missing
-                    .push("l'employer une fois sans faute dans une traduction (Utiliser)".into());
+                missing.push("l'employer une fois sans faute dans une traduction".into());
             }
             if target == Grade::Sakura && card_grade(usage) < Grade::Flower {
                 missing.push(format!(
-                    "l'employer en traduction jusqu'à le retenir ~{} jours (Utiliser)",
+                    "l'employer en traduction jusqu'à le retenir ~{} jours",
                     FLOWER_DAYS
                 ));
             }
@@ -660,7 +659,7 @@ pub(crate) struct ItemGrade {
     pub(super) usage: Option<Grade>,
 }
 
-// Ce qui a changé : le grade du mot, ou le niveau de sa compétence "Utiliser".
+// Ce qui a changé : le grade du mot, ou le niveau de sa compétence "Employer".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ChangeKind {
@@ -988,7 +987,7 @@ mod tests {
         assert_eq!(
             next_step("vocab", &cards, grade).as_deref(),
             Some(
-                "Pour atteindre 花 : le retenir ~21 jours (Produire) et l'employer une fois sans faute dans une traduction (Utiliser)."
+                "Pour atteindre 花 : le retenir ~21 jours (Retrouver) et l'employer une fois sans faute dans une traduction."
             )
         );
         // Même action pour deux compétences : regroupées (cas réel de la copie du 2026-12-03).
@@ -999,7 +998,7 @@ mod tests {
         ];
         assert_eq!(
             next_step("vocab", &both, grade_of("vocab", &both)).as_deref(),
-            Some("Pour atteindre 花 : le retenir ~21 jours (Comprendre et Produire).")
+            Some("Pour atteindre 花 : le retenir ~21 jours (Reconnaître et Retrouver).")
         );
         // Stabilité atteinte mais jamais retrouvé à l'échéance.
         let cards = [
@@ -1009,7 +1008,7 @@ mod tests {
         ];
         assert_eq!(
             next_step("vocab", &cards, grade_of("vocab", &cards)).as_deref(),
-            Some("Pour atteindre 花 : le retrouver une fois à son échéance (Produire).")
+            Some("Pour atteindre 花 : le réussir une fois à son échéance (Retrouver).")
         );
         let seed = [card("fr_jp", 0, 0.0, false), card("jp_fr", 0, 0.0, false)];
         assert_eq!(

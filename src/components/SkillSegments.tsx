@@ -1,5 +1,5 @@
-// Trois segments à côté du grade d'un mot (D112 A) : Comprendre, Produire, Utiliser, chacun de
-// la couleur de son propre niveau. Une compétence sans carte (copule pour "Utiliser", fiche
+// Trois segments à côté du grade d'un mot (D112 A) : Reconnaître, Retrouver, Employer, chacun de
+// la couleur de son propre niveau. Une compétence sans carte (copule pour "Employer", fiche
 // kanji) n'a pas de segment. Un 4e segment, détaché, pour Conjuguer (D157 A) : il ne compte
 // pas dans le grade du mot (D51), d'où l'écart.
 

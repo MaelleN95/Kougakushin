@@ -83,9 +83,9 @@ export const CARD_LABELS: Record<Direction, string> = {
 
 // Les trois compétences d'un mot (D112 A), dans l'ordre d'affichage.
 export const SKILLS: { key: "comprehension" | "production" | "usage"; label: string; help: string }[] = [
-  { key: "comprehension", label: "Comprendre", help: "japonais → français, dans Réviser" },
-  { key: "production", label: "Produire", help: "français → japonais, dans Réviser" },
-  { key: "usage", label: "Utiliser", help: "employé juste dans une traduction" },
+  { key: "comprehension", label: "Reconnaître", help: "le mot japonais vu, en donner le sens (Réviser)" },
+  { key: "production", label: "Retrouver", help: "le sens vu, retrouver le mot japonais seul (Réviser)" },
+  { key: "usage", label: "Employer", help: "employé juste dans une phrase à traduire" },
 ];
 
 // Phrase courante d'une carte : "retenu ~12 jours", "pas encore vu", "en apprentissage".

@@ -428,14 +428,14 @@ export type WordProgress = {
   weakest_stability: number;
   next_review_at: string | null;
   again_count: number; // "À revoir" dans Réviser (sans les phrases ratées)
-  // Comprendre (jp_fr), Produire (fr_jp), Utiliser (carte "usage") : D112 A.
+  // Reconnaître (jp_fr), Retrouver (fr_jp), Employer (carte "usage") : D112 A.
   skills: Skills;
   conjugation: ConjugationSkill | null; // D157 A ; null hors verbe avec cartes de conjugaison
   next_step: string | null; // "Pour atteindre 花 : ..." (null : 桜, fiche kanji)
   cards: CardProgress[];
 };
 
-// null : pas de carte pour cette compétence (fiche kanji, copule sans "Utiliser").
+// null : pas de carte pour cette compétence (fiche kanji, copule sans "Employer").
 export type Skills = {
   comprehension: Grade | null;
   production: Grade | null;
@@ -498,7 +498,7 @@ export type StatsOverview = {
 // Instantané pris au début d'une session ou d'une série (renvoyé tel quel à Rust).
 export type ItemGrade = { item_id: number; grade: Grade; usage: Grade | null };
 
-// Montée ou descente du grade d'un mot, ou de sa compétence "Utiliser" (D115 A).
+// Montée ou descente du grade d'un mot, ou de sa compétence "Employer" (D115 A).
 export type GradeChange = {
   item_id: number;
   kana: string | null;

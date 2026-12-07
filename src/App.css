@@ -71,14 +71,12 @@
   --k-grade-flower: #f472b6;
   --k-grade-sakura: #e11d48;
   --k-inset: rgb(0 0 0 / 0.35); /* ombre intérieure des puits (cases à cocher) */
-  /* Curseurs maison, "pinceau et sceau" (src/assets/cursors, 32 px) : flèche au pinceau,
-     pinceau pour ce qui se clique, trait de pinceau pour écrire, sceau "?" pour l'aide, sceau
-     barré pour l'interdit. "url() x y" donne le point actif (pointe de la flèche ou du
-     pinceau, milieu du trait) ; le mot-clé qui suit sert si l'image ne charge pas.
+  /* Curseurs maison (src/assets/cursors) : "url() x y" donne le point actif (la pointe de la
+     flèche, le centre de la barre), le mot-clé qui suit sert si l'image ne charge pas.
      Une image ne lit pas les variables CSS : un jeu de fichiers par thème. */
   --cur-default: url("./assets/cursors/default-dark.svg") 3 2, default;
-  --cur-pointer: url("./assets/cursors/pointer-dark.svg") 3 3, pointer;
-  --cur-text: url("./assets/cursors/text-dark.svg") 16 15, text;
+  --cur-pointer: url("./assets/cursors/pointer-dark.svg") 3 2, pointer;
+  --cur-text: url("./assets/cursors/text-dark.svg") 14 14, text;
   --cur-help: url("./assets/cursors/help-dark.svg") 3 2, help;
   --cur-not-allowed: url("./assets/cursors/not-allowed-dark.svg") 3 2, not-allowed;
 }
@@ -112,8 +110,8 @@
   --k-grade-sakura: #be123c;
   --k-inset: rgb(60 30 20 / 0.14);
   --cur-default: url("./assets/cursors/default-light.svg") 3 2, default;
-  --cur-pointer: url("./assets/cursors/pointer-light.svg") 3 3, pointer;
-  --cur-text: url("./assets/cursors/text-light.svg") 16 15, text;
+  --cur-pointer: url("./assets/cursors/pointer-light.svg") 3 2, pointer;
+  --cur-text: url("./assets/cursors/text-light.svg") 14 14, text;
   --cur-help: url("./assets/cursors/help-light.svg") 3 2, help;
   --cur-not-allowed: url("./assets/cursors/not-allowed-light.svg") 3 2, not-allowed;
 }

@@ -384,7 +384,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
                   <>
                     <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 ${GRADES[p.grade].bar}`} />
                     <GradeName grade={p.grade} />
-                    <SkillSegments skills={p.skills} />
+                    <SkillSegments skills={p.skills} conjugation={p.conjugation} />
                   </>
                 )}
               </span>

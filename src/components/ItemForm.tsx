@@ -383,7 +383,7 @@ export default function ItemForm({
                 </label>
               </div>
               <p className="text-xs text-muted">
-                Le point sépare la partie lue du kanji des kana qui suivent (た.べる : 食べる). Les
+                <UiText text="Le point sépare la partie lue du kanji des kana qui suivent (た.べる : 食べる)." /> Les
                 mots de ta base qui utilisent ce kanji s'affichent dans l'onglet Éléments, sous la
                 fiche.
               </p>

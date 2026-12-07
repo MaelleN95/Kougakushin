@@ -81,7 +81,11 @@ function VerdictStamp({ verdict, size }: { verdict: Verdict; size: "large" | "sm
   const entry = uiKanji(v.kanji);
   const hover = useHint(v.kanji, entry);
   return (
-    <span aria-hidden="true" className="inline-flex shrink-0 flex-col items-center gap-0.5" {...hover}>
+    <span
+      aria-hidden="true"
+      className={`inline-flex shrink-0 flex-col items-center gap-0.5 ${hover.onMouseEnter ? "hint" : ""}`}
+      {...hover}
+    >
       {furigana && entry && <span className="font-jp text-[10px] leading-none text-muted">{entry.kana}</span>}
       <span
         className={`inline-flex -rotate-6 items-center justify-center rounded-xs border-2 font-mincho font-bold ${v.color} ${

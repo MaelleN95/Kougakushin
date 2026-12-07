@@ -151,7 +151,7 @@ function QuestionsSection({ questions, setParts }: { questions: RulePart[]; setP
           Les mots pour poser une question
         </h3>
         <p className="text-[13px] text-muted">
-          Clique sur une carte pour voir la traduction de l'exemple. どこ est avec こそあど言葉.
+          <UiText text="Clique sur une carte pour voir la traduction de l'exemple. どこ est avec こそあど言葉." />
         </p>
       </div>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-2.5">

@@ -157,7 +157,10 @@ export default function StatsPage({ onTranslate, onShowItems }: Props) {
                 <span className="font-semibold">
                   <GradeName grade={g} withLabel />
                 </span>
-                <span className="text-muted"> : {GRADE_HELP[g]}</span>
+                <span className="text-muted">
+                  {" : "}
+                  <UiText text={GRADE_HELP[g]} />
+                </span>
               </span>
             </li>
           ))}

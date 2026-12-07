@@ -210,7 +210,9 @@ function PriceSection() {
             </div>
           ))}
           <div className="flex min-w-16 flex-col justify-center gap-1.5 rounded-[2px] border border-dashed border-line px-4 py-3">
-            <span className="text-xs text-muted">円</span>
+            <span className="text-xs text-muted">
+              <UiText text="円" />
+            </span>
             <span className="font-jp text-2xl">えん</span>
           </div>
         </div>

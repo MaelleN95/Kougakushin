@@ -51,6 +51,7 @@ const ENTRIES: Record<string, UiKanji> = {
   // Formulaire d'ajout.
   字: { kana: "じ", meaning: "caractère, écriture" },
   既: { kana: "き", meaning: "déjà" },
+  食べる: { kana: "たべる", meaning: "manger" },
   // Carnet de règles.
   こそあど言葉: { kana: "こそあどことば", meaning: "les mots こそあど (ceci, cela, lequel...)" },
   言葉: { kana: "ことば", meaning: "mot, mots" },

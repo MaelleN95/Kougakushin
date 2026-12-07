@@ -140,7 +140,11 @@ export default function ItemDetail(props: Props) {
       {progress && (
         <div className="flex flex-col gap-2.5 border-t border-dashed border-line pt-3 text-sm">
           {content.kind === "vocab" && <SkillLines word={progress} />}
-          {progress.next_step && <p>{progress.next_step}</p>}
+          {progress.next_step && (
+            <p>
+              <UiText text={progress.next_step} />
+            </p>
+          )}
           <p className="text-[13px] text-muted">
             {progress.again_count === 0
               ? "Jamais oublié depuis le début."

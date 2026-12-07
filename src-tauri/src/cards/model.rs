@@ -163,7 +163,14 @@ pub(super) fn wanted_cards(
             // correspond pas au type n'a pas de cartes de conjugaison (signalé dans Éléments).
             let verb_type = word_type.and_then(VerbType::from_word_type);
             if verb_type.is_some_and(|t| conjugation::conjugate(kana, None, t).is_ok()) {
-                cards.extend(known_forms.iter().copied().map(CardKey::conjugation));
+                // Formes en ている : pas pour tous les verbes (D154 A, verb_has_form).
+                cards.extend(
+                    known_forms
+                        .iter()
+                        .copied()
+                        .filter(|&f| conjugation::verb_has_form(kana, f))
+                        .map(CardKey::conjugation),
+                );
             }
             // Adjectif d'un type vu en cours, dont les formes se calculent.
             let adjective_type = word_type

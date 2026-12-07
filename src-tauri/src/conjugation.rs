@@ -8,8 +8,8 @@ mod repository;
 // Commandes pour `generate_handler!` dans lib.rs.
 pub(crate) use commands::{
     clear_conjugation_override, conjugate_adjective, conjugate_verb, item_conjugation,
-    list_adjective_forms, list_conjugation_forms, list_verb_warnings, set_conjugation_form_known,
-    set_conjugation_override,
+    list_adjective_forms, list_conjugation_forms, list_known_forms, list_verb_warnings,
+    set_conjugation_form_known, set_conjugation_override,
 };
 // Lu par `items` : forme négative d'un adjectif enregistrée avec le mot (D58).
 pub(crate) use commands::save_adjective_negative;
@@ -20,6 +20,6 @@ pub(crate) use commands::{AdjectiveForms, adjective_forms};
 pub(crate) use model::{
     AdjectiveForm, AdjectiveType, CardForm, ConjugatedForm, Conjugation, ConjugationOverride,
     VerbForm, VerbType, adjective_negative, adjective_polite, apply_overrides, conjugate,
-    is_copula,
+    is_copula, verb_has_form,
 };
 pub(crate) use repository::{find_all_overrides, known_forms};

@@ -74,23 +74,34 @@ impl AdjectiveType {
 }
 
 // Formes enseignées (D40) : la forme du dictionnaire, les formes polies, て / た, ない / なかった.
+// Plus leurs versions en ている (D153 A) : la forme en -te suivie de いる conjugué
+// (たべて + います). Elles décrivent une action en cours, ou l'état qui dure pour un verbe
+// d'état (すんでいます : j'habite).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum VerbForm {
-    Dictionary,   // たべる
-    Masu,         // たべます
-    Masen,        // たべません
-    Mashita,      // たべました
-    MasenDeshita, // たべませんでした
-    Te,           // たべて
-    Ta,           // たべた
-    Nai,          // たべない
-    Nakatta,      // たべなかった
+    Dictionary,      // たべる
+    Masu,            // たべます
+    Masen,           // たべません
+    Mashita,         // たべました
+    MasenDeshita,    // たべませんでした
+    Te,              // たべて
+    Ta,              // たべた
+    Nai,             // たべない
+    Nakatta,         // たべなかった
+    TeIru,           // たべている
+    TeImasu,         // たべています
+    TeImasen,        // たべていません
+    TeImashita,      // たべていました
+    TeImasenDeshita, // たべていませんでした
+    TeIta,           // たべていた
+    TeInai,          // たべていない
+    TeInakatta,      // たべていなかった
 }
 
 impl VerbForm {
-    // Toutes les formes, dans l'ordre d'affichage du tableau.
-    pub(crate) const ALL: [VerbForm; 9] = [
+    // Formes de base : celles que calcule la règle du verbe, dans l'ordre du tableau.
+    pub(crate) const BASE: [VerbForm; 9] = [
         VerbForm::Dictionary,
         VerbForm::Masu,
         VerbForm::Masen,
@@ -101,6 +112,66 @@ impl VerbForm {
         VerbForm::Nai,
         VerbForm::Nakatta,
     ];
+
+    // Toutes les formes, dans l'ordre d'affichage du tableau : la base, puis les formes en ている.
+    pub(crate) const ALL: [VerbForm; 17] = [
+        VerbForm::Dictionary,
+        VerbForm::Masu,
+        VerbForm::Masen,
+        VerbForm::Mashita,
+        VerbForm::MasenDeshita,
+        VerbForm::Te,
+        VerbForm::Ta,
+        VerbForm::Nai,
+        VerbForm::Nakatta,
+        VerbForm::TeIru,
+        VerbForm::TeImasu,
+        VerbForm::TeImasen,
+        VerbForm::TeImashita,
+        VerbForm::TeImasenDeshita,
+        VerbForm::TeIta,
+        VerbForm::TeInai,
+        VerbForm::TeInakatta,
+    ];
+
+    // Interrupteurs de l'onglet Grammaire (lignes de conjugation_form) : chaque forme de base,
+    // et ている juste après て. L'interrupteur ている (ligne `te_iru`) vaut pour toutes les
+    // formes en ている (D153 A) : voir known_from_switches.
+    pub(crate) const SWITCHES: [VerbForm; 10] = [
+        VerbForm::Dictionary,
+        VerbForm::Masu,
+        VerbForm::Masen,
+        VerbForm::Mashita,
+        VerbForm::MasenDeshita,
+        VerbForm::Te,
+        VerbForm::TeIru,
+        VerbForm::Ta,
+        VerbForm::Nai,
+        VerbForm::Nakatta,
+    ];
+
+    // Version en ている d'une forme de base (ます => ています). None pour て (ていて, trop
+    // rare, laissée de côté) et pour une forme déjà en ている.
+    pub(crate) fn progressive(self) -> Option<VerbForm> {
+        match self {
+            VerbForm::Dictionary => Some(VerbForm::TeIru),
+            VerbForm::Masu => Some(VerbForm::TeImasu),
+            VerbForm::Masen => Some(VerbForm::TeImasen),
+            VerbForm::Mashita => Some(VerbForm::TeImashita),
+            VerbForm::MasenDeshita => Some(VerbForm::TeImasenDeshita),
+            VerbForm::Ta => Some(VerbForm::TeIta),
+            VerbForm::Nai => Some(VerbForm::TeInai),
+            VerbForm::Nakatta => Some(VerbForm::TeInakatta),
+            _ => None,
+        }
+    }
+
+    // Forme de base d'une forme en ている (ています => ます) ; None pour une forme de base.
+    pub(crate) fn base(self) -> Option<VerbForm> {
+        VerbForm::BASE
+            .into_iter()
+            .find(|b| b.progressive() == Some(self))
+    }
 
     // Valeur stockée en base (tables conjugation_form et card).
     pub(crate) fn as_str(self) -> &'static str {
@@ -114,6 +185,14 @@ impl VerbForm {
             VerbForm::Ta => "ta",
             VerbForm::Nai => "nai",
             VerbForm::Nakatta => "nakatta",
+            VerbForm::TeIru => "te_iru",
+            VerbForm::TeImasu => "te_imasu",
+            VerbForm::TeImasen => "te_imasen",
+            VerbForm::TeImashita => "te_imashita",
+            VerbForm::TeImasenDeshita => "te_imasen_deshita",
+            VerbForm::TeIta => "te_ita",
+            VerbForm::TeInai => "te_inai",
+            VerbForm::TeInakatta => "te_inakatta",
         }
     }
 
@@ -134,8 +213,59 @@ impl VerbForm {
             VerbForm::Ta => "た",
             VerbForm::Nai => "ない",
             VerbForm::Nakatta => "なかった",
+            VerbForm::TeIru => "ている",
+            VerbForm::TeImasu => "ています",
+            VerbForm::TeImasen => "ていません",
+            VerbForm::TeImashita => "ていました",
+            VerbForm::TeImasenDeshita => "ていませんでした",
+            VerbForm::TeIta => "ていた",
+            VerbForm::TeInai => "ていない",
+            VerbForm::TeInakatta => "ていなかった",
         }
     }
+}
+
+// Formes connues d'après les interrupteurs cochés (D153 A) : chaque forme de base cochée, et sa
+// version en ている si l'interrupteur ている l'est aussi. Ordre de VerbForm::ALL.
+pub(crate) fn known_from_switches(switches: &[VerbForm]) -> Vec<VerbForm> {
+    let progressive = switches.contains(&VerbForm::TeIru);
+    VerbForm::ALL
+        .into_iter()
+        .filter(|form| match form.base() {
+            None => switches.contains(form),
+            Some(base) => progressive && switches.contains(&base),
+        })
+        .collect()
+}
+
+// Verbes sans forme en ている (D154 A) : ils décrivent déjà un état. いる couvre aussi 要る.
+const NO_PROGRESSIVE: [&str; 3] = ["ある", "いる", "できる"];
+
+// Verbes d'état (D155 A) : surtout employés en ている, qui décrit l'état qui dure
+// (すんでいます : j'habite ; すみます veut plutôt dire "je vais habiter"). À compléter au fil
+// des cours.
+const STATE_VERBS: [&str; 5] = ["すむ", "しる", "もつ", "けっこんする", "つとめる"];
+
+pub(crate) fn is_state_verb(kana: &str) -> bool {
+    STATE_VERBS.contains(&kana.trim())
+}
+
+// Le verbe a-t-il cette forme ? Toutes les formes de base, oui. En ている, non pour la copule
+// et les verbes de NO_PROGRESSIVE ; et しる n'a pas de négatif en ている : "je ne sais pas" se
+// dit しりません, jamais しっていません.
+pub(crate) fn verb_has_form(kana: &str, form: VerbForm) -> bool {
+    let kana = kana.trim();
+    if form.base().is_none() {
+        return true;
+    }
+    if is_copula(kana) || NO_PROGRESSIVE.contains(&kana) {
+        return false;
+    }
+    let negative = matches!(
+        form,
+        VerbForm::TeImasen | VerbForm::TeImasenDeshita | VerbForm::TeInai | VerbForm::TeInakatta
+    );
+    !(kana == "しる" && negative)
 }
 
 // Une case du tableau de conjugaison. `kanji` : la même forme écrite avec le kanji du mot
@@ -147,6 +277,8 @@ pub(crate) struct ConjugatedForm {
     pub(crate) kanji: Option<String>,
     // Vrai si la forme vient d'une correction manuelle (D46), pas du calcul.
     pub(crate) corrected: bool,
+    // Forme la plus employée pour ce verbe : les formes en ている d'un verbe d'état (D155 A).
+    pub(crate) usual: bool,
 }
 
 // Tableau complet d'un verbe : une case par forme, dans l'ordre de VerbForm::ALL.
@@ -171,6 +303,25 @@ pub(crate) fn apply_overrides(conjugation: &mut Conjugation, overrides: &[Conjug
             cell.kana = o.kana.clone();
             cell.kanji = o.kanji.clone();
             cell.corrected = true;
+        }
+    }
+    // Forme en -te corrigée : les formes en ている, bâties dessus, suivent (sauf si elles sont
+    // corrigées elles-mêmes).
+    let Some(te) = conjugation
+        .iter()
+        .find(|c| c.form == VerbForm::Te && c.corrected)
+        .cloned()
+    else {
+        return;
+    };
+    let iru = iru_table();
+    for cell in conjugation.iter_mut().filter(|c| !c.corrected) {
+        let Some(base) = cell.form.base() else {
+            continue;
+        };
+        if let Some(i) = iru.iter().find(|i| i.form == base) {
+            cell.kana = format!("{}{}", te.kana, i.kana);
+            cell.kanji = te.kanji.as_ref().map(|k| format!("{k}{}", i.kana));
         }
     }
 }
@@ -277,6 +428,19 @@ fn ending(kana: &str, stems: &Stems, form: VerbForm) -> Ending {
         },
         VerbForm::Nai => with(&stems.a_stem, "ない"),
         VerbForm::Nakatta => with(&stems.a_stem, "なかった"),
+        // Formes en ている : bâties sur la forme en -te par progressive_cells, jamais ici
+        // (base_table ne parcourt que VerbForm::BASE).
+        VerbForm::TeIru
+        | VerbForm::TeImasu
+        | VerbForm::TeImasen
+        | VerbForm::TeImashita
+        | VerbForm::TeImasenDeshita
+        | VerbForm::TeIta
+        | VerbForm::TeInai
+        | VerbForm::TeInakatta => Ending {
+            drop: 0,
+            suffix: String::new(),
+        },
     }
 }
 
@@ -328,7 +492,7 @@ pub(crate) fn is_copula(kana: &str) -> bool {
     matches!(kana.trim(), "です" | "だ")
 }
 
-// Tableau de la copule, dans l'ordre de VerbForm::ALL. Négation en じゃ, celle de Marugoto
+// Tableau de la copule, dans l'ordre de VerbForm::BASE (pas de forme en ている, D154 A). Négation en じゃ, celle de Marugoto
 // (ではありません reste possible par une correction manuelle, D46). Pas de kanji.
 fn copula_table() -> Conjugation {
     const FORMS: [&str; 9] = [
@@ -342,7 +506,7 @@ fn copula_table() -> Conjugation {
         "じゃない",
         "じゃなかった",
     ];
-    VerbForm::ALL
+    VerbForm::BASE
         .into_iter()
         .zip(FORMS)
         .map(|(form, kana)| ConjugatedForm {
@@ -350,6 +514,7 @@ fn copula_table() -> Conjugation {
             kana: kana.to_string(),
             kanji: None,
             corrected: false,
+            usual: false,
         })
         .collect()
 }
@@ -365,9 +530,21 @@ pub(crate) fn conjugate(
     if verb_type == VerbType::Irregular && is_copula(kana) {
         return Ok(copula_table());
     }
+    let mut table = base_table(kana, kanji, verb_type)?;
+    let progressive = progressive_cells(kana, &table);
+    table.extend(progressive);
+    Ok(table)
+}
+
+// Les 9 formes de base d'un verbe, par sa règle (radicaux et terminaisons).
+fn base_table(
+    kana: &str,
+    kanji: Option<&str>,
+    verb_type: VerbType,
+) -> Result<Conjugation, &'static str> {
     let kanji = kanji.map(str::trim).filter(|k| !k.is_empty());
     let stems = stems(kana, verb_type)?;
-    Ok(VerbForm::ALL
+    Ok(VerbForm::BASE
         .into_iter()
         .map(|form| {
             let ending = ending(kana, &stems, form);
@@ -376,9 +553,38 @@ pub(crate) fn conjugate(
                 kana: format!("{}{}", without_last_chars(kana, ending.drop), ending.suffix),
                 kanji: kanji.and_then(|k| kanji_form(k, kana, &ending)),
                 corrected: false,
+                usual: false,
             }
         })
         .collect())
+}
+
+// いる conjugué comme tout verbe en -ru : いる, います, いません... Le calcul ne peut pas
+// échouer ; le tableau vide n'est qu'un garde-fou, sans unwrap.
+fn iru_table() -> Conjugation {
+    base_table("いる", None, VerbType::Ru).unwrap_or_default()
+}
+
+// Formes en ている d'un verbe (D153 A) : sa forme en -te, suivie de いる conjugué à la forme de
+// base correspondante (すんで + います). Rien pour un verbe sans forme en ている (D154 A).
+fn progressive_cells(kana: &str, table: &Conjugation) -> Vec<ConjugatedForm> {
+    let Some(te) = table.iter().find(|c| c.form == VerbForm::Te) else {
+        return Vec::new();
+    };
+    let usual = is_state_verb(kana);
+    iru_table()
+        .into_iter()
+        .filter_map(|iru| {
+            let form = iru.form.progressive().filter(|&f| verb_has_form(kana, f))?;
+            Some(ConjugatedForm {
+                form,
+                kana: format!("{}{}", te.kana, iru.kana),
+                kanji: te.kanji.as_ref().map(|k| format!("{k}{}", iru.kana)),
+                corrected: false,
+                usual,
+            })
+        })
+        .collect()
 }
 
 // --- Adjectifs : forme négative neutre (D56 à D58) ---
@@ -428,6 +634,7 @@ pub(crate) fn adjective_negative(
         // 良い suit la règle (良くない). Un kanji qui ne finit pas par い n'a pas de forme kanji.
         kanji: kanji.and_then(|k| negate(k, adjective_type, ii_exception && k.ends_with("いい"))),
         corrected: false,
+        usual: false,
     }])
 }
 
@@ -649,11 +856,12 @@ mod tests {
         conjugate, conjugate_word, verb_issue,
     };
 
-    // Formes en kana dans l'ordre de VerbForm::ALL.
+    // Formes de base en kana, dans l'ordre de VerbForm::BASE.
     fn kana_forms(kana: &str, verb_type: VerbType) -> Vec<String> {
         conjugate(kana, None, verb_type)
             .unwrap()
             .into_iter()
+            .filter(|f| f.form.base().is_none())
             .map(|f| f.kana)
             .collect()
     }
@@ -1028,12 +1236,13 @@ mod tests {
 
     #[test]
     fn tableau_selon_le_type_en_base() {
+        // 9 formes de base et 8 formes en ている (D153 A).
         assert_eq!(
             conjugate_word("たべる", None, "ru_verb")
                 .unwrap()
                 .unwrap()
                 .len(),
-            9
+            17
         );
         assert_eq!(
             conjugate_word("たかい", None, "i_adjective")
@@ -1045,11 +1254,12 @@ mod tests {
         assert!(conjugate_word("ねこ", None, "noun").is_none());
     }
 
-    // Formes en kanji dans l'ordre de VerbForm::ALL (None => "-").
+    // Formes de base en kanji, dans l'ordre de VerbForm::BASE (None => "-").
     fn kanji_forms(kana: &str, kanji: &str, verb_type: VerbType) -> Vec<String> {
         conjugate(kana, Some(kanji), verb_type)
             .unwrap()
             .into_iter()
+            .filter(|f| f.form.base().is_none())
             .map(|f| f.kanji.unwrap_or_else(|| "-".into()))
             .collect()
     }
@@ -1181,5 +1391,121 @@ mod tests {
             verb_issue("たべ", "manger", Some("ru_verb")),
             Some(VerbIssue::InvalidEnding)
         );
+    }
+
+    // Formes en ている (forme, kana) d'un verbe, dans l'ordre de VerbForm::ALL.
+    fn progressive(kana: &str, verb_type: VerbType) -> Vec<(VerbForm, String)> {
+        conjugate(kana, None, verb_type)
+            .unwrap()
+            .into_iter()
+            .filter(|f| f.form.base().is_some())
+            .map(|f| (f.form, f.kana))
+            .collect()
+    }
+
+    #[test]
+    fn forme_teiru_forme_en_te_plus_iru_conjugue() {
+        use VerbForm::*;
+        let expected = [
+            (TeIru, "たべている"),
+            (TeImasu, "たべています"),
+            (TeImasen, "たべていません"),
+            (TeImashita, "たべていました"),
+            (TeImasenDeshita, "たべていませんでした"),
+            (TeIta, "たべていた"),
+            (TeInai, "たべていない"),
+            (TeInakatta, "たべていなかった"),
+        ]
+        .map(|(f, k)| (f, k.to_string()));
+        assert_eq!(progressive("たべる", VerbType::Ru), expected);
+        // Chaque règle de la forme en -te en hérite : すむ, l'exception いく, する, くる.
+        let masu = |kana: &str, t: VerbType| {
+            progressive(kana, t)
+                .into_iter()
+                .find(|(f, _)| *f == TeImasu)
+                .map(|(_, k)| k)
+        };
+        assert_eq!(masu("すむ", VerbType::U).as_deref(), Some("すんでいます"));
+        assert_eq!(masu("いく", VerbType::U).as_deref(), Some("いっています"));
+        assert_eq!(
+            masu("べんきょうする", VerbType::Irregular).as_deref(),
+            Some("べんきょうしています")
+        );
+        assert_eq!(
+            masu("くる", VerbType::Irregular).as_deref(),
+            Some("きています")
+        );
+        // Kanji : forme en -te en kanji, puis いる en kana.
+        let forms = conjugate("すむ", Some("住む"), VerbType::U).unwrap();
+        let cell = forms.iter().find(|f| f.form == TeImasu).unwrap();
+        assert_eq!(cell.kanji.as_deref(), Some("住んでいます"));
+    }
+
+    #[test]
+    fn verbes_sans_teiru_et_verbes_d_etat() {
+        use VerbForm::*;
+        // ある, いる, できる et la copule : aucune forme en ている (D154 A).
+        for (kana, t) in [
+            ("ある", VerbType::U),
+            ("いる", VerbType::Ru),
+            ("できる", VerbType::Ru),
+            ("です", VerbType::Irregular),
+        ] {
+            assert!(progressive(kana, t).is_empty(), "{kana}");
+        }
+        // Verbe d'état : ses formes en ている sont marquées usuelles (D155 A), pas les autres.
+        let sumu = conjugate("すむ", None, VerbType::U).unwrap();
+        assert!(sumu.iter().all(|f| f.usual == f.form.base().is_some()));
+        let taberu = conjugate("たべる", None, VerbType::Ru).unwrap();
+        assert!(taberu.iter().all(|f| !f.usual));
+        // しる : pas de négatif en ている ("je ne sais pas" = しりません).
+        let shiru: Vec<VerbForm> = progressive("しる", VerbType::U)
+            .into_iter()
+            .map(|(f, _)| f)
+            .collect();
+        assert_eq!(shiru, [TeIru, TeImasu, TeImashita, TeIta]);
+    }
+
+    #[test]
+    fn teiru_suit_la_forme_en_te_corrigee() {
+        use super::{ConjugationOverride, apply_overrides};
+        let fix = |form: &str, kana: &str| ConjugationOverride {
+            form: form.into(),
+            kana: kana.into(),
+            kanji: None,
+        };
+        // とう (demander) : forme en -te irrégulière とうて, calculée とって.
+        let mut forms = conjugate("とう", None, VerbType::U).unwrap();
+        // ていた corrigée elle-même (valeur arbitraire) : elle garde sa correction.
+        apply_overrides(
+            &mut forms,
+            &[fix("te", "とうて"), fix("te_ita", "とうてた")],
+        );
+        let find = |form: VerbForm| forms.iter().find(|f| f.form == form).unwrap();
+        assert_eq!(find(VerbForm::TeImasu).kana, "とうています");
+        assert!(!find(VerbForm::TeImasu).corrected);
+        assert_eq!(find(VerbForm::TeIta).kana, "とうてた");
+        assert!(find(VerbForm::TeIta).corrected);
+    }
+
+    #[test]
+    fn formes_connues_selon_les_interrupteurs() {
+        use super::known_from_switches;
+        use VerbForm::*;
+        assert_eq!(known_from_switches(&[Masu]), [Masu]);
+        // ている seul : aucune forme de base, donc aucune forme en ている.
+        assert!(known_from_switches(&[TeIru]).is_empty());
+        assert_eq!(known_from_switches(&[Masu, Te, TeIru]), [Masu, Te, TeImasu]);
+        assert_eq!(
+            known_from_switches(&[Dictionary, Nakatta, TeIru]),
+            [Dictionary, Nakatta, TeIru, TeInakatta]
+        );
+        // Forme de base et forme en ている se répondent (て n'a pas de version en ている).
+        for form in VerbForm::BASE {
+            assert_eq!(
+                form.progressive().and_then(VerbForm::base),
+                (form != Te).then_some(form)
+            );
+        }
     }
 }

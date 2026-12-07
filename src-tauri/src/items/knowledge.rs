@@ -268,6 +268,7 @@ pub(crate) async fn find_knowledge(
                         kana: o.kana.clone(),
                         kanji: o.kanji.clone(),
                         corrected: true,
+                        usual: false,
                     })
                     .collect(),
             };

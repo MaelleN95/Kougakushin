@@ -2,20 +2,30 @@
 
 use sqlx::{Executor, Sqlite, SqliteConnection, SqlitePool};
 
-use super::model::{ConjugationOverride, VerbForm};
+use super::model::{ConjugationOverride, VerbForm, known_from_switches};
 
-// Formes que je connais, dans l'ordre de VerbForm::ALL. Une valeur inconnue en base est ignorée.
-pub(crate) async fn known_forms<'c, E>(executor: E) -> Result<Vec<VerbForm>, sqlx::Error>
+// Interrupteurs cochés dans l'onglet Grammaire, dans l'ordre de VerbForm::SWITCHES. Une valeur
+// inconnue en base est ignorée ; une ligne absente (te_iru avant D153) vaut "pas connue".
+pub(super) async fn known_switches<'c, E>(executor: E) -> Result<Vec<VerbForm>, sqlx::Error>
 where
     E: Executor<'c, Database = Sqlite>,
 {
     let rows: Vec<String> = sqlx::query_scalar("SELECT form FROM conjugation_form WHERE known = 1")
         .fetch_all(executor)
         .await?;
-    Ok(VerbForm::ALL
+    Ok(VerbForm::SWITCHES
         .into_iter()
         .filter(|form| rows.iter().any(|r| r == form.as_str()))
         .collect())
+}
+
+// Formes que je connais : celles des interrupteurs, plus leurs versions en ている si
+// l'interrupteur ている est coché (D153 A). Ordre de VerbForm::ALL.
+pub(crate) async fn known_forms<'c, E>(executor: E) -> Result<Vec<VerbForm>, sqlx::Error>
+where
+    E: Executor<'c, Database = Sqlite>,
+{
+    Ok(known_from_switches(&known_switches(executor).await?))
 }
 
 // Marque une forme comme connue ou non. Upsert : la ligne peut manquer (import d'un fichier

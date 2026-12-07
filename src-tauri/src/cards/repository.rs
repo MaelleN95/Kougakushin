@@ -314,7 +314,8 @@ pub(crate) async fn sync_conjugation_form(
     .await?;
     for (item_id, kana, word_type) in verbs {
         let conjugable = VerbType::from_db(&word_type)
-            .is_some_and(|t| conjugation::conjugate(&kana, None, t).is_ok());
+            .is_some_and(|t| conjugation::conjugate(&kana, None, t).is_ok())
+            && conjugation::verb_has_form(&kana, form);
         if conjugable {
             insert_card(&mut *conn, item_id, CardKey::conjugation(form)).await?;
         }

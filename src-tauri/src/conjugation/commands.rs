@@ -27,9 +27,10 @@ pub(crate) struct VerbWarning {
     issue: VerbIssue,
 }
 
+// Un interrupteur par forme de base, plus celui de ている (D153 A).
 async fn form_states(pool: &SqlitePool) -> Result<Vec<ConjugationFormState>, AppError> {
-    let known = repository::known_forms(pool).await?;
-    Ok(VerbForm::ALL
+    let known = repository::known_switches(pool).await?;
+    Ok(VerbForm::SWITCHES
         .into_iter()
         .map(|form| ConjugationFormState {
             form,
@@ -185,6 +186,15 @@ pub(crate) async fn clear_conjugation_override(
     conjugation_of(pool.inner(), item_id).await
 }
 
+// Formes connues, versions en ている comprises (D153 A) : pour griser les autres dans le
+// tableau d'un verbe (onglet Éléments).
+#[tauri::command]
+pub(crate) async fn list_known_forms(
+    pool: State<'_, SqlitePool>,
+) -> Result<Vec<VerbForm>, AppError> {
+    Ok(repository::known_forms(pool.inner()).await?)
+}
+
 #[tauri::command]
 pub(crate) async fn list_conjugation_forms(
     pool: State<'_, SqlitePool>,
@@ -192,8 +202,8 @@ pub(crate) async fn list_conjugation_forms(
     form_states(pool.inner()).await
 }
 
-// Active ou désactive une forme, et crée ou supprime ses cartes de conjugaison dans la même
-// transaction. Désactiver supprime les cartes de la forme et leur progression (confirmé à l'écran).
+// Active ou désactive un interrupteur, et crée ou supprime les cartes de conjugaison dans la
+// même transaction. Désactiver supprime les cartes et leur progression (confirmé à l'écran).
 #[tauri::command]
 pub(crate) async fn set_conjugation_form_known(
     pool: State<'_, SqlitePool>,
@@ -201,10 +211,34 @@ pub(crate) async fn set_conjugation_form_known(
     known: bool,
 ) -> Result<Vec<ConjugationFormState>, AppError> {
     let mut tx = pool.begin().await?;
-    repository::set_known(&mut tx, form, known).await?;
-    cards::sync_conjugation_form(&mut tx, form, known).await?;
+    set_switch(&mut tx, form, known).await?;
     tx.commit().await?;
     form_states(pool.inner()).await
+}
+
+// Un interrupteur peut changer plusieurs formes : ます entraîne ています si ている est coché,
+// et ている entraîne toutes les formes en ている. On compare donc les formes connues avant et
+// après, et on synchronise les cartes de chaque forme qui apparaît ou disparaît.
+async fn set_switch(
+    conn: &mut SqliteConnection,
+    form: VerbForm,
+    known: bool,
+) -> Result<(), AppError> {
+    if !VerbForm::SWITCHES.contains(&form) {
+        return Err(AppError::Validation(
+            "Cette forme suit son interrupteur : coche sa forme de base ou ている",
+        ));
+    }
+    let before = repository::known_forms(&mut *conn).await?;
+    repository::set_known(conn, form, known).await?;
+    let after = repository::known_forms(&mut *conn).await?;
+    for f in VerbForm::ALL {
+        let now_known = after.contains(&f);
+        if before.contains(&f) != now_known {
+            cards::sync_conjugation_form(conn, f, now_known).await?;
+        }
+    }
+    Ok(())
 }
 
 // Verbes au type manquant ("type de verbe à préciser") ou incompatible avec leur terminaison.
@@ -258,7 +292,8 @@ pub(crate) async fn save_adjective_negative(
 mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
 
-    use super::{conjugation_of, save_adjective_negative};
+    use super::{conjugation_of, save_adjective_negative, set_switch};
+    use crate::conjugation::VerbForm;
     use crate::items::WordType;
 
     #[test]
@@ -346,6 +381,77 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(count(&mut conn).await, 0);
+        });
+    }
+
+    #[test]
+    fn interrupteur_teiru_suit_les_formes_de_base() {
+        tauri::async_runtime::block_on(async {
+            let pool = SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect("sqlite::memory:")
+                .await
+                .unwrap();
+            sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+            // ます est connue par défaut (migration). ある n'a pas de forme en ている, しる
+            // pas de négatif en ている.
+            sqlx::raw_sql(
+                "INSERT INTO lesson (title, date) VALUES ('L1', '2026-12-07');
+                 INSERT INTO item (lesson_id, kind, kana, meaning, word_type) VALUES
+                     (1, 'vocab', 'たべる', 'manger', 'ru_verb'),
+                     (1, 'vocab', 'ある', 'il y a', 'u_verb'),
+                     (1, 'vocab', 'しる', 'savoir', 'u_verb');",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            let mut conn = pool.acquire().await.unwrap();
+            // Cartes en ている : (élément, forme), triées.
+            async fn teiru(conn: &mut sqlx::SqliteConnection) -> Vec<(i64, String)> {
+                sqlx::query_as(
+                    "SELECT item_id, form FROM card
+                     WHERE direction = 'conjugation' AND form LIKE 'te_i%'
+                     ORDER BY item_id, form",
+                )
+                .fetch_all(conn)
+                .await
+                .unwrap()
+            }
+            let pair = |id: i64, form: &str| (id, form.to_string());
+
+            // ている coché : ています pour たべる et しる, rien pour ある.
+            set_switch(&mut conn, VerbForm::TeIru, true).await.unwrap();
+            assert_eq!(
+                teiru(&mut conn).await,
+                [pair(1, "te_imasu"), pair(3, "te_imasu")]
+            );
+            // ません coché : ていません pour たべる seulement.
+            set_switch(&mut conn, VerbForm::Masen, true).await.unwrap();
+            assert_eq!(
+                teiru(&mut conn).await,
+                [
+                    pair(1, "te_imasen"),
+                    pair(1, "te_imasu"),
+                    pair(3, "te_imasu")
+                ]
+            );
+            // ます décochée : ています disparaît avec elle.
+            set_switch(&mut conn, VerbForm::Masu, false).await.unwrap();
+            assert_eq!(teiru(&mut conn).await, [pair(1, "te_imasen")]);
+            // ている décoché : plus aucune carte en ている ; ません garde la sienne.
+            set_switch(&mut conn, VerbForm::TeIru, false).await.unwrap();
+            assert!(teiru(&mut conn).await.is_empty());
+            let masen: i64 = sqlx::query_scalar("SELECT count(*) FROM card WHERE form = 'masen'")
+                .fetch_one(&mut *conn)
+                .await
+                .unwrap();
+            assert_eq!(masen, 3);
+            // Une forme en ている n'a pas d'interrupteur à elle.
+            assert!(
+                set_switch(&mut conn, VerbForm::TeImasu, true)
+                    .await
+                    .is_err()
+            );
         });
     }
 }

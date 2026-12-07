@@ -24,8 +24,8 @@ use books::{create_book, delete_book, list_books, update_book};
 use cards::{get_review_session, list_kanji_progress, review_card};
 use conjugation::{
     clear_conjugation_override, conjugate_adjective, conjugate_verb, item_conjugation,
-    list_adjective_forms, list_conjugation_forms, list_verb_warnings, set_conjugation_form_known,
-    set_conjugation_override,
+    list_adjective_forms, list_conjugation_forms, list_known_forms, list_verb_warnings,
+    set_conjugation_form_known, set_conjugation_override,
 };
 use items::{
     create_item, delete_item, delete_items, list_items, list_items_added_today, list_kanji_words,
@@ -115,6 +115,7 @@ pub fn run() {
             conjugate_verb,
             conjugate_adjective,
             list_conjugation_forms,
+            list_known_forms,
             set_conjugation_form_known,
             list_verb_warnings,
             item_conjugation,

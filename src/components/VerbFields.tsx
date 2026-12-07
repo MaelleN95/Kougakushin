@@ -36,7 +36,6 @@ export default function VerbFields({ kana, kanji, wordType, onWordTypeChange, st
     <div className="space-y-2">
       <select
         className="field"
-        required // le navigateur refuse l'envoi sans type (en plus de la vérification d'ItemForm)
         value={verbType ?? ""}
         onChange={(e) => onWordTypeChange(e.target.value as VerbType | "")}
       >
@@ -51,7 +50,7 @@ export default function VerbFields({ kana, kanji, wordType, onWordTypeChange, st
         <label className="flex items-start gap-2 text-sm">
           <input
             type="checkbox"
-            className="mt-0.5 h-4 w-4 shrink-0 accent-copper"
+            className="mt-0.5"
             checked={checked}
             onChange={(e) => onStateVerbChange(e.target.checked)}
           />

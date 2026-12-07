@@ -70,6 +70,7 @@
   --k-grade-leaf: #10b981;
   --k-grade-flower: #f472b6;
   --k-grade-sakura: #e11d48;
+  --k-inset: rgb(0 0 0 / 0.35); /* ombre intérieure des puits (cases à cocher) */
 }
 
 /* Thème clair : feuilles crème (D85), "cuivre texte" #8A4F33 (D80). Tous les textes à 4,8 ou plus. */
@@ -99,6 +100,7 @@
   --k-grade-leaf: #059669;
   --k-grade-flower: #db2777;
   --k-grade-sakura: #be123c;
+  --k-inset: rgb(60 30 20 / 0.14);
 }
 
 /* Place de la barre de défilement toujours réservée : la page ne se décale plus vers la
@@ -121,6 +123,160 @@ rt {
 :focus-visible {
   outline: 2px solid var(--k-copper);
   outline-offset: 2px;
+}
+
+/*
+ * Contrôles natifs redessinés (D159 à D163) : rien ne doit garder le style du navigateur.
+ * Ces règles sont dans @layer base : une classe Tailwind posée sur l'élément (taille,
+ * marge) l'emporte toujours sur elles.
+ */
+@layer base {
+  /* Sélection de texte et curseur de saisie : cuivre au lieu du bleu du navigateur. */
+  ::selection {
+    background-color: color-mix(in srgb, var(--k-copper) 38%, transparent);
+    color: inherit;
+  }
+  input,
+  textarea {
+    caret-color: var(--k-copper);
+  }
+
+  /*
+   * Barres de défilement : une pilule flottante, sans flèches ni rail visible.
+   * Astuce : la bordure transparente + background-clip: padding-box "rentre" la couleur de
+   * la poignée de 4 px de chaque côté ; on obtient une pilule de 6 px dans une gouttière de
+   * 14 px. Au survol, la bordure passe à 3 px : la pilule s'élargit à 8 px et s'éclaircit ;
+   * pendant qu'on la tire, elle passe au cuivre.
+   * Attention : si "scrollbar-color" ou "scrollbar-width" est posé quelque part, Chromium
+   * ignore ces règles pour cet élément. Ne pas les utiliser.
+   */
+  ::-webkit-scrollbar {
+    width: 14px;
+    height: 14px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-button {
+    display: none;
+  }
+  ::-webkit-scrollbar-thumb {
+    min-height: 48px;
+    min-width: 48px;
+    border: 4px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+    background-color: color-mix(in srgb, var(--k-muted) 32%, transparent);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    border-width: 3px;
+    background-color: color-mix(in srgb, var(--k-muted) 58%, transparent);
+  }
+  ::-webkit-scrollbar-thumb:active {
+    border-width: 3px;
+    background-color: var(--k-copper);
+  }
+
+  /*
+   * Cases à cocher : un petit puits creusé (fond de nuit, ombre intérieure) qui se remplit
+   * de cuivre. La coche et le tiret "partiel" sont des SVG utilisés comme masque : la forme
+   * vient du SVG, la couleur de background-color, donc elle suit le thème.
+   * La coche apparaît avec un petit rebond (scale), coupé si le système réduit les animations.
+   */
+  input[type="checkbox"] {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin: 0;
+    border: 1.5px solid var(--k-line);
+    border-radius: 4px;
+    background-color: var(--k-night);
+    box-shadow: inset 0 1px 2px var(--k-inset);
+    cursor: pointer;
+    transition:
+      background-color 0.15s,
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+  input[type="checkbox"]::before {
+    content: "";
+    width: 0.8rem;
+    height: 0.8rem;
+    background-color: var(--k-on-primary);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.2 8.6l3.1 3.1 6.5-7.4'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    transform: scale(0);
+    transition: transform 0.18s cubic-bezier(0.3, 1.7, 0.6, 1);
+  }
+  input[type="checkbox"]:indeterminate::before {
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M4 8h8'/%3E%3C/svg%3E");
+  }
+  /* Survol de la case ou de son libellé : bord cuivré et halo discret. */
+  input[type="checkbox"]:hover:not(:disabled),
+  label:hover > input[type="checkbox"]:not(:disabled) {
+    border-color: color-mix(in srgb, var(--k-copper) 75%, var(--k-line));
+    box-shadow:
+      inset 0 1px 2px var(--k-inset),
+      0 0 0 3px color-mix(in srgb, var(--k-copper) 14%, transparent);
+  }
+  input[type="checkbox"]:checked,
+  input[type="checkbox"]:indeterminate {
+    border-color: var(--k-copper);
+    background-color: var(--k-copper);
+    /* Reflet en haut et ombre portée légère : la case pleine semble bombée. */
+    background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.16), transparent 60%);
+    box-shadow: 0 1px 2px var(--k-inset);
+  }
+  input[type="checkbox"]:checked::before,
+  input[type="checkbox"]:indeterminate::before {
+    transform: scale(1);
+  }
+  input[type="checkbox"]:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  /* Champ nombre : sans les petites flèches natives. */
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    appearance: textfield;
+  }
+  /* Champ recherche : sans la croix native (un bouton maison la remplace). */
+  input[type="search"]::-webkit-search-cancel-button,
+  input[type="search"]::-webkit-search-decoration {
+    appearance: none;
+  }
+
+  /* Poignée de redimensionnement des zones de texte : trois traits en biais, couleur
+     secondaire du thème (le SVG porte sa couleur : une variante par thème). */
+  textarea::-webkit-resizer {
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' stroke='%23b9adc4' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M11 4L4 11M11 7.5L7.5 11M11 10.6L10.6 11'/%3E%3C/svg%3E")
+      center / 12px no-repeat;
+  }
+  :root[data-theme="light"] textarea::-webkit-resizer {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' stroke='%235a4e6b' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M11 4L4 11M11 7.5L7.5 11M11 10.6L10.6 11'/%3E%3C/svg%3E");
+  }
+
+  /* Remplissage automatique : pas de fond bleu-jaune, les couleurs du champ. */
+  input:autofill {
+    -webkit-text-fill-color: var(--k-ink);
+    box-shadow: inset 0 0 0 100px var(--k-sheet);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  input[type="checkbox"],
+  input[type="checkbox"]::before {
+    transition: none;
+  }
 }
 
 @layer components {

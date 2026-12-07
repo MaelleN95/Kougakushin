@@ -357,7 +357,6 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
         >
           <input
             type="checkbox"
-            className="h-4 w-4 shrink-0 accent-copper"
             aria-label={`Sélectionner ${parts.main}`}
             checked={selected.includes(item.id)}
             onChange={() => toggleSelected(item.id)}
@@ -437,6 +436,22 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
               value={filter.search ?? ""}
               onChange={(e) => updateFilter({ search: e.target.value || undefined })}
             />
+            {/* Croix maison (la croix native est masquée dans App.css) ; rend le focus au champ. */}
+            {filter.search && (
+              <button
+                type="button"
+                aria-label="Effacer la recherche"
+                className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted hover:bg-raised hover:text-ink"
+                onClick={() => {
+                  updateFilter({ search: undefined });
+                  search.current?.focus();
+                }}
+              >
+                <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                  <path d="M1 1l8 8M9 1l-8 8" />
+                </svg>
+              </button>
+            )}
             <kbd className="text-[11px] font-medium text-muted">Ctrl F</kbd>
           </label>
           <div role="group" aria-label="Type" className="flex flex-[1_1_auto] rounded-[2px] border border-line">
@@ -548,7 +563,6 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
           <label className="inline-flex items-center gap-2">
             <input
               type="checkbox"
-              className="h-4 w-4 accent-copper"
               checked={filter.active === undefined}
               onChange={(e) => updateFilter({ active: e.target.checked ? undefined : true })}
             />

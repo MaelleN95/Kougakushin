@@ -289,10 +289,10 @@ export default function ItemForm({
     }
   }
 
-  // Envoi puis fermeture (Ctrl Entrée ou bouton "Ajouter et fermer"). requestSubmit passe
-  // par la validation du navigateur (type de verbe `required`), puis appelle onSubmit tout de
-  // suite : handleSubmit lit le drapeau avant son premier await. Le drapeau est donc baissé
-  // juste après, même si le navigateur a bloqué l'envoi : sinon l'envoi suivant fermerait.
+  // Envoi puis fermeture (Ctrl Entrée ou bouton "Ajouter et fermer"). requestSubmit appelle
+  // onSubmit tout de suite : handleSubmit lit le drapeau avant son premier await. Le drapeau
+  // est donc baissé juste après, même si handleSubmit refuse l'envoi (type de verbe manquant,
+  // message maison) : sinon l'envoi suivant fermerait. Plus de bulle de validation native.
   function submitAndClose(form: HTMLFormElement | null) {
     closeAfterSave.current = true;
     form?.requestSubmit();

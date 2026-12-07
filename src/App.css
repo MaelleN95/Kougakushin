@@ -443,6 +443,50 @@ option:focus-visible {
   animation: skeleton-shimmer 1.4s ease-in-out infinite;
 }
 
+/*
+ * Calendrier du champ de date (D161 A, DatePicker.tsx). Le popover s'ouvre sous son bouton
+ * (position-area), ou au-dessus s'il manque de place (position-try-fallbacks).
+ * Un popover a par défaut une marge "auto" qui le centre à l'écran : on la remet à 4 px.
+ */
+.date-popover {
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-block, flip-inline;
+  margin: 4px 0;
+  inset: auto;
+}
+.date-nav {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 999px;
+  color: var(--k-muted);
+}
+.date-nav:hover {
+  background-color: var(--k-raised);
+  color: var(--k-ink);
+}
+.date-day {
+  display: grid;
+  place-items: center;
+  height: 2.25rem;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.date-day:hover {
+  background-color: var(--k-raised);
+}
+/* Aujourd'hui : anneau fin ; jour choisi : pastille cuivre (prioritaire). */
+.date-day[aria-current="date"] {
+  box-shadow: inset 0 0 0 1px var(--k-copper);
+}
+.date-day[aria-pressed="true"] {
+  background-color: var(--k-copper);
+  color: var(--k-on-primary);
+  font-weight: 600;
+}
+
 /* Info-bulle (D159 A) : apparition en fondu, sans glissement (le translate sert au centrage). */
 @keyframes tip-in {
   from {

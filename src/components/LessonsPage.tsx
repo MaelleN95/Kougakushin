@@ -11,6 +11,7 @@ import { pageKanji } from "../pages";
 import type { Book, Item, Lesson, Topic } from "../types";
 import { WIDE_QUERY, useMediaQuery } from "../useMediaQuery";
 import { emptyToNull, shortDate, todayLocal } from "../utils";
+import DatePicker from "./DatePicker";
 import PageHeader from "./PageHeader";
 import Sheet from "./Sheet";
 import { Loading, Skeleton } from "./Skeleton";
@@ -486,7 +487,7 @@ function LessonForm({
         </Field>
         <div className="flex flex-wrap gap-3">
           <Field label="Date du cours" className="flex-[1_1_140px]">
-            <input className="field min-h-[42px]" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            <DatePicker className="min-h-[42px]" value={date} onChange={setDate} />
           </Field>
           <Field label="Manuel" className="flex-[1_1_160px]">
             <select

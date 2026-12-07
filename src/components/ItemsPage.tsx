@@ -32,6 +32,7 @@ import { Loading, SkeletonList } from "./Skeleton";
 import { pageKanji } from "../pages";
 import { WIDE_QUERY, useMediaQuery } from "../useMediaQuery";
 import { shortDate } from "../utils";
+import Select from "./Select";
 
 type Props = {
   onAdd: () => void; // ouvre la page d'ajout (D94)
@@ -476,7 +477,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
         <div className="flex flex-wrap items-center gap-2.5">
           <label className="flex min-h-[42px] flex-[1_1_220px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm">
             Leçon
-            <select
+            <Select
               className="min-w-0 flex-1 bg-transparent font-semibold text-ink outline-none"
               value={filter.lesson_id ?? ""}
               onChange={(e) =>
@@ -485,11 +486,11 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
             >
               <option value="">Toutes</option>
               <LessonOptions groups={lessonGroups} />
-            </select>
+            </Select>
           </label>
           <label className="flex min-h-[42px] flex-[1_1_220px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm">
             Tri
-            <select
+            <Select
               className="min-w-0 flex-1 bg-transparent font-semibold text-ink outline-none"
               value={sort}
               onChange={(e) => setSort(e.target.value as Sort)}
@@ -497,7 +498,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
               <option value="lesson">Leçon la plus récente</option>
               {!isGrammar && <option value="fragile">Les plus fragiles d'abord</option>}
               <option value="kana">Ordre des kana</option>
-            </select>
+            </Select>
           </label>
         </div>
       </div>

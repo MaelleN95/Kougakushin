@@ -3,6 +3,7 @@
 
 import type { VerbType, WordType } from "../types";
 import { ConjugationTable, useConjugation } from "./ConjugationTable";
+import Select from "./Select";
 
 export const VERB_TYPE_LABELS: Record<VerbType, string> = {
   ru_verb: "Verbe en -ru (たべる, みる)",
@@ -34,7 +35,7 @@ export default function VerbFields({ kana, kanji, wordType, onWordTypeChange, st
 
   return (
     <div className="space-y-2">
-      <select
+      <Select
         className="field"
         value={verbType ?? ""}
         onChange={(e) => onWordTypeChange(e.target.value as VerbType | "")}
@@ -45,7 +46,7 @@ export default function VerbFields({ kana, kanji, wordType, onWordTypeChange, st
             {label}
           </option>
         ))}
-      </select>
+      </Select>
       {verbType && (
         <label className="flex items-start gap-2 text-sm">
           <input

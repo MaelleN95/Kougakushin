@@ -13,6 +13,7 @@ import MeaningsField from "./MeaningsField";
 import UiText from "./UiText";
 import AdjectiveNegativeField, { isAdjectiveType } from "./AdjectiveNegativeField";
 import VerbFields, { isVerbType } from "./VerbFields";
+import Select from "./Select";
 
 // Record<K, V> : un objet qui a exactement une valeur V pour chaque clé K.
 // Si on ajoute un WordType sans libellé, tsc refuse de compiler.
@@ -330,13 +331,13 @@ export default function ItemForm({
         </div>
         <label className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xs border border-line px-2.5 text-[13px] text-muted">
           Leçon
-          <select
+          <Select
             className="bg-night text-[13px] font-semibold text-ink outline-none"
             value={lessonId}
             onChange={(e) => setLessonId(Number(e.target.value))}
           >
             <LessonOptions groups={lessonGroups} />
-          </select>
+          </Select>
         </label>
       </div>
 

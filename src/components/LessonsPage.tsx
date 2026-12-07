@@ -15,6 +15,7 @@ import DatePicker from "./DatePicker";
 import PageHeader from "./PageHeader";
 import Sheet from "./Sheet";
 import { Loading, Skeleton } from "./Skeleton";
+import Select from "./Select";
 
 // Ce qu'affiche le panneau ; id null = création.
 type Panel =
@@ -490,7 +491,7 @@ function LessonForm({
             <DatePicker className="min-h-[42px]" value={date} onChange={setDate} />
           </Field>
           <Field label="Manuel" className="flex-[1_1_160px]">
-            <select
+            <Select
               className="field min-h-[42px]"
               value={bookId ?? ""}
               onChange={(e) => {
@@ -505,11 +506,11 @@ function LessonForm({
                   {b.title}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         </div>
         <Field label="Topic">
-          <select
+          <Select
             className="field min-h-[42px]"
             value={topicId ?? ""}
             disabled={bookTopics.length === 0} // sans manuel, ou manuel sans topic
@@ -521,7 +522,7 @@ function LessonForm({
                 Topic {t.number} · {t.title}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field label="Notes (facultatif)">
           <textarea className="field resize-y text-sm" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />

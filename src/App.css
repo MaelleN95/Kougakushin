@@ -311,18 +311,23 @@ rt {
     background-color: var(--k-copper);
   }
   /* La liste ouverte : une feuille comme les cartes, ombre portée, au moins aussi large que
-     le champ (anchor-size), défilement maison si elle est longue. */
+     le champ (anchor-size). Elle ne défile pas elle-même : c'est la <div class="select-scroll">
+     posée par Select.tsx, seule à recevoir la barre maison dans WebView2. */
   ::picker(select) {
     min-width: anchor-size(width);
-    max-height: min(24rem, 60vh);
     margin-block: 4px;
-    padding: 4px;
-    overflow-y: auto;
+    padding: 0;
+    overflow: hidden;
     border: 1px solid var(--k-line);
     border-radius: 3px;
     background-color: var(--k-sheet);
     color: var(--k-ink);
     box-shadow: 0 12px 32px rgb(8 6 20 / 0.35);
+  }
+  .select-scroll {
+    max-height: min(24rem, 60vh);
+    padding: 4px;
+    overflow-y: auto;
   }
   option {
     display: flex;

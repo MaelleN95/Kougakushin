@@ -32,6 +32,7 @@ import Seal from "./Seal";
 import Sheet from "./Sheet";
 import { pageKanji } from "../pages";
 import TodayBanner from "./TodayBanner";
+import Select from "./Select";
 
 // Valeur du menu de leçons pour le carnet de règles seul (D140 A).
 const RULES_CHOICE = "rules";
@@ -502,7 +503,7 @@ export default function ReviewPage({
           lessonGroups={groupLessons(lessons, books, topics)}
           actions={
             <>
-              <select
+              <Select
                 aria-label="Leçons à réviser"
                 className="field min-h-11 min-w-0 flex-[1_1_200px] sm:w-60 sm:flex-none"
                 value={choice}
@@ -510,7 +511,7 @@ export default function ReviewPage({
               >
                 <option value="">Toutes les leçons</option>
                 <LessonOptions groups={groupLessons(lessons, books, topics)} withScopes />
-              </select>
+              </Select>
               <button
                 className="btn-primary min-h-11 flex-[1_1_auto] whitespace-nowrap px-6 text-[15px] sm:flex-none"
                 onClick={() => startSession(extraNew)}
@@ -532,11 +533,11 @@ export default function ReviewPage({
         <div className="card mx-auto flex w-full max-w-xl flex-col gap-4 p-6">
           <label className="flex flex-col gap-1.5">
             <span className="text-sm font-medium">Leçons à réviser</span>
-            <select className="field" value={choice} onChange={(e) => setChoice(e.target.value)}>
+            <Select className="field" value={choice} onChange={(e) => setChoice(e.target.value)}>
               <option value="">Toutes les leçons</option>
               <option value={RULES_CHOICE}>Carnet de règles</option>
               <LessonOptions groups={groupLessons(lessons, books, topics)} withScopes />
-            </select>
+            </Select>
           </label>
           <button
             className="btn-primary min-h-11 text-[15px]"

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { LessonGroup } from "../lessonGroups";
 import LessonOptions from "./LessonOptions";
+import Select from "./Select";
 
 type Props = {
   count: number; // éléments cochés
@@ -52,7 +53,7 @@ export default function SelectionBar(props: Props) {
             Désactiver
           </button>
           {/* Choisir une leçon déplace tout de suite ; le menu revient sur son libellé. */}
-          <select
+          <Select
             className="field w-auto"
             value=""
             disabled={busy}
@@ -62,7 +63,7 @@ export default function SelectionBar(props: Props) {
           >
             <option value="">Changer de leçon...</option>
             <LessonOptions groups={lessonGroups} />
-          </select>
+          </Select>
           <button
             className={confirmDelete ? "btn-primary" : "btn-danger"}
             disabled={busy}

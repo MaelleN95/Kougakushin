@@ -12,6 +12,7 @@ import SettingRow, { SettingSection } from "./SettingRow";
 import { Loading, Skeleton } from "./Skeleton";
 import Stepper from "./Stepper";
 import Switch from "./Switch";
+import Select from "./Select";
 
 // Choix proposés pour le thème (D82), avec une pastille de la couleur du fond.
 const THEMES: { id: Theme; label: string; swatch: string }[] = [
@@ -134,14 +135,14 @@ export default function SettingsPage() {
   const models = ollama?.models ?? [];
   const withCurrent = (current: string) => (models.includes(current) ? models : [current, ...models]);
   const modelSelect = (id: string, value: string, key: "ollama_model" | "translation_model") => (
-    <select id={id} className="field min-h-[42px] min-w-0 flex-[1_1_240px] sm:max-w-80" value={value} onChange={(e) => change({ [key]: e.target.value })}>
+    <Select id={id} className="field min-h-[42px] min-w-0 flex-[1_1_240px] sm:max-w-80" value={value} onChange={(e) => change({ [key]: e.target.value })}>
       {withCurrent(value).map((model) => (
         <option key={model} value={model}>
           {model}
           {ollama && !models.includes(model) && " (non installé)"}
         </option>
       ))}
-    </select>
+    </Select>
   );
 
   const ollamaText = testing

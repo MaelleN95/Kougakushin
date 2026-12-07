@@ -42,6 +42,19 @@ impl Grade {
         }
     }
 
+    // Grades dans l'ordre : l'indice est le niveau (種 = 0 ... 桜 = 4).
+    const ALL: [Grade; 5] = [
+        Grade::Seed,
+        Grade::Sprout,
+        Grade::Leaf,
+        Grade::Flower,
+        Grade::Sakura,
+    ];
+
+    fn level(self) -> usize {
+        self as usize
+    }
+
     fn next(self) -> Option<Grade> {
         match self {
             Grade::Seed => Some(Grade::Sprout),
@@ -165,6 +178,38 @@ pub(crate) struct Skills {
     pub(super) usage: Option<Grade>,
 }
 
+// Compétence "Conjuguer" d'un verbe (D157 A) : à part du grade du mot (D51).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct ConjugationSkill {
+    pub(super) grade: Grade, // moyenne des niveaux des formes, arrondie vers le bas
+    pub(super) forms: usize, // nombre de formes connues (une carte chacune)
+    pub(super) weakest_form: String, // forme la plus fragile ("masen"), à travailler
+    pub(super) weakest_grade: Grade,
+}
+
+// Une carte par forme connue (les cartes suivent les interrupteurs). Niveaux 種 = 0 ... 桜 = 4 :
+// moyenne arrondie vers le bas (2,7 reste 葉), carte jamais vue comprise (種 = 0). La forme la
+// plus fragile : le niveau le plus bas, puis la stabilité la plus courte. None sans carte.
+pub(super) fn conjugation_skill(cards: &[CardProgress]) -> Option<ConjugationSkill> {
+    let forms: Vec<(&CardProgress, Grade)> = cards
+        .iter()
+        .filter(|c| c.direction == "conjugation")
+        .map(|c| (c, card_grade(c)))
+        .collect();
+    let (weakest, weakest_grade) = forms
+        .iter()
+        .min_by(|(a, ga), (b, gb)| ga.cmp(gb).then(a.stability.total_cmp(&b.stability)))?;
+    let total: usize = forms.iter().map(|(_, g)| g.level()).sum();
+    // Division entière : l'arrondi vers le bas. La moyenne reste entre 0 et 4.
+    let grade = Grade::ALL[(total / forms.len()).min(Grade::ALL.len() - 1)];
+    Some(ConjugationSkill {
+        grade,
+        forms: forms.len(),
+        weakest_form: weakest.form.clone().unwrap_or_default(),
+        weakest_grade: *weakest_grade,
+    })
+}
+
 pub(super) fn skills_of(cards: &[CardProgress]) -> Skills {
     let level = |direction| card_of(cards, direction).map(card_grade);
     Skills {
@@ -278,6 +323,7 @@ pub(crate) struct WordProgress {
     pub(super) next_review_at: Option<String>,
     pub(super) again_count: i64,
     pub(super) skills: Skills,
+    pub(super) conjugation: Option<ConjugationSkill>, // D157 A ; None hors verbe conjugué
     pub(super) next_step: Option<String>,
     pub(super) cards: Vec<CardProgress>,
 }
@@ -301,6 +347,7 @@ impl WordProgress {
         WordProgress {
             grade,
             skills: skills_of(&cards),
+            conjugation: conjugation_skill(&cards),
             next_step: next_step(&item.kind, &cards, grade),
             weakest_stability: weakest_stability(&item.kind, &cards),
             next_review_at: next_review(&item.kind, &cards),
@@ -856,6 +903,7 @@ mod tests {
             next_review_at: None,
             again_count: 0,
             skills: skills_of(&cards),
+            conjugation: None,
             next_step: None,
             cards,
         };
@@ -991,6 +1039,7 @@ mod tests {
                 production: None,
                 usage,
             },
+            conjugation: None,
             next_step: None,
             cards: vec![],
         };
@@ -1025,5 +1074,45 @@ mod tests {
         );
         // Seul le premier sens accompagne le mot (D102 A).
         assert_eq!(changes[0].meaning.as_deref(), Some("sens 1"));
+    }
+
+    // D157 A : moyenne des niveaux arrondie vers le bas, forme la plus fragile désignée.
+    #[test]
+    fn conjuguer_moyenne_arrondie_vers_le_bas() {
+        use super::conjugation_skill;
+        let form = |name: &str, state, stability, recall| CardProgress {
+            form: Some(name.into()),
+            ..card("conjugation", state, stability, recall)
+        };
+        // Pas de carte de conjugaison : pas de compétence.
+        assert_eq!(conjugation_skill(&[card("fr_jp", 2, 30.0, true)]), None);
+
+        // 桜 (4) + 芽 (1) + 芽 (1) = 6 / 3 = 2 : 葉.
+        let cards = [
+            card("fr_jp", 2, 30.0, true),
+            form("masu", 2, 120.0, true),
+            form("masen", 2, 3.0, true),
+            form("te", 1, 1.0, false),
+        ];
+        let skill = conjugation_skill(&cards).unwrap();
+        assert_eq!((skill.grade, skill.forms), (Grade::Leaf, 3));
+        // Deux 芽 : la stabilité la plus courte départage.
+        assert_eq!(skill.weakest_form, "te");
+        assert_eq!(skill.weakest_grade, Grade::Sprout);
+
+        // 花 (3) + 葉 (2) = 2,5 : arrondi vers le bas, 葉.
+        assert_eq!(
+            conjugation_skill(&[form("masu", 2, 30.0, true), form("ta", 2, 10.0, true)])
+                .unwrap()
+                .grade,
+            Grade::Leaf
+        );
+        // Une forme jamais vue compte pour 種 (0) : 葉 + 種 = 1 : 芽.
+        let skill =
+            conjugation_skill(&[form("masu", 2, 10.0, true), form("nai", 0, 0.0, false)]).unwrap();
+        assert_eq!(
+            (skill.grade, skill.weakest_form.as_str()),
+            (Grade::Sprout, "nai")
+        );
     }
 }

@@ -139,8 +139,10 @@ rt {
    * - point d'interrogation sur ce qui montre une info-bulle (data-tip, kanji d'interface) ;
    * - main sur tout ce qui se clique ;
    * - sens interdit sur un contrôle désactivé.
-   * Spécificité : la règle "main" compte deux pseudo-classes, elle l'emporte sur l'info-bulle
-   * (une seule) ; une info-bulle à l'intérieur d'un bouton prend la main de son bouton.
+   * Une info-bulle à l'intérieur d'un élément cliquable (carrés de compétences dans une ligne,
+   * kanji de la barre latérale) garde le point d'interrogation : sinon rien ne signale qu'elle
+   * existe. Le clic marche toujours. Le curseur se déclare sur l'élément lui-même, il l'emporte
+   * donc sur la main héritée du bouton parent.
    */
   html {
     cursor: default;
@@ -158,9 +160,6 @@ rt {
       :disabled
     ) {
     cursor: pointer;
-  }
-  :is(button, select, summary, label, [popovertarget]):not(:disabled) :is([data-tip], .hint) {
-    cursor: inherit;
   }
   :is(button, select, option, input, textarea):disabled,
   [aria-disabled="true"] {

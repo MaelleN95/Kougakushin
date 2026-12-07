@@ -182,7 +182,7 @@ export default function ParticlesSection({ usages, onChange, reload }: Props) {
           })}
         </div>
         {wide && (
-          <aside aria-label="Emplois de la particule" className="sticky top-6 min-w-0 flex-[3_1_420px]">
+          <aside aria-label="Emplois de la particule" className="side-panel flex-[3_1_420px]">
             {newParticleForm ||
               (current && (
                 <ParticleDetail

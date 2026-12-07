@@ -437,6 +437,15 @@ option:focus-visible {
 }
 
 @layer components {
+  /*
+   * Panneau latéral qui reste visible pendant que la liste défile (Éléments, Kanji, Leçons,
+   * Particules). Sans hauteur maximale, un panneau plus haut que la fenêtre restait accroché
+   * en haut et son bas devenait inaccessible : il défile donc lui-même au-delà de la fenêtre
+   * (1,5 rem de marge en haut, comme top-6, et autant en bas).
+   */
+  .side-panel {
+    @apply sticky top-6 max-h-[calc(100dvh-3rem)] min-w-0 overflow-y-auto;
+  }
   /* Feuille de nuit (D85) : un peu plus claire que le fond, cadre intérieur cuivre. */
   .card {
     @apply rounded-[3px] border border-line bg-sheet p-4;

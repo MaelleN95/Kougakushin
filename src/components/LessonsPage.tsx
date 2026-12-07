@@ -350,7 +350,7 @@ export default function LessonsPage({ onShowItems }: Props) {
       <div className={`flex items-start gap-6 ${wide ? "" : "flex-col"}`}>
         {tree}
         {wide && panel && (
-          <aside aria-label="Formulaire" className="sticky top-6 min-w-0 flex-[2_1_300px]">
+          <aside aria-label="Formulaire" className="side-panel flex-[2_1_300px]">
             {panelContent(panel)}
           </aside>
         )}

@@ -151,7 +151,7 @@ export default function KanjiGrid({ headerKanji, title, actions, lessonGroups }:
           </div>
         </section>
         {wide && selected && (
-          <aside aria-label="Fiche du kanji" className="sticky top-6 min-w-0 flex-[1_1_300px]">
+          <aside aria-label="Fiche du kanji" className="side-panel flex-[1_1_300px]">
             {detail(selected)}
           </aside>
         )}

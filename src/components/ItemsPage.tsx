@@ -648,7 +648,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
 
         {/* Grand écran : panneau à droite, qui reste visible pendant le défilement. */}
         {wide && (
-          <aside aria-label="Détail de l'élément" className="sticky top-6 min-w-0 flex-[1_1_300px]">
+          <aside aria-label="Détail de l'élément" className="side-panel flex-[1_1_300px]">
             {opened ? (
               detail(opened)
             ) : (

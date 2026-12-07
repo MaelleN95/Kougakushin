@@ -65,15 +65,20 @@ pub(super) async fn find_vocab(pool: &SqlitePool) -> Result<Vec<VocabRow>, sqlx:
 
 // --- Corrections manuelles (D46) ---
 
-// Verbe à conjuguer : kana, kanji, type. None si l'élément n'existe pas.
+// Verbe à conjuguer : kana, kanji, type, verbe d'état choisi (D156 A). None si l'élément
+// n'existe pas.
+type VerbRow = (String, Option<String>, Option<String>, Option<bool>);
+
 pub(super) async fn find_verb(
     pool: &SqlitePool,
     item_id: i64,
-) -> Result<Option<(String, Option<String>, Option<String>)>, sqlx::Error> {
-    sqlx::query_as("SELECT kana, kanji, word_type FROM item WHERE id = ? AND kind = 'vocab'")
-        .bind(item_id)
-        .fetch_optional(pool)
-        .await
+) -> Result<Option<VerbRow>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT kana, kanji, word_type, state_verb FROM item WHERE id = ? AND kind = 'vocab'",
+    )
+    .bind(item_id)
+    .fetch_optional(pool)
+    .await
 }
 
 // Corrections d'un verbe.

@@ -35,7 +35,7 @@ pub(super) async fn snapshot(
         .await?,
         items: sqlx::query_as::<_, ItemRecord>(
             "SELECT id, lesson_id, kind, active, kana, romaji, kanji, meaning, word_type, title,
-                    explanation, on_readings, kun_readings, example_jp, example_fr,
+                    explanation, on_readings, kun_readings, state_verb, example_jp, example_fr,
                     created_at, updated_at
              FROM item ORDER BY id",
         )
@@ -169,9 +169,9 @@ pub(super) async fn replace_all(pool: &SqlitePool, backup: &Backup) -> Result<()
     for i in &backup.items {
         sqlx::query(
             "INSERT INTO item (id, lesson_id, kind, active, kana, romaji, kanji, meaning, word_type,
-                               title, explanation, on_readings, kun_readings, example_jp,
-                               example_fr, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                               title, explanation, on_readings, kun_readings, state_verb,
+                               example_jp, example_fr, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(i.id)
         .bind(i.lesson_id)
@@ -186,6 +186,7 @@ pub(super) async fn replace_all(pool: &SqlitePool, backup: &Backup) -> Result<()
         .bind(&i.explanation)
         .bind(&i.on_readings)
         .bind(&i.kun_readings)
+        .bind(i.state_verb)
         .bind(&i.example_jp)
         .bind(&i.example_fr)
         .bind(&i.created_at)

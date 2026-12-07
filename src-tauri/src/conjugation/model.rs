@@ -250,6 +250,19 @@ pub(crate) fn is_state_verb(kana: &str) -> bool {
     STATE_VERBS.contains(&kana.trim())
 }
 
+// Verbe d'état ou non (D156 A) : le choix de l'utilisatrice (colonne item.state_verb) l'emporte ;
+// sans choix (None), la liste STATE_VERBS décide.
+pub(crate) fn resolve_state_verb(kana: &str, choice: Option<bool>) -> bool {
+    choice.unwrap_or_else(|| is_state_verb(kana))
+}
+
+// Applique ce choix au tableau : les formes en ている d'un verbe d'état sont "usuelles".
+pub(crate) fn mark_usual(table: &mut Conjugation, state_verb: bool) {
+    for cell in table.iter_mut().filter(|c| c.form.base().is_some()) {
+        cell.usual = state_verb;
+    }
+}
+
 // Le verbe a-t-il cette forme ? Toutes les formes de base, oui. En ている, non pour la copule
 // et les verbes de NO_PROGRESSIVE ; et しる n'a pas de négatif en ている : "je ne sais pas" se
 // dit しりません, jamais しっていません.
@@ -1507,5 +1520,25 @@ mod tests {
                 (form != Te).then_some(form)
             );
         }
+    }
+
+    #[test]
+    fn choix_verbe_d_etat_et_formes_usuelles() {
+        use super::{mark_usual, resolve_state_verb};
+        // Sans choix : la liste du code. Avec un choix : il l'emporte, dans les deux sens.
+        assert!(resolve_state_verb("すむ", None));
+        assert!(!resolve_state_verb("たべる", None));
+        assert!(resolve_state_verb("たべる", Some(true)));
+        assert!(!resolve_state_verb("すむ", Some(false)));
+
+        let mut table = conjugate("たべる", None, VerbType::Ru).unwrap();
+        assert!(table.iter().all(|f| !f.usual));
+        mark_usual(&mut table, true);
+        // Seules les formes en ている deviennent usuelles.
+        for f in &table {
+            assert_eq!(f.usual, f.form.base().is_some(), "{:?}", f.form);
+        }
+        mark_usual(&mut table, false);
+        assert!(table.iter().all(|f| !f.usual));
     }
 }

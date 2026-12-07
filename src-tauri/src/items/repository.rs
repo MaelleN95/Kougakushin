@@ -2,6 +2,8 @@
 
 use sqlx::{Executor, Sqlite, SqliteConnection, SqlitePool};
 
+use crate::conjugation;
+
 use super::model::{
     CreateItemInput, ItemContent, ItemFilter, ItemRow, KanjiWord, SameKanaWord, clean_meanings,
 };
@@ -14,7 +16,7 @@ macro_rules! select_item {
     () => {
         r#"
         SELECT id, lesson_id, kind, active, kana, romaji, kanji, word_type,
-               title, explanation, on_readings, kun_readings, example_jp, example_fr,
+               title, explanation, on_readings, kun_readings, state_verb, example_jp, example_fr,
                created_at, updated_at,
                (SELECT json_group_array(m.meaning ORDER BY m.position)
                 FROM item_meaning m WHERE m.item_id = item.id) AS meanings
@@ -38,6 +40,15 @@ struct ContentColumns<'a> {
     explanation: Option<&'a str>,
     on_readings: Option<&'a str>,
     kun_readings: Option<&'a str>,
+}
+
+// Le mot est-il un verbe ? Seul un verbe garde la case "Verbe d'état" (D156 A).
+fn is_verb(content: &ItemContent) -> bool {
+    matches!(
+        content,
+        ItemContent::Vocab { word_type: Some(t), .. }
+            if conjugation::VerbType::from_word_type(*t).is_some()
+    )
 }
 
 fn content_columns(content: &ItemContent) -> ContentColumns<'_> {
@@ -196,8 +207,9 @@ pub(super) async fn insert(
     let id: i64 = sqlx::query_scalar(
         r#"
         INSERT INTO item (lesson_id, kind, kana, romaji, kanji, meaning, word_type,
-                          title, explanation, on_readings, kun_readings, example_jp, example_fr)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                          title, explanation, on_readings, kun_readings, example_jp, example_fr,
+                          state_verb)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         RETURNING id
         "#,
     )
@@ -214,6 +226,7 @@ pub(super) async fn insert(
     .bind(columns.kun_readings)
     .bind(&input.example_jp)
     .bind(&input.example_fr)
+    .bind(input.state_verb.filter(|_| is_verb(&input.content)))
     .fetch_one(&mut *conn)
     .await?;
 
@@ -239,6 +252,8 @@ pub(super) async fn update(
         SET lesson_id = ?, kind = ?, kana = ?, romaji = ?, kanji = ?, meaning = ?,
             word_type = ?, title = ?, explanation = ?, on_readings = ?, kun_readings = ?,
             example_jp = ?, example_fr = ?,
+            -- Verbe : nouveau choix, ou l'ancien si absent. Plus un verbe : NULL (D156 A).
+            state_verb = CASE WHEN ? THEN COALESCE(?, state_verb) END,
             updated_at = datetime('now')
         WHERE id = ?
         RETURNING id
@@ -257,6 +272,8 @@ pub(super) async fn update(
     .bind(columns.kun_readings)
     .bind(&input.example_jp)
     .bind(&input.example_fr)
+    .bind(is_verb(&input.content))
+    .bind(input.state_verb)
     .bind(id)
     .fetch_optional(&mut *conn)
     .await?;
@@ -483,6 +500,7 @@ mod tests {
 
     use super::super::model::{CreateItemInput, ItemContent, ItemFilter, ItemKind, ItemRow};
     use crate::error::is_foreign_key_violation;
+    use crate::items::WordType;
 
     // Base en mémoire avec les vraies migrations et deux leçons (ids 1 et 2).
     // Une seule connexion : en mémoire, chaque connexion aurait sa propre base vide.
@@ -515,6 +533,7 @@ mod tests {
             example_jp: None,
             example_fr: None,
             negative: None,
+            state_verb: None,
         }
     }
 
@@ -528,6 +547,7 @@ mod tests {
             example_jp: None,
             example_fr: None,
             negative: None,
+            state_verb: None,
         }
     }
 
@@ -669,6 +689,65 @@ mod tests {
             assert_eq!(item["content"]["kind"], "grammar");
             assert_eq!(item["content"]["title"], "forme て");
             assert!(item["content"].get("kana").is_none());
+        });
+    }
+
+    // Verbe d'état (D156 A) : NULL par défaut (liste du code), choix gardé si la modification
+    // ne le renvoie pas, effacé quand le mot n'est plus un verbe.
+    #[test]
+    fn verbe_d_etat_choisi_garde_puis_efface() {
+        tauri::async_runtime::block_on(async {
+            let pool = test_pool().await;
+            let mut conn = pool.acquire().await.unwrap();
+            let verb = |kana: &str, word_type: WordType, state_verb: Option<bool>| {
+                let mut input = vocab(1, kana, "sens");
+                if let ItemContent::Vocab { word_type: w, .. } = &mut input.content {
+                    *w = Some(word_type);
+                }
+                input.state_verb = state_verb;
+                input
+            };
+            let stored = |id: i64| {
+                sqlx::query_scalar::<_, Option<bool>>("SELECT state_verb FROM item WHERE id = ?")
+                    .bind(id)
+            };
+
+            // すむ sans choix : NULL en base, verbe d'état par la liste.
+            let item = json(
+                super::insert(&mut conn, &verb("すむ", WordType::UVerb, None))
+                    .await
+                    .unwrap(),
+            );
+            assert_eq!(item["state_verb"], true);
+            assert_eq!(stored(1).fetch_one(&mut *conn).await.unwrap(), None);
+
+            // たべる coché à la main.
+            let item = json(
+                super::insert(&mut conn, &verb("たべる", WordType::RuVerb, Some(true)))
+                    .await
+                    .unwrap(),
+            );
+            assert_eq!(item["state_verb"], true);
+
+            // すむ décoché : le choix l'emporte sur la liste.
+            let row = super::update(&mut conn, 1, &verb("すむ", WordType::UVerb, Some(false)))
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(json(row)["state_verb"], false);
+            // Modification sans choix : l'ancien est gardé.
+            let row = super::update(&mut conn, 1, &verb("すむ", WordType::UVerb, None))
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(json(row)["state_verb"], false);
+            // Devenu un nom : la colonne est vidée, et un nom n'est jamais un verbe d'état.
+            let row = super::update(&mut conn, 2, &verb("たべる", WordType::Noun, Some(true)))
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(json(row)["state_verb"], false);
+            assert_eq!(stored(2).fetch_one(&mut *conn).await.unwrap(), None);
         });
     }
 

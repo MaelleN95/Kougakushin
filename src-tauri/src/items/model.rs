@@ -112,6 +112,8 @@ pub(crate) struct Item {
     lesson_id: i64,
     active: bool,
     content: ItemContent,
+    // Verbe d'état (D156 A) : choix enregistré, ou à défaut la liste du code. false hors verbes.
+    state_verb: bool,
     example_jp: Option<String>,
     example_fr: Option<String>,
     created_at: String,
@@ -134,6 +136,7 @@ pub(super) struct ItemRow {
     explanation: Option<String>,
     on_readings: Option<String>,
     kun_readings: Option<String>,
+    state_verb: Option<bool>, // NULL = automatique (D156 A)
     example_jp: Option<String>,
     example_fr: Option<String>,
     created_at: String,
@@ -180,12 +183,23 @@ impl ItemRow {
             },
             _ => return Err(AppError::InvalidData("kind")),
         };
+        let state_verb = match &content {
+            ItemContent::Vocab {
+                kana,
+                word_type: Some(word_type),
+                ..
+            } if conjugation::VerbType::from_word_type(*word_type).is_some() => {
+                conjugation::resolve_state_verb(kana, self.state_verb)
+            }
+            _ => false,
+        };
 
         Ok(Item {
             id: self.id,
             lesson_id: self.lesson_id,
             active: self.active,
             content,
+            state_verb,
             example_jp: self.example_jp,
             example_fr: self.example_fr,
             created_at: self.created_at,
@@ -263,6 +277,10 @@ pub(crate) struct CreateItemInput {
     // qu'une correction (valeur différente du calcul). Absente : rien ne change.
     #[serde(default)]
     pub(super) negative: Option<String>,
+    // Case "Verbe d'état" d'un verbe (D156 A). Absente ou null : le choix déjà enregistré est
+    // gardé (NULL pour un nouveau verbe : la liste du code décide).
+    #[serde(default)]
+    pub(super) state_verb: Option<bool>,
 }
 
 impl CreateItemInput {
@@ -353,6 +371,7 @@ mod tests {
             explanation: None,
             on_readings: None,
             kun_readings: None,
+            state_verb: None,
             example_jp: None,
             example_fr: None,
             created_at: "2026-11-22 00:00:00".into(),

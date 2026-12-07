@@ -126,7 +126,7 @@ mod tests {
         pool
     }
 
-    // Un manuel, une leçon, un verbe à deux sens (2 cartes + 1 de conjugaison), une révision,
+    // Un manuel, une leçon, un verbe d'état à deux sens (2 cartes + 1 de conjugaison), une révision,
     // un réglage, deux emplois de particules, la forme て connue en plus de ます, et les mois
     // du carnet cochés avec les deux cartes d'avril, dont une révisée.
     async fn seeded_pool() -> SqlitePool {
@@ -135,7 +135,7 @@ mod tests {
             "INSERT INTO book (title) VALUES ('Marugoto A1');
              INSERT INTO topic (book_id, number, title) VALUES (1, 1, 'にほんご');
              INSERT INTO lesson (title, date, book_id, topic_id) VALUES ('L1', '2026-11-18', 1, 1);
-             INSERT INTO item (lesson_id, kind, kana, kanji, meaning, word_type) VALUES (1, 'vocab', 'たべる', '食べる', 'manger; dévorer', 'ru_verb');
+             INSERT INTO item (lesson_id, kind, kana, kanji, meaning, word_type, state_verb) VALUES (1, 'vocab', 'たべる', '食べる', 'manger; dévorer', 'ru_verb', 1);
              INSERT INTO item_meaning (item_id, position, meaning) VALUES (1, 0, 'manger'), (1, 1, 'dévorer');
              INSERT INTO card (item_id, direction) VALUES (1, 'fr_jp'), (1, 'jp_fr');
              INSERT INTO card (item_id, direction, form) VALUES (1, 'conjugation', 'te');
@@ -211,6 +211,7 @@ mod tests {
             let after = repository::snapshot(&target, "t".into()).await.unwrap();
             assert_eq!(before, after); // progression FSRS et historique compris (D24)
             assert_eq!(after.lessons[0].topic_id, Some(1)); // leçon rangée dans son topic (D62)
+            assert_eq!(after.items[0].state_verb, Some(true)); // verbe d'état choisi (D156 A)
             // Fiche kanji et ses lectures restituées (D67 A).
             assert_eq!(after.items[1].kind, "kanji");
             assert_eq!(after.items[1].kun_readings.as_deref(), Some("た.べる"));
@@ -309,13 +310,13 @@ mod tests {
             Backup::from_json(&valid.replace(r#""settings":[]"#, r#""settings":[],"pirate":true"#))
                 .is_err()
         );
-        // Versions 4 à 7 acceptées ; trop ancienne ou future : refusée.
-        for version in [4, 5, 6, 7, 8] {
+        // Versions 4 à 9 acceptées ; trop ancienne ou future : refusée.
+        for version in [4, 5, 6, 7, 8, 9] {
             let text = valid.replace(r#""version":3"#, &format!(r#""version":{version}"#));
             assert!(Backup::from_json(&text).is_ok());
         }
         assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":2"#)).is_err());
-        assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":9"#)).is_err());
+        assert!(Backup::from_json(&valid.replace(r#""version":3"#, r#""version":10"#)).is_err());
     }
 
     // Fichier exporté le 2026-11-25 : emplois réduits à id + état, pas de corrections.

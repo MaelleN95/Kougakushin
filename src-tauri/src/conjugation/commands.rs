@@ -6,7 +6,7 @@ use tauri::State;
 use super::model::{
     AdjectiveCell, AdjectiveType, Conjugation, ConjugationOverride, VerbForm, VerbIssue, VerbType,
     adjective_negative as adjective_table, adjective_polite, apply_overrides, conjugate,
-    conjugate_word, verb_issue,
+    conjugate_word, mark_usual, resolve_state_verb, verb_issue,
 };
 use super::repository;
 use crate::cards;
@@ -98,15 +98,19 @@ pub(crate) async fn list_adjective_forms(
     adjective_forms(pool.inner()).await
 }
 
-// JS : invoke("conjugate_verb", { kana: "たべる", kanji: "食べる", verbType: "ru_verb" }).
-// Sans accès à la base : sert à l'aperçu en direct du formulaire et au tableau de l'onglet Éléments.
+// JS : invoke("conjugate_verb", { kana: "たべる", kanji: "食べる", verbType: "ru_verb",
+// stateVerb: null }). Sans accès à la base : sert à l'aperçu en direct du formulaire.
+// `state_verb` : la case "Verbe d'état" du formulaire ; null = liste du code (D156 A).
 #[tauri::command]
 pub(crate) fn conjugate_verb(
     kana: String,
     kanji: Option<String>,
     verb_type: VerbType,
+    state_verb: Option<bool>,
 ) -> Result<Conjugation, AppError> {
-    conjugate(&kana, kanji.as_deref(), verb_type).map_err(AppError::Validation)
+    let mut table = conjugate(&kana, kanji.as_deref(), verb_type).map_err(AppError::Validation)?;
+    mark_usual(&mut table, resolve_state_verb(&kana, state_verb));
+    Ok(table)
 }
 
 // JS : invoke("conjugate_adjective", { kana: "たかい", kanji: "高い", adjectiveType: "i_adjective" }).
@@ -123,7 +127,7 @@ pub(crate) fn conjugate_adjective(
 // Tableau d'un verbe ou d'un adjectif enregistré : calcul automatique + ses corrections
 // manuelles (D46).
 async fn conjugation_of(pool: &SqlitePool, item_id: i64) -> Result<Conjugation, AppError> {
-    let (kana, kanji, word_type) = repository::find_verb(pool, item_id)
+    let (kana, kanji, word_type, state_verb) = repository::find_verb(pool, item_id)
         .await?
         .ok_or(AppError::NotFound("Mot"))?;
     let mut conjugation = word_type
@@ -137,6 +141,7 @@ async fn conjugation_of(pool: &SqlitePool, item_id: i64) -> Result<Conjugation, 
         &mut conjugation,
         &repository::find_overrides(pool, item_id).await?,
     );
+    mark_usual(&mut conjugation, resolve_state_verb(&kana, state_verb));
     Ok(conjugation)
 }
 

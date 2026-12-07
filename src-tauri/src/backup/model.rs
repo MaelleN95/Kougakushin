@@ -10,10 +10,11 @@ pub(super) const FORMAT: &str = "kougakushin";
 // connais" des emplois de particules et formes de conjugaison (card.form, conjugation_form) ;
 // 4 : topics (D62) ; 5 : fiches kanji (lectures on et kun, D67 A) ; 6 : phrases des cartes
 // "utilisation" (usage_context, D114 A) ; 7 : carnet de règles (cartes sans élément avec
-// rule_key, parties vues en cours, D139 A) ; 8 : défis du carnet (parties et réponses, D138 A).
-// Les fichiers v3 à v7 restent importables (sans topic, sans fiche kanji, sans phrases, sans
-// carnet, sans défi).
-pub(super) const VERSION: u32 = 8;
+// rule_key, parties vues en cours, D139 A) ; 8 : défis du carnet (parties et réponses, D138 A) ;
+// 9 : verbe d'état choisi (item.state_verb, D156 A).
+// Les fichiers v3 à v8 restent importables (sans topic, sans fiche kanji, sans phrases, sans
+// carnet, sans défi, sans choix de verbe d'état).
+pub(super) const VERSION: u32 = 9;
 const OLDEST_SUPPORTED_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, sqlx::FromRow)]
@@ -67,6 +68,9 @@ pub(super) struct ItemRecord {
     pub(super) on_readings: Option<String>,
     #[serde(default)]
     pub(super) kun_readings: Option<String>,
+    // Verbe d'état choisi (D156 A) ; absent des fichiers v3 à v8 (= automatique).
+    #[serde(default)]
+    pub(super) state_verb: Option<bool>,
     pub(super) example_jp: Option<String>,
     pub(super) example_fr: Option<String>,
     pub(super) created_at: String,

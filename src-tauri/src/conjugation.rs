@@ -20,6 +20,6 @@ pub(crate) use commands::{AdjectiveForms, adjective_forms};
 pub(crate) use model::{
     AdjectiveForm, AdjectiveType, CardForm, ConjugatedForm, Conjugation, ConjugationOverride,
     VerbForm, VerbType, adjective_negative, adjective_polite, apply_overrides, conjugate,
-    is_copula, verb_has_form,
+    is_copula, resolve_state_verb, verb_has_form,
 };
 pub(crate) use repository::{find_all_overrides, known_forms};

@@ -17,7 +17,8 @@ import {
   gradeText,
   retentionText,
 } from "../grades";
-import type { Item, UsageSentence, VerbForm, VerbWarning, WordProgress } from "../types";
+import type { ConjugationSkill, Item, UsageSentence, VerbForm, VerbWarning, WordProgress } from "../types";
+import { formName } from "../adjectiveForms";
 import { ItemConjugation } from "./ConjugationTable";
 import { GradeChip } from "./GradeChanges";
 import { WORD_TYPE_LABELS } from "./ItemForm";
@@ -242,7 +243,31 @@ function SkillLines({ word }: { word: WordProgress }) {
           </li>
         );
       })}
+      {word.conjugation && <ConjugationLine skill={word.conjugation} />}
     </ul>
+  );
+}
+
+// Ligne "Conjuguer" (D157 A) : moyenne des formes connues, et la plus fragile à travailler.
+function ConjugationLine({ skill }: { skill: ConjugationSkill }) {
+  return (
+    <li className="flex flex-col gap-0.5">
+      <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+        <span className="w-[5.5rem] font-medium" title="moyenne des formes connues, dans Réviser">
+          Conjuguer
+        </span>
+        <GradeChip grade={skill.grade} />
+      </span>
+      <span className="text-[13px] text-muted">
+        {skill.forms} forme{skill.forms > 1 ? "s" : ""}
+        {skill.forms > 1 && (
+          <>
+            {" "}
+            · la plus fragile : {formName(skill.weakest_form)}, <UiText text={GRADES[skill.weakest_grade].kanji} />
+          </>
+        )}
+      </span>
+    </li>
   );
 }
 
@@ -259,7 +284,7 @@ function CardDetails({ word }: { word: WordProgress }) {
         <div key={i} className="flex flex-col gap-0.5 text-[13px]">
           <span className="font-semibold">
             {CARD_LABELS[c.direction]}
-            {c.form && ` (${c.form})`}
+            {c.form && ` : ${formName(c.form)}`}
           </span>
           <span className="text-muted">
             {STATE_LABELS[c.state] ?? c.state}

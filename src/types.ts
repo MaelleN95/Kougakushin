@@ -404,7 +404,7 @@ export type GradeCounts = Record<Grade, number>;
 
 export type CardProgress = {
   direction: Direction;
-  form: string | null;
+  form: VerbForm | AdjectiveForm | null; // carte de conjugaison : sa forme
   state: number; // 0 nouvelle, 1 apprentissage, 2 révision, 3 réapprentissage
   stability: number; // en jours
   next_review_at: string; // UTC, format "AAAA-MM-JJ HH:MM:SS"
@@ -430,6 +430,7 @@ export type WordProgress = {
   again_count: number; // "À revoir" dans Réviser (sans les phrases ratées)
   // Comprendre (jp_fr), Produire (fr_jp), Utiliser (carte "usage") : D112 A.
   skills: Skills;
+  conjugation: ConjugationSkill | null; // D157 A ; null hors verbe avec cartes de conjugaison
   next_step: string | null; // "Pour atteindre 花 : ..." (null : 桜, fiche kanji)
   cards: CardProgress[];
 };
@@ -439,6 +440,14 @@ export type Skills = {
   comprehension: Grade | null;
   production: Grade | null;
   usage: Grade | null;
+};
+
+// Compétence "Conjuguer" (D157 A), à part du grade du mot (D51).
+export type ConjugationSkill = {
+  grade: Grade; // moyenne des niveaux des formes connues, arrondie vers le bas
+  forms: number; // nombre de formes connues
+  weakest_form: VerbForm | AdjectiveForm; // la plus fragile, à travailler
+  weakest_grade: Grade;
 };
 
 // Phrase de traduction où un mot a servi (D114 A), la plus récente d'abord.

@@ -9,7 +9,8 @@ import type { VerbForm } from "./types";
 export type Register = "poli" | "familier" | "les deux";
 
 // Record<VerbForm, ...> : tsc exige une entrée pour chaque forme.
-export const VERB_FORMS: Record<VerbForm, { name: string; register: Register; when: string }> = {
+// `short` : libellé dans le tableau d'un verbe, sous l'intertitre "En -te iru" (sans le répéter).
+export const VERB_FORMS: Record<VerbForm, { name: string; short?: string; register: Register; when: string }> = {
   dictionary: {
     name: "Forme du dictionnaire (infinitif)",
     register: "familier",
@@ -58,41 +59,49 @@ export const VERB_FORMS: Record<VerbForm, { name: string; register: Register; wh
   // Formes en ている (D153 A) : action en cours, ou état qui dure pour un verbe d'état.
   te_iru: {
     name: "En -te iru (teiru)",
+    short: "Forme du dictionnaire (teiru)",
     register: "familier",
     when: "Action en cours ou état, entre proches.",
   },
   te_imasu: {
     name: "En -te iru, forme longue (teimasu)",
+    short: "Forme longue (teimasu)",
     register: "poli",
     when: "Action en cours (たべています : je mange) ou état qui dure (すんでいます : j'habite).",
   },
   te_imasen: {
     name: "En -te iru, forme longue négative (teimasen)",
+    short: "Forme longue négative (teimasen)",
     register: "poli",
     when: "Ne pas être en train de ; avec まだ, \"pas encore\".",
   },
   te_imashita: {
     name: "En -te iru, forme longue au passé (teimashita)",
+    short: "Forme longue au passé (teimashita)",
     register: "poli",
     when: "Était en train de, ou état passé.",
   },
   te_imasen_deshita: {
     name: "En -te iru, forme longue au passé négatif (teimasen deshita)",
+    short: "Forme longue au passé négatif (teimasen deshita)",
     register: "poli",
     when: "N'était pas en train de.",
   },
   te_ita: {
     name: "En -te iru, passé court (teita)",
+    short: "Passé court (teita)",
     register: "familier",
     when: "Était en train de, entre proches.",
   },
   te_inai: {
     name: "En -te iru, présent court négatif (teinai)",
+    short: "Présent court négatif (teinai)",
     register: "familier",
     when: "Ne pas être en train de, entre proches.",
   },
   te_inakatta: {
     name: "En -te iru, passé court négatif (teinakatta)",
+    short: "Passé court négatif (teinakatta)",
     register: "familier",
     when: "N'était pas en train de, entre proches.",
   },

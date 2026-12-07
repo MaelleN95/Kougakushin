@@ -71,6 +71,14 @@
   --k-grade-flower: #f472b6;
   --k-grade-sakura: #e11d48;
   --k-inset: rgb(0 0 0 / 0.35); /* ombre intérieure des puits (cases à cocher) */
+  /* Curseurs maison (src/assets/cursors) : "url() x y" donne le point actif (la pointe de la
+     flèche, le centre de la barre), le mot-clé qui suit sert si l'image ne charge pas.
+     Une image ne lit pas les variables CSS : un jeu de fichiers par thème. */
+  --cur-default: url("./assets/cursors/default-dark.svg") 3 2, default;
+  --cur-pointer: url("./assets/cursors/pointer-dark.svg") 3 2, pointer;
+  --cur-text: url("./assets/cursors/text-dark.svg") 14 14, text;
+  --cur-help: url("./assets/cursors/help-dark.svg") 3 2, help;
+  --cur-not-allowed: url("./assets/cursors/not-allowed-dark.svg") 3 2, not-allowed;
 }
 
 /* Thème clair : feuilles crème (D85), "cuivre texte" #8A4F33 (D80). Tous les textes à 4,8 ou plus. */
@@ -101,6 +109,11 @@
   --k-grade-flower: #db2777;
   --k-grade-sakura: #be123c;
   --k-inset: rgb(60 30 20 / 0.14);
+  --cur-default: url("./assets/cursors/default-light.svg") 3 2, default;
+  --cur-pointer: url("./assets/cursors/pointer-light.svg") 3 2, pointer;
+  --cur-text: url("./assets/cursors/text-light.svg") 14 14, text;
+  --cur-help: url("./assets/cursors/help-light.svg") 3 2, help;
+  --cur-not-allowed: url("./assets/cursors/not-allowed-light.svg") 3 2, not-allowed;
 }
 
 /* Place de la barre de défilement toujours réservée : la page ne se décale plus vers la
@@ -145,25 +158,25 @@ rt {
    * donc sur la main héritée du bouton parent.
    */
   html {
-    cursor: default;
+    cursor: var(--cur-default);
   }
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"]),
   textarea,
   [contenteditable]:not([contenteditable="false"]) {
-    cursor: text;
+    cursor: var(--cur-text);
   }
   [data-tip],
   .hint {
-    cursor: help;
+    cursor: var(--cur-help);
   }
   :is(button, select, option, summary, a[href], [popovertarget], input[type="checkbox"], label:has(> input[type="checkbox"])):not(
       :disabled
     ) {
-    cursor: pointer;
+    cursor: var(--cur-pointer);
   }
   :is(button, select, option, input, textarea):disabled,
   [aria-disabled="true"] {
-    cursor: not-allowed;
+    cursor: var(--cur-not-allowed);
   }
 
   /* Sélection de texte et curseur de saisie : cuivre au lieu du bleu du navigateur. */
@@ -432,10 +445,10 @@ option:focus-visible {
     @apply w-full rounded-[2px] border border-line bg-sheet px-3 py-2 text-ink outline-none placeholder:text-muted focus:border-copper;
   }
   .btn {
-    @apply rounded-[2px] border border-line px-3 py-1.5 text-sm text-ink hover:bg-raised disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent;
+    @apply rounded-[2px] border border-line px-3 py-1.5 text-sm text-ink hover:bg-raised disabled:opacity-50 disabled:hover:bg-transparent;
   }
   .btn-primary {
-    @apply rounded-[2px] bg-primary px-3 py-1.5 text-sm font-semibold text-on-primary hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100;
+    @apply rounded-[2px] bg-primary px-3 py-1.5 text-sm font-semibold text-on-primary hover:brightness-110 disabled:opacity-50 disabled:hover:brightness-100;
   }
   .btn-danger {
     @apply rounded-[2px] border border-danger px-3 py-1.5 text-sm text-danger hover:bg-danger-soft disabled:opacity-50;

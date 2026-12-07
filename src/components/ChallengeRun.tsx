@@ -195,7 +195,7 @@ export default function ChallengeRun({ name, seal, start, onFinish, onLeave }: P
                   type="button"
                   disabled={picked !== null}
                   onClick={() => pick(choice)}
-                  className={`flex min-h-16 items-center justify-center gap-2.5 rounded-[2px] border-2 px-3.5 disabled:cursor-default ${look}`}
+                  className={`flex min-h-16 items-center justify-center gap-2.5 rounded-[2px] border-2 px-3.5 disabled:[cursor:var(--cur-default)] ${look}`}
                 >
                   <span className="text-xs text-muted">{i + 1}</span>
                   <span className="font-jp text-xl">{choice}</span>

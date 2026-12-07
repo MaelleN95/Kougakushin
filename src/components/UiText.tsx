@@ -165,7 +165,7 @@ function UiWord({ word, entry }: { word: string; entry: UiKanji }) {
   const { furigana } = useDisplay();
   const hover = useHint(word, entry);
   return (
-    <span {...hover} className={hover.onMouseEnter ? "cursor-help" : undefined}>
+    <span {...hover} className={hover.onMouseEnter ? "hint" : undefined}>
       <Furigana kanji={word} kana={entry.kana} show={furigana} />
     </span>
   );

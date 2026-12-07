@@ -26,7 +26,7 @@ export default function Seal({ kanji, size = 34, label, pending = false }: Props
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
-      className={`inline-flex shrink-0 flex-col items-center gap-0.5 ${hover.onMouseEnter ? "cursor-help" : ""}`}
+      className={`inline-flex shrink-0 flex-col items-center gap-0.5 ${hover.onMouseEnter ? "hint" : ""}`}
       {...hover}
     >
       {furigana && entry && (

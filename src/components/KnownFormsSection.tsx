@@ -6,22 +6,44 @@
 
 import { useState } from "react";
 import { api, errorMessage } from "../api";
-import type { ConjugationFormState, VerbForm } from "../types";
+import type { ConjugationFormState, FormSwitch } from "../types";
 import { REGISTER_STYLES, VERB_FORMS } from "../verbForms";
 import { Loading, Skeleton } from "./Skeleton";
 
-// Exemple de chaque forme, sur le même verbe.
-const EXAMPLES: Record<VerbForm, string> = {
+// Exemple de chaque interrupteur, sur le même verbe.
+const EXAMPLES: Record<FormSwitch, string> = {
   dictionary: "たべる",
   masu: "たべます",
   masen: "たべません",
   mashita: "たべました",
   masen_deshita: "たべませんでした",
   te: "たべて",
+  te_iru: "たべています",
   ta: "たべた",
   nai: "たべない",
   nakatta: "たべなかった",
 };
+
+// L'interrupteur ている vaut pour toutes les formes en ている (D153 A) : sa case décrit
+// l'ensemble, pas la seule forme ている du tableau.
+const TE_IRU_SWITCH = {
+  name: "Forme en -te iru (teiru)",
+  register: "les deux" as const,
+  when: "Action en cours (たべています) ou état qui dure (すんでいます : j'habite). S'ajoute à chaque forme cochée : ます donne ています, ない donne ていない.",
+};
+
+function switchInfo(form: FormSwitch) {
+  return form === "te_iru" ? TE_IRU_SWITCH : VERB_FORMS[form];
+}
+
+// Texte de confirmation : décocher supprime des cartes, parfois celles des formes en ている.
+function offWarning(form: FormSwitch, teIruKnown: boolean): string {
+  if (form === "te_iru") {
+    return 'Ne plus connaître la forme en -te iru supprime toutes ses cartes (ています, ていない...) et leur progression.';
+  }
+  const withProgressive = teIruKnown && form !== "te" ? " et celles de sa version en -te iru" : "";
+  return `Ne plus connaître "${VERB_FORMS[form].name}" supprime ses cartes de conjugaison${withProgressive}, et leur progression.`;
+}
 
 type Props = {
   forms: ConjugationFormState[] | null; // null = pas encore lues
@@ -30,11 +52,11 @@ type Props = {
 
 export default function KnownFormsSection({ forms, onChange }: Props) {
   // Forme dont la désactivation attend une confirmation (elle supprime des cartes).
-  const [pendingOff, setPendingOff] = useState<VerbForm | null>(null);
+  const [pendingOff, setPendingOff] = useState<FormSwitch | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function save(form: VerbForm, known: boolean) {
+  async function save(form: FormSwitch, known: boolean) {
     setBusy(true);
     setPendingOff(null);
     try {
@@ -64,14 +86,14 @@ export default function KnownFormsSection({ forms, onChange }: Props) {
       </div>
       {forms === null ? (
         <Loading label="Chargement des formes" className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-2">
-          {Array.from({ length: 9 }, (_, i) => (
+          {Array.from({ length: 10 }, (_, i) => (
             <Skeleton key={i} className="h-[112px]" />
           ))}
         </Loading>
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-2">
           {forms.map((state) => {
-            const info = VERB_FORMS[state.form];
+            const info = switchInfo(state.form);
             return (
               <button
                 key={state.form}
@@ -107,8 +129,7 @@ export default function KnownFormsSection({ forms, onChange }: Props) {
       {pendingOff !== null && (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-[2px] border border-danger bg-danger-soft px-4 py-3 text-sm">
           <span className="min-w-0 flex-[1_1_280px]">
-            Ne plus connaître "{VERB_FORMS[pendingOff].name}" supprime ses cartes de conjugaison et
-            leur progression.
+            {offWarning(pendingOff, forms?.some((f) => f.form === "te_iru" && f.known) ?? false)}
           </span>
           <div className="flex gap-2 max-sm:w-full">
             <button type="button" className="btn-danger min-h-10 px-4 max-sm:flex-auto" disabled={busy} onClick={() => save(pendingOff, false)}>

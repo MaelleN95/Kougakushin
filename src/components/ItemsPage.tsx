@@ -145,8 +145,8 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
 
   useEffect(() => {
     api
-      .listConjugationForms()
-      .then((forms) => setKnownForms(forms.filter((f) => f.known).map((f) => f.form)))
+      .listKnownForms()
+      .then(setKnownForms)
       .catch((e) => setError(errorMessage(e)));
     api
       .listLessons()

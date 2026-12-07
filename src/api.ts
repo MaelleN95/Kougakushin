@@ -10,6 +10,7 @@ import type {
   ChatTurn,
   ConjugatedForm,
   ConjugationFormState,
+  FormSwitch,
   ConversationStart,
   ConversationSummary,
   Correction,
@@ -127,8 +128,10 @@ export const api = {
     invoke<ConjugatedForm[]>("clear_conjugation_override", { itemId, form }),
   listConjugationForms: () => invoke<ConjugationFormState[]>("list_conjugation_forms"),
   // Désactiver une forme supprime ses cartes (et leur progression).
-  setConjugationFormKnown: (form: VerbForm, known: boolean) =>
+  setConjugationFormKnown: (form: FormSwitch, known: boolean) =>
     invoke<ConjugationFormState[]>("set_conjugation_form_known", { form, known }),
+  // Formes connues, versions en ている comprises (calculées en Rust, D153 A).
+  listKnownForms: () => invoke<VerbForm[]>("list_known_forms"),
   listVerbWarnings: () => invoke<VerbWarning[]>("list_verb_warnings"),
 
   // Les réglages lus ou enregistrés sont aussi publiés pour l'affichage (furigana, romaji,

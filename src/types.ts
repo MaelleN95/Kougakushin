@@ -142,7 +142,8 @@ export type VerbType = "ru_verb" | "u_verb" | "irregular_verb";
 // Sous-ensemble de WordType : les deux types d'adjectifs (D56 à D58).
 export type AdjectiveType = "i_adjective" | "na_adjective";
 
-export type VerbForm =
+// Formes de base : celles qui ont leur interrupteur dans Grammaire.
+export type BaseVerbForm =
   | "dictionary"
   | "masu"
   | "masen"
@@ -153,6 +154,24 @@ export type VerbForm =
   | "nai"
   | "nakatta";
 
+// Formes en ている (D153 A) : forme en -te + いる conjugué (たべています).
+export type ProgressiveForm =
+  | "te_iru"
+  | "te_imasu"
+  | "te_imasen"
+  | "te_imashita"
+  | "te_imasen_deshita"
+  | "te_ita"
+  | "te_inai"
+  | "te_inakatta";
+
+// Union de deux unions : une forme est l'une ou l'autre.
+export type VerbForm = BaseVerbForm | ProgressiveForm;
+
+// Interrupteurs de Grammaire : les 9 formes de base, plus "te_iru" qui vaut pour toutes les
+// formes en ている (VerbForm::SWITCHES en Rust).
+export type FormSwitch = BaseVerbForm | "te_iru";
+
 // Une case du tableau ; kanji null si le mot n'a pas de kanji (ou forme sans kanji).
 // corrected : forme corrigée à la main (D46), pas calculée.
 export type ConjugatedForm = {
@@ -160,10 +179,11 @@ export type ConjugatedForm = {
   kana: string;
   kanji: string | null;
   corrected: boolean;
+  usual: boolean; // forme la plus employée : ている d'un verbe d'état (すんでいます, D155 A)
 };
 
 // Interrupteur "je connais / pas encore" d'une forme.
-export type ConjugationFormState = { form: VerbForm; known: boolean };
+export type ConjugationFormState = { form: FormSwitch; known: boolean };
 
 // Mot signalé dans l'onglet Éléments.
 export type VerbIssue = "type_missing" | "invalid_ending";

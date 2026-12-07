@@ -55,7 +55,60 @@ export const VERB_FORMS: Record<VerbForm, { name: string; register: Register; wh
     register: "familier",
     when: "Passé négatif entre proches.",
   },
+  // Formes en ている (D153 A) : action en cours, ou état qui dure pour un verbe d'état.
+  te_iru: {
+    name: "En -te iru (teiru)",
+    register: "familier",
+    when: "Action en cours ou état, entre proches.",
+  },
+  te_imasu: {
+    name: "En -te iru, forme longue (teimasu)",
+    register: "poli",
+    when: "Action en cours (たべています : je mange) ou état qui dure (すんでいます : j'habite).",
+  },
+  te_imasen: {
+    name: "En -te iru, forme longue négative (teimasen)",
+    register: "poli",
+    when: "Ne pas être en train de ; avec まだ, \"pas encore\".",
+  },
+  te_imashita: {
+    name: "En -te iru, forme longue au passé (teimashita)",
+    register: "poli",
+    when: "Était en train de, ou état passé.",
+  },
+  te_imasen_deshita: {
+    name: "En -te iru, forme longue au passé négatif (teimasen deshita)",
+    register: "poli",
+    when: "N'était pas en train de.",
+  },
+  te_ita: {
+    name: "En -te iru, passé court (teita)",
+    register: "familier",
+    when: "Était en train de, entre proches.",
+  },
+  te_inai: {
+    name: "En -te iru, présent court négatif (teinai)",
+    register: "familier",
+    when: "Ne pas être en train de, entre proches.",
+  },
+  te_inakatta: {
+    name: "En -te iru, passé court négatif (teinakatta)",
+    register: "familier",
+    when: "N'était pas en train de, entre proches.",
+  },
 };
+
+// Formes en ている, dans l'ordre du tableau (mêmes valeurs que ProgressiveForm).
+export const PROGRESSIVE_FORMS: readonly VerbForm[] = [
+  "te_iru",
+  "te_imasu",
+  "te_imasen",
+  "te_imashita",
+  "te_imasen_deshita",
+  "te_ita",
+  "te_inai",
+  "te_inakatta",
+];
 
 // Pastille du registre : cuivre pour le poli, vert pour le familier.
 export const REGISTER_STYLES: Record<Register, string> = {

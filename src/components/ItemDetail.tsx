@@ -103,6 +103,14 @@ export default function ItemDetail(props: Props) {
           ))}
       </p>
 
+      {/* Verbe d'état (D156 A) : visible sans déplier la conjugaison. */}
+      {item.state_verb && (
+        <p className="self-start rounded-[2px] border-l-[3px] border-copper bg-copper/10 px-3 py-1.5 text-[13px]">
+          <span className="font-semibold text-copper">Verbe d'état</span> : surtout employé en -te iru, pour
+          un état qui dure.
+        </p>
+      )}
+
       {warnings.map((w) => (
         <p key={w.issue} className="text-sm text-warn">
           {VERB_WARNING_LABELS[w.issue]}

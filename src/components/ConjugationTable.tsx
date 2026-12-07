@@ -12,7 +12,12 @@ import { Loading, Skeleton } from "./Skeleton";
 // Hook : relance la conjugaison à chaque changement de saisie.
 // `stale` : une réponse arrivée après une frappe plus récente est ignorée (sinon l'aperçu
 // pourrait afficher le tableau d'une saisie précédente).
-export function useConjugation(kana: string, kanji: string | null, verbType: VerbType | null) {
+export function useConjugation(
+  kana: string,
+  kanji: string | null,
+  verbType: VerbType | null,
+  stateVerb: boolean | null = null,
+) {
   const [forms, setForms] = useState<ConjugatedForm[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -24,7 +29,7 @@ export function useConjugation(kana: string, kanji: string | null, verbType: Ver
     }
     let stale = false;
     api
-      .conjugateVerb(kana, kanji, verbType)
+      .conjugateVerb(kana, kanji, verbType, stateVerb)
       .then((result) => {
         if (stale) return;
         setForms(result);
@@ -38,7 +43,7 @@ export function useConjugation(kana: string, kanji: string | null, verbType: Ver
     return () => {
       stale = true;
     };
-  }, [kana, kanji, verbType]);
+  }, [kana, kanji, verbType, stateVerb]);
 
   return { forms, error };
 }

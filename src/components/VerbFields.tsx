@@ -21,11 +21,16 @@ type Props = {
   kanji: string; // "" = pas de kanji
   wordType: WordType | "";
   onWordTypeChange: (value: VerbType | "") => void;
+  // Verbe d'état (D156 A) : null = automatique (liste du code), sinon son choix.
+  stateVerb: boolean | null;
+  onStateVerbChange: (value: boolean) => void;
 };
 
-export default function VerbFields({ kana, kanji, wordType, onWordTypeChange }: Props) {
+export default function VerbFields({ kana, kanji, wordType, onWordTypeChange, stateVerb, onStateVerbChange }: Props) {
   const verbType = isVerbType(wordType) ? wordType : null;
-  const { forms, error } = useConjugation(kana, kanji.trim() === "" ? null : kanji, verbType);
+  const { forms, error } = useConjugation(kana, kanji.trim() === "" ? null : kanji, verbType, stateVerb);
+  // Case cochée : son choix, sinon ce que Rust a déduit de sa liste (formes en ている usuelles).
+  const checked = stateVerb ?? forms?.some((f) => f.usual) ?? false;
 
   return (
     <div className="space-y-2">
@@ -42,6 +47,23 @@ export default function VerbFields({ kana, kanji, wordType, onWordTypeChange }: 
           </option>
         ))}
       </select>
+      {verbType && (
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 shrink-0 accent-copper"
+            checked={checked}
+            onChange={(e) => onStateVerbChange(e.target.checked)}
+          />
+          <span>
+            Verbe d'état
+            <span className="block text-xs text-muted">
+              Surtout employé en -te iru, pour un état qui dure (すんでいます : j'habite). Cochée d'office
+              pour les verbes d'état que l'appli connaît.
+            </span>
+          </span>
+        </label>
+      )}
       {error && <p className="text-sm text-warn">{error}</p>}
       {forms && (
         <div className="rounded-xs bg-raised p-3">

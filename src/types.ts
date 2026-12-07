@@ -111,6 +111,7 @@ export type Item = {
   lesson_id: number;
   active: boolean;
   content: ItemContent;
+  state_verb: boolean; // verbe d'état (D156 A) : choix enregistré, sinon liste du code
   example_jp: string | null;
   example_fr: string | null;
   created_at: string;
@@ -124,6 +125,8 @@ export type ItemInput = {
   example_fr: string | null;
   // Forme négative d'un adjectif (D58) : "" = forme calculée ; absent ou null = inchangée.
   negative?: string | null;
+  // Case "Verbe d'état" d'un verbe (D156 A) : null = garder le choix (nouveau verbe : automatique).
+  state_verb?: boolean | null;
 };
 
 // `?` : champ facultatif ; absent = pas de filtre sur ce critère.

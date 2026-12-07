@@ -115,6 +115,10 @@ export default function ItemForm({
   const [onReadings, setOnReadings] = useState(kanjiCard?.on_readings ?? "");
   const [kunReadings, setKunReadings] = useState(kanjiCard?.kun_readings ?? "");
   const [wordType, setWordType] = useState<WordType | "">(vocab?.word_type ?? "");
+  // Verbe d'état (D156 A) : null = automatique ; un verbe modifié part de sa valeur actuelle.
+  const [stateVerb, setStateVerb] = useState<boolean | null>(
+    editing !== null && isVerbType(vocab?.word_type) ? editing.state_verb : null,
+  );
   const [title, setTitle] = useState(grammar?.title ?? "");
   const [explanation, setExplanation] = useState(grammar?.explanation ?? "");
   const [exampleJp, setExampleJp] = useState(editing?.example_jp ?? "");
@@ -240,6 +244,7 @@ export default function ItemForm({
       example_jp: emptyToNull(exampleJp),
       example_fr: emptyToNull(exampleFr),
       negative: !isAdjective ? null : (negative ?? (negativeLoaded ? "" : null)),
+      state_verb: kind === "verb" ? stateVerb : null,
     };
   }
 
@@ -253,6 +258,7 @@ export default function ItemForm({
     setOnReadings("");
     setKunReadings("");
     setWordType("");
+    setStateVerb(null);
     setNegative(null);
     setTitle("");
     setExplanation("");
@@ -508,6 +514,8 @@ export default function ItemForm({
                   kanji={kanji}
                   wordType={wordType}
                   onWordTypeChange={setWordType}
+                  stateVerb={stateVerb}
+                  onStateVerbChange={setStateVerb}
                 />
               )}
             </>

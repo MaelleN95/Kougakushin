@@ -115,8 +115,9 @@ export const api = {
     invoke<ReviewResult>("review_card", { cardId, rating }),
 
   // Tableau de conjugaison calculé par Rust ; erreur si la terminaison ne va pas avec le type.
-  conjugateVerb: (kana: string, kanji: string | null, verbType: VerbType) =>
-    invoke<ConjugatedForm[]>("conjugate_verb", { kana, kanji, verbType }),
+  // stateVerb : case "Verbe d'état" (D156 A) ; null = liste du code.
+  conjugateVerb: (kana: string, kanji: string | null, verbType: VerbType, stateVerb: boolean | null) =>
+    invoke<ConjugatedForm[]>("conjugate_verb", { kana, kanji, verbType, stateVerb }),
   // Forme négative calculée d'un adjectif (tableau d'une seule case, forme "nai").
   conjugateAdjective: (kana: string, kanji: string | null, adjectiveType: AdjectiveType) =>
     invoke<ConjugatedForm[]>("conjugate_adjective", { kana, kanji, adjectiveType }),

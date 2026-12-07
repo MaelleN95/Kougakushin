@@ -56,7 +56,7 @@ export default function MeaningsField({ meanings, onChange }: Props) {
               type="button"
               className="btn shrink-0"
               aria-label="Retirer ce sens"
-              title="Retirer ce sens"
+              data-tip="Retirer ce sens"
               onClick={() => remove(index)}
             >
               ×
@@ -67,7 +67,7 @@ export default function MeaningsField({ meanings, onChange }: Props) {
               type="button"
               className="btn shrink-0"
               aria-label="Ajouter un sens"
-              title="Ajouter un sens"
+              data-tip="Ajouter un sens"
               onClick={add}
             >
               +

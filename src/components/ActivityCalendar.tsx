@@ -202,7 +202,7 @@ export default function ActivityCalendar({ days }: { days: DayCount[] }) {
                     <span
                       key={cell.key}
                       className={`h-3.5 w-3.5 ${shade(cell.day.count + cell.day.sentences)}`}
-                      title={`${dateText(cell.key)} : ${activityText(cell.day)}`}
+                      data-tip={`${dateText(cell.key)} : ${activityText(cell.day)}`}
                     />
                   ) : cell.future ? (
                     <span key={cell.key} aria-hidden="true" className={`h-3.5 w-3.5 ${FUTURE}`} />
@@ -261,7 +261,7 @@ function NavButton({
     <button
       type="button"
       aria-label={label}
-      title={label}
+      data-tip={label}
       disabled={disabled}
       onClick={onClick}
       className="flex h-7 w-7 items-center justify-center border border-line text-ink transition-colors hover:bg-raised disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent"

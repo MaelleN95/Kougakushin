@@ -22,7 +22,7 @@ export default function SkillSegments({
   if (conjugation !== null) lines.push(`Conjuguer : ${gradeText(conjugation.grade)}`);
   const title = lines.join("\n");
   return (
-    <span className="inline-flex items-center gap-0.5" title={title} aria-label={title}>
+    <span className="inline-flex items-center gap-0.5" data-tip={title} aria-label={title}>
       {shown.map((s) => {
         const grade = skills[s.key];
         return (

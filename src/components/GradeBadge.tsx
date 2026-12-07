@@ -18,7 +18,7 @@ export default function GradeBadge({ grade, short = false }: Props) {
   return (
     <span
       className={`inline-block whitespace-nowrap rounded border px-1.5 text-xs ${GRADES[grade].badge}`}
-      title={hints ? undefined : `${gradeText(grade)} : ${GRADE_HELP[grade]}`}
+      data-tip={hints ? undefined : `${gradeText(grade)} : ${GRADE_HELP[grade]}`}
     >
       {short ? <UiText text={GRADES[grade].kanji} /> : <GradeName grade={grade} />}
     </span>

@@ -333,10 +333,23 @@ rt {
   animation: skeleton-shimmer 1.4s ease-in-out infinite;
 }
 
+/* Info-bulle (D159 A) : apparition en fondu, sans glissement (le translate sert au centrage). */
+@keyframes tip-in {
+  from {
+    opacity: 0;
+  }
+}
+.tip {
+  animation: tip-in 0.12s ease-out;
+}
+
 /* Animations réduites demandées par le système : bloc fixe, sans reflet. */
 @media (prefers-reduced-motion: reduce) {
   .skeleton {
     animation: none;
     background-image: none;
+  }
+  .tip {
+    animation: none;
   }
 }

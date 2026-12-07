@@ -119,7 +119,7 @@ function KosoadoSection({ rows, setParts }: { rows: RulePart[]; setParts: SetPar
                   {row.elements.map((e, i) => (
                     <td
                       key={e.key}
-                      title={e.prompt}
+                      data-tip={e.prompt}
                       className={`px-2.5 py-3 align-top font-jp text-lg ${i === zone ? "bg-copper/15 font-bold" : ""}`}
                     >
                       <MarkedReading text={e.marked ?? e.kana} />

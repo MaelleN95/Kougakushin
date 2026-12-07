@@ -21,7 +21,7 @@ export default function RecentDots({ answers, className = "" }: Props) {
     <span
       role="img"
       aria-label={`Défis : ${correct} ${correct > 1 ? "justes" : "juste"} sur les ${answers.length} dernières réponses`}
-      title={`Défis : ${correct} sur ${answers.length}`}
+      data-tip={`Défis : ${correct} sur ${answers.length}`}
       className={`inline-flex items-center gap-[3px] ${className}`}
     >
       {answers.map((ok, i) => (

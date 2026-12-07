@@ -234,7 +234,7 @@ function SkillLines({ word }: { word: WordProgress }) {
         return (
           <li key={s.key} className="flex flex-col gap-0.5">
             <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-              <span className="w-[5.5rem] font-medium" title={s.help}>
+              <span className="w-[5.5rem] font-medium" data-tip={s.help}>
                 {s.label}
               </span>
               <GradeChip grade={grade} />
@@ -253,7 +253,7 @@ function ConjugationLine({ skill }: { skill: ConjugationSkill }) {
   return (
     <li className="flex flex-col gap-0.5">
       <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-        <span className="w-[5.5rem] font-medium" title="moyenne des formes connues, dans Réviser">
+        <span className="w-[5.5rem] font-medium" data-tip="moyenne des formes connues, dans Réviser">
           Conjuguer
         </span>
         <GradeChip grade={skill.grade} />

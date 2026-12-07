@@ -280,7 +280,7 @@ type GradeLineProps = {
 function GradeLine({ label, counts, thin = false }: GradeLineProps) {
   return (
     <div className="grid grid-cols-1 gap-1 text-sm sm:grid-cols-[minmax(0,10rem)_1fr] sm:items-center sm:gap-3">
-      <span className="truncate" title={label}>
+      <span className="truncate" data-tip={label}>
         {label}
       </span>
       <div className="flex flex-col gap-0.5">

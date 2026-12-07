@@ -79,7 +79,7 @@ export default function Sidebar({ page, onNavigate, onAdd, paused }: Props) {
       <button
         type="button"
         onClick={onAdd}
-        title={narrow ? "Ajouter un mot (Ctrl N)" : undefined}
+        data-tip={narrow ? "Ajouter un mot (Ctrl N)" : undefined}
         aria-current={page === "add" ? "page" : undefined}
         className="flex min-h-11 items-center justify-between gap-2 rounded-xs bg-primary px-3 aria-[current=page]:ring-2 aria-[current=page]:ring-copper aria-[current=page]:ring-offset-2 aria-[current=page]:ring-offset-deep text-sm font-semibold text-on-primary hover:brightness-110 max-[900px]:justify-center max-[900px]:px-0"
       >
@@ -103,7 +103,7 @@ export default function Sidebar({ page, onNavigate, onAdd, paused }: Props) {
                 type="button"
                 onClick={() => onNavigate(p.id)}
                 aria-current={current ? "page" : undefined}
-                title={narrow ? (isPaused ? `${p.label} - en pause` : p.label) : undefined}
+                data-tip={narrow ? (isPaused ? `${p.label} - en pause` : p.label) : undefined}
                 className={`flex min-h-[42px] w-full items-center gap-3 rounded-xs px-2.5 text-left text-[15px] hover:bg-raised max-[900px]:justify-center max-[900px]:px-0 ${
                   current ? "bg-raised font-semibold" : ""
                 }`}

@@ -25,7 +25,7 @@ export default function GradeBar({ counts, thin = false, label }: Props) {
           key={g}
           className={GRADES[g].bar}
           style={{ width: `${(counts[g] / total) * 100}%` }}
-          title={`${gradeText(g)} : ${counts[g]}`}
+          data-tip={`${gradeText(g)} : ${counts[g]}`}
         />
       ))}
     </div>

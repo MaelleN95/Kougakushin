@@ -188,7 +188,7 @@ function KanjiTile({
         type="button"
         aria-pressed={selected}
         aria-label={description}
-        title={description}
+        data-tip={description}
         onClick={onPick}
         className={`relative flex aspect-square flex-col items-center justify-center gap-1.5 border-2 transition-colors ${
           selected ? "border-copper bg-line" : "border-transparent bg-raised hover:border-line"

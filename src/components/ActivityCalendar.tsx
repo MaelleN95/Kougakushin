@@ -11,22 +11,21 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { DayCount } from "../types";
 
-// Paliers de couleur selon l'activité du jour (couleurs heat-1 à heat-5 dans App.css).
-// Seuils calés sur des journées réelles de 12 à 155 révisions : avec les anciens (10, 30),
-// presque tous les jours tombaient dans le dernier palier et se ressemblaient.
-const LEVELS = [
-  { from: 1, label: "1 à 19" },
-  { from: 20, label: "20 à 39" },
-  { from: 40, label: "40 à 69" },
-  { from: 70, label: "70 à 109" },
-  { from: 110, label: "110 et plus" },
-];
-
-function shade(count: number): string {
-  if (count === 0) return "bg-line-soft";
-  // Nombre de paliers atteints : 1 à 5.
-  const level = LEVELS.filter((l) => count >= l.from).length;
-  return `heat-${level}`;
+// Couleur d'un jour, relative à ton record (le jour le plus actif de tout l'historique) :
+// une rampe continue, donc deux jours différents n'ont jamais tout à fait la même teinte, et
+// un nouveau record devient la case la plus vive (les autres se recalent par rapport à lui).
+// Première moitié : du cuivre fondu dans le fond au cuivre plein. Seconde moitié : du cuivre
+// vers la couleur du texte (crème en thème sombre, encre en thème clair), le plus contrasté
+// avec le fond. Les variables de thème suivent le thème choisi.
+function heat(count: number, record: number): string {
+  if (count === 0) return "var(--k-line-soft)";
+  const t = record > 0 ? Math.min(1, count / record) : 1;
+  if (t <= 0.5) {
+    const copper = Math.round(25 + (t / 0.5) * 75);
+    return `color-mix(in srgb, var(--k-copper) ${copper}%, var(--k-line-soft))`;
+  }
+  const copper = Math.round(100 - ((t - 0.5) / 0.5) * 78);
+  return `color-mix(in srgb, var(--k-copper) ${copper}%, var(--k-ink))`;
 }
 
 // Les trois cases "sans couleur", à distinguer d'un coup d'œil par la forme, pas seulement par
@@ -123,6 +122,8 @@ export default function ActivityCalendar({ days }: { days: DayCount[] }) {
   const step = Math.max(1, fitWeeks - 1);
 
   const byDate = new Map(days.map((d) => [d.date, d]));
+  // Record : le jour le plus actif de tout l'historique, pas seulement de la page affichée.
+  const record = Math.max(...days.map((d) => d.count + d.sentences));
   const weeks: Cell[][] = [];
   for (let monday = start; monday <= pageEnd; monday = addDays(monday, 7)) {
     weeks.push(
@@ -211,7 +212,8 @@ export default function ActivityCalendar({ days }: { days: DayCount[] }) {
                   cell.day ? (
                     <span
                       key={cell.key}
-                      className={`h-3.5 w-3.5 ${shade(cell.day.count + cell.day.sentences)}`}
+                      className="h-3.5 w-3.5"
+                      style={{ backgroundColor: heat(cell.day.count + cell.day.sentences, record) }}
                       data-tip={`${dateText(cell.key)} : ${activityText(cell.day)}`}
                     />
                   ) : cell.future ? (
@@ -230,11 +232,11 @@ export default function ActivityCalendar({ days }: { days: DayCount[] }) {
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1.5 text-xs text-muted">
         <div className="flex items-center gap-1">
           Moins
-          <span aria-hidden="true" className={`inline-block h-3 w-3 ${shade(0)}`} data-tip="Aucune activité" />
-          {LEVELS.map((l) => (
-            <span key={l.from} aria-hidden="true" className={`inline-block h-3 w-3 ${shade(l.from)}`} data-tip={l.label} />
+          <span aria-hidden="true" className="inline-block h-3 w-3" style={{ backgroundColor: heat(0, record) }} />
+          {[0.1, 0.3, 0.5, 0.75, 1].map((t) => (
+            <span key={t} aria-hidden="true" className="inline-block h-3 w-3" style={{ backgroundColor: heat(t * record, record) }} />
           ))}
-          Plus
+          Plus · record {record}
         </div>
         <div className="flex items-center gap-4">
           {hasBefore && (

@@ -549,6 +549,28 @@ option:focus-visible {
     opacity: 0;
   }
 }
+/*
+ * Paliers du calendrier de régularité (ActivityCalendar.tsx). Une rampe de luminosité, pas
+ * seulement de transparence : du cuivre fondu dans le fond, au cuivre plein, puis vers la
+ * couleur du texte (crème en thème sombre, encre en thème clair). Le palier le plus haut est
+ * donc le plus contrasté avec le fond dans les deux thèmes.
+ */
+.heat-1 {
+  background-color: color-mix(in srgb, var(--k-copper) 25%, var(--k-line-soft));
+}
+.heat-2 {
+  background-color: color-mix(in srgb, var(--k-copper) 62%, var(--k-line-soft));
+}
+.heat-3 {
+  background-color: var(--k-copper);
+}
+.heat-4 {
+  background-color: color-mix(in srgb, var(--k-copper) 70%, var(--k-ink));
+}
+.heat-5 {
+  background-color: color-mix(in srgb, var(--k-copper) 22%, var(--k-ink));
+}
+
 .tip {
   animation: tip-in 0.12s ease-out;
 }

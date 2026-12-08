@@ -11,12 +11,22 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { DayCount } from "../types";
 
-// Paliers de couleur selon l'activité du jour.
+// Paliers de couleur selon l'activité du jour (couleurs heat-1 à heat-5 dans App.css).
+// Seuils calés sur des journées réelles de 12 à 155 révisions : avec les anciens (10, 30),
+// presque tous les jours tombaient dans le dernier palier et se ressemblaient.
+const LEVELS = [
+  { from: 1, label: "1 à 19" },
+  { from: 20, label: "20 à 39" },
+  { from: 40, label: "40 à 69" },
+  { from: 70, label: "70 à 109" },
+  { from: 110, label: "110 et plus" },
+];
+
 function shade(count: number): string {
   if (count === 0) return "bg-line-soft";
-  if (count < 10) return "bg-copper/30";
-  if (count < 30) return "bg-copper/60";
-  return "bg-copper";
+  // Nombre de paliers atteints : 1 à 5.
+  const level = LEVELS.filter((l) => count >= l.from).length;
+  return `heat-${level}`;
 }
 
 // Les trois cases "sans couleur", à distinguer d'un coup d'œil par la forme, pas seulement par
@@ -220,8 +230,9 @@ export default function ActivityCalendar({ days }: { days: DayCount[] }) {
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1.5 text-xs text-muted">
         <div className="flex items-center gap-1">
           Moins
-          {[0, 1, 10, 30].map((n) => (
-            <span key={n} aria-hidden="true" className={`inline-block h-3 w-3 ${shade(n)}`} />
+          <span aria-hidden="true" className={`inline-block h-3 w-3 ${shade(0)}`} data-tip="Aucune activité" />
+          {LEVELS.map((l) => (
+            <span key={l.from} aria-hidden="true" className={`inline-block h-3 w-3 ${shade(l.from)}`} data-tip={l.label} />
           ))}
           Plus
         </div>

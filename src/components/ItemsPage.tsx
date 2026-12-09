@@ -121,7 +121,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
   const [verbWarnings, setVerbWarnings] = useState<VerbWarning[]>([]);
   // Grades (D78 A) : calculés en Rust, relus avec la liste. Filtre et tri faits ici.
   const [progress, setProgress] = useState<Map<number, WordProgress>>(new Map());
-  const [grammarCount, setGrammarCount] = useState(0); // points de grammaire actifs (en-tête)
+  const [grammarCount, setGrammarCount] = useState(0); // points de grammaire activés (en-tête)
   const [gradeFilter, setGradeFilter] = useState<Grade | "">("");
   const [sort, setSort] = useState<Sort>("lesson");
   // Leçons repliées (seulement leur en-tête affiché).
@@ -313,11 +313,11 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
       .join(" - ");
   };
 
-  // En-tête : "330 mots · 19 kanji · 14 points de grammaire actifs".
+  // En-tête : "330 mots · 19 kanji · 14 points de grammaire activés".
   const active = [...progress.values()].filter((w) => w.active);
   const words = active.filter((w) => w.kind === "vocab").length;
   const kanji = active.filter((w) => w.kind === "kanji").length;
-  const subtitle = `${words} mots · ${kanji} kanji · ${grammarCount} points de grammaire actifs`;
+  const subtitle = `${words} mots · ${kanji} kanji · ${grammarCount} points de grammaire activés`;
 
   // Par leçon : les plus récentes d'abord (date du cours, puis ordre de création).
   const groups =
@@ -505,7 +505,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
               <option value="kana">Ordre des kana</option>
             </Select>
           </label>
-          {/* État : actifs (par défaut), désactivés seuls, ou les deux. Côté Rust, le filtre
+          {/* État : activés (par défaut), désactivés seuls, ou les deux. Côté Rust, le filtre
               active vaut true, false ou rien (NULL : pas de condition). */}
           <label className="flex min-h-[42px] flex-[1_1_180px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm">
             État
@@ -516,7 +516,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
                 updateFilter({ active: e.target.value === "all" ? undefined : e.target.value === "active" })
               }
             >
-              <option value="active">Actifs</option>
+              <option value="active">Activés</option>
               <option value="inactive">Désactivés</option>
               <option value="all">Tous</option>
             </Select>

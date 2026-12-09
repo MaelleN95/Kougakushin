@@ -72,7 +72,7 @@ export default function KanjiGrid({ headerKanji, title, actions, lessonGroups }:
   const subtitle =
     kanji === null
       ? undefined
-      : `${activeCount} kanji actif${activeCount > 1 ? "s" : ""} · ${
+      : `${activeCount} kanji activé${activeCount > 1 ? "s" : ""} · ${
           dueCount === 0 ? "rien à réviser" : `${dueCount} à réviser`
         }`;
   const header = <PageHeader kanji={headerKanji} title={title} subtitle={subtitle} actions={actions} />;

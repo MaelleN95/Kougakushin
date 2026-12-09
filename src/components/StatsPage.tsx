@@ -89,7 +89,7 @@ export default function StatsPage({ onTranslate, onShowItems }: Props) {
   const lessonGrades = new Map(overview.lessons.map((l) => [l.lesson_id, l.grades]));
   const rate = overview.success_rate === null ? "-" : `${Math.round(overview.success_rate * 100)} %`;
   const figures: { value: string; label: string }[] = [
-    { value: overview.active_words.toLocaleString("fr-FR"), label: "mots actifs" },
+    { value: overview.active_words.toLocaleString("fr-FR"), label: "mots activés" },
     { value: overview.reviews_today.toLocaleString("fr-FR"), label: "révisions aujourd'hui" },
     { value: overview.due_now.toLocaleString("fr-FR"), label: "cartes à réviser maintenant" },
     {
@@ -170,7 +170,7 @@ export default function StatsPage({ onTranslate, onShowItems }: Props) {
 
         {overview.lessons.length > 0 && (
           <div className="flex flex-col gap-3 border-t border-line-soft pt-4">
-            <h4 className="text-sm font-semibold">Par leçon (mots actifs)</h4>
+            <h4 className="text-sm font-semibold">Par leçon (mots activés)</h4>
             {groups.map((group) => (
               <div key={group.book?.id ?? "none"} className="flex flex-col gap-2.5">
                 {groups.length > 1 && <p className="text-[13px] font-semibold">{groupLabel(group)}</p>}

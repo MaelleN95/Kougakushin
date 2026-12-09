@@ -23,6 +23,7 @@ import { ItemConjugation } from "./ConjugationTable";
 import { GradeChip } from "./GradeChanges";
 import { WORD_TYPE_LABELS } from "./ItemForm";
 import KanjiWords from "./KanjiWords";
+import WordKanji, { kanjiOf } from "./WordKanji";
 import MeaningTags from "./MeaningTags";
 import GradeName from "./GradeName";
 import Seal from "./Seal";
@@ -48,6 +49,8 @@ type Props = {
   onEdit: () => void;
   onToggleActive: () => void;
   onDelete: () => void;
+  // Clic sur un kanji du mot : ouvre sa fiche (section "Kanji"). Absent : section non affichée.
+  onOpenKanji?: (kanji: Item) => void;
 };
 
 export default function ItemDetail(props: Props) {
@@ -179,6 +182,14 @@ export default function ItemDetail(props: Props) {
         <div className="flex flex-col gap-2">
           <span className="text-[13px] text-muted">Mots qui l'utilisent</span>
           <KanjiWords character={content.character} />
+        </div>
+      )}
+
+      {/* Lien inverse : les fiches des kanji qui écrivent le mot. */}
+      {content.kind === "vocab" && content.kanji && kanjiOf(content.kanji).length > 0 && props.onOpenKanji && (
+        <div className="flex flex-col gap-2">
+          <span className="text-[13px] text-muted">Kanji</span>
+          <WordKanji writing={content.kanji} onOpen={props.onOpenKanji} />
         </div>
       )}
 

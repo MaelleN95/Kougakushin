@@ -112,6 +112,9 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
   const [error, setError] = useState<string | null>(null);
   // Élément affiché dans le panneau de détail.
   const [openId, setOpenId] = useState<number | null>(null);
+  // Fiche kanji ouverte depuis la section "Kanji" d'un mot (from) : affichée à la place du
+  // détail de ce mot, avec un retour. Elle peut être hors de la liste filtrée.
+  const [kanjiView, setKanjiView] = useState<{ from: number; item: Item } | null>(null);
   // Éléments cochés ; limités aux éléments affichés, pour ne jamais agir sur un élément caché.
   const [selected, setSelected] = useState<number[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -329,22 +332,75 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
       : null;
 
   const opened = shown.find((i) => i.id === openId) ?? null;
+
+  // Autre élément ouvert (ou détail refermé) : la fiche kanji ouverte depuis un mot se referme.
+  if (kanjiView !== null && kanjiView.from !== openId) setKanjiView(null);
+
+  // Fiche kanji ouverte depuis un mot : mêmes actions qu'ailleurs, puis relecture de la fiche
+  // (son statut actif) et de la liste.
+  async function toggleKanjiActive(kanji: Item, from: number) {
+    try {
+      const updated = await api.setItemActive(kanji.id, !kanji.active);
+      setKanjiView({ from, item: updated });
+      await reloadItems();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  async function deleteKanji(kanji: Item) {
+    try {
+      await api.deleteItem(kanji.id);
+      if (editing?.id === kanji.id) setEditing(null);
+      setKanjiView(null);
+      await reloadItems();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
   const isGrammar = filter.kind === "grammar";
   const showType = filter.kind === undefined || filter.kind === "vocab";
   const grid = isGrammar ? ROW_GRID.bare : showType ? ROW_GRID.full : ROW_GRID.gradeOnly;
 
-  const detail = (item: Item) => (
-    <ItemDetail
-      item={item}
-      progress={progress.get(item.id)}
-      lessonLabel={lessonLabel(item.lesson_id)}
-      warnings={verbWarnings.filter((w) => w.item_id === item.id)}
-      knownForms={knownForms}
-      onEdit={() => setEditing(item)}
-      onToggleActive={() => toggleActive(item)}
-      onDelete={() => handleDelete(item.id)}
-    />
-  );
+  const detail = (item: Item) => {
+    if (kanjiView !== null && kanjiView.from === item.id) {
+      const kanji = kanjiView.item;
+      return (
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            className="self-start text-sm text-copper underline"
+            onClick={() => setKanjiView(null)}
+          >
+            ← Retour à {item.content.kind === "vocab" ? item.content.kana : "l'élément"}
+          </button>
+          <ItemDetail
+            item={kanji}
+            progress={progress.get(kanji.id)}
+            lessonLabel={lessonLabel(kanji.lesson_id)}
+            warnings={[]}
+            knownForms={knownForms}
+            onEdit={() => setEditing(kanji)}
+            onToggleActive={() => toggleKanjiActive(kanji, item.id)}
+            onDelete={() => deleteKanji(kanji)}
+          />
+        </div>
+      );
+    }
+    return (
+      <ItemDetail
+        item={item}
+        progress={progress.get(item.id)}
+        lessonLabel={lessonLabel(item.lesson_id)}
+        warnings={verbWarnings.filter((w) => w.item_id === item.id)}
+        knownForms={knownForms}
+        onEdit={() => setEditing(item)}
+        onToggleActive={() => toggleActive(item)}
+        onDelete={() => handleDelete(item.id)}
+        onOpenKanji={(kanji) => setKanjiView({ from: item.id, item: kanji })}
+      />
+    );
+  };
 
   const row = (item: Item) => {
     const parts = rowParts(item);
@@ -416,6 +472,17 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
           onSaved={() => {
             setEditing(null);
             reloadItems();
+            // Fiche kanji modifiée depuis un mot : relue, pour afficher ses nouveaux sens.
+            if (kanjiView !== null && kanjiView.item.id === editing.id) {
+              const { from, item } = kanjiView;
+              api
+                .listItems({ kind: "kanji" })
+                .then((list) => {
+                  const fresh = list.find((k) => k.id === item.id);
+                  setKanjiView(fresh ? { from, item: fresh } : null);
+                })
+                .catch((e) => setError(errorMessage(e)));
+            }
           }}
           onCancel={() => setEditing(null)}
         />

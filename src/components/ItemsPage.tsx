@@ -406,7 +406,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
       <li key={item.id} className="border-b border-line-soft">
         <div
           className={`flex items-center gap-1 pl-2 ${isOpen ? "bg-sheet" : ""} ${
-            item.active ? "" : "opacity-50"
+            item.active ? "" : "text-muted"
           }`}
         >
           <input
@@ -439,7 +439,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
               <span className="flex items-center gap-2 whitespace-nowrap text-[13px]">
                 {p?.grade && (
                   <>
-                    <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 ${GRADES[p.grade].bar}`} />
+                    <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 ${item.active ? GRADES[p.grade].bar : "bg-muted"}`} />
                     <GradeName grade={p.grade} />
                     <SkillSegments skills={p.skills} conjugation={p.conjugation} />
                   </>
@@ -492,7 +492,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
           type s'étire à son tour, et ses boutons se partagent la largeur. */}
       <div className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5">
-          <label className="flex min-h-[42px] flex-[999_1_320px] items-center gap-2.5 rounded-[2px] border border-line bg-deep px-3 focus-within:border-copper">
+          <label className="flex min-h-[42px] flex-[999_1_320px] items-center gap-2.5 rounded-[2px] border border-field bg-deep px-3 focus-within:border-copper">
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" className="shrink-0 text-muted">
               <circle cx="7" cy="7" r="5" />
               <line x1="11" y1="11" x2="15" y2="15" />
@@ -524,7 +524,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
             )}
             <kbd className="text-[11px] font-medium text-muted">Ctrl F</kbd>
           </label>
-          <div role="group" aria-label="Type" className="flex flex-[1_1_auto] rounded-[2px] border border-line">
+          <div role="group" aria-label="Type" className="flex flex-[1_1_auto] rounded-[2px] border border-field">
             {KINDS.map((k) => {
               const on = filter.kind === k.id;
               return (
@@ -544,7 +544,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <label className="flex min-h-[42px] flex-[1_1_220px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm focus-within:border-copper">
+          <label className="flex min-h-[42px] flex-[1_1_220px] items-center gap-2 rounded-[2px] border border-field px-3 text-sm focus-within:border-copper">
             Leçon
             <Select
               className="min-w-0 flex-1 bg-transparent font-semibold text-ink outline-none"
@@ -557,7 +557,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
               <LessonOptions groups={lessonGroups} />
             </Select>
           </label>
-          <label className="flex min-h-[42px] flex-[1_1_220px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm focus-within:border-copper">
+          <label className="flex min-h-[42px] flex-[1_1_220px] items-center gap-2 rounded-[2px] border border-field px-3 text-sm focus-within:border-copper">
             Tri
             <Select
               className="min-w-0 flex-1 bg-transparent font-semibold text-ink outline-none"
@@ -571,7 +571,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
           </label>
           {/* État : actifs (par défaut), inactifs seuls, ou les deux. Côté Rust, le filtre
               active vaut true, false ou rien (NULL : pas de condition). */}
-          <label className="flex min-h-[42px] flex-[1_1_180px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm focus-within:border-copper">
+          <label className="flex min-h-[42px] flex-[1_1_180px] items-center gap-2 rounded-[2px] border border-field px-3 text-sm focus-within:border-copper">
             État
             <Select
               className="min-w-0 flex-1 bg-transparent font-semibold text-ink outline-none"
@@ -605,7 +605,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
                   aria-label={`${g === null ? "Tous les grades" : GRADES[g].label} : ${count}`}
                   onClick={() => setGradeFilter(g ?? "")}
                   className={`relative flex min-h-14 items-center justify-center gap-2 overflow-hidden rounded-[2px] border px-2 pt-1 text-sm font-medium ${
-                    on ? "border-copper bg-sheet text-ink" : "border-line hover:bg-raised"
+                    on ? "border-copper bg-sheet text-ink" : "border-field hover:bg-raised"
                   } ${count === 0 && !on ? "text-muted opacity-60" : ""}`}
                 >
                   {/* Liseré de la couleur du grade ; "Tous" : les cinq couleurs. */}

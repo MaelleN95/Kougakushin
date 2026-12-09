@@ -16,6 +16,7 @@
   --color-ink: var(--k-ink); /* texte principal */
   --color-muted: var(--k-muted); /* texte secondaire */
   --color-line: var(--k-line); /* bordures */
+  --color-field: var(--k-field); /* bord des contrôles : champs, boutons, cases (3:1, audit F3) */
   --color-line-soft: var(--k-line-soft); /* séparateurs discrets */
   --color-copper: var(--k-copper); /* accent : liens, focus, kanji de titre */
   --color-primary: var(--k-primary); /* fond du bouton principal */
@@ -34,6 +35,12 @@
   --color-grade-leaf: var(--k-grade-leaf);
   --color-grade-flower: var(--k-grade-flower);
   --color-grade-sakura: var(--k-grade-sakura);
+  /* Grades écrits en texte (audit F3) : assez foncés en clair, assez clairs en sombre pour 4,5:1. */
+  --color-grade-seed-text: var(--k-grade-seed-text);
+  --color-grade-sprout-text: var(--k-grade-sprout-text);
+  --color-grade-leaf-text: var(--k-grade-leaf-text);
+  --color-grade-flower-text: var(--k-grade-flower-text);
+  --color-grade-sakura-text: var(--k-grade-sakura-text);
 
   /* Polices (D86, D96) : Segoe UI pour le latin ; les caractères japonais, absents de
      Segoe UI, tombent sur Zen Kaku Gothic New. Zen Old Mincho : kanji de décor seulement. */
@@ -53,6 +60,7 @@
   --k-ink: #e8dcd2;
   --k-muted: #b9adc4;
   --k-line: #3e3448;
+  --k-field: #7d7090; /* 3,3 à 4,0 sur tous les fonds sombres */
   --k-line-soft: #2b2645;
   --k-copper: #d18b65;
   --k-primary: #d18b65;
@@ -70,6 +78,11 @@
   --k-grade-leaf: #10b981;
   --k-grade-flower: #f472b6;
   --k-grade-sakura: #e11d48;
+  --k-grade-seed-text: #d6d3d1;
+  --k-grade-sprout-text: #a3e635;
+  --k-grade-leaf-text: #10b981;
+  --k-grade-flower-text: #f472b6;
+  --k-grade-sakura-text: #fb7185;
   --k-inset: rgb(0 0 0 / 0.35); /* ombre intérieure des puits (cases à cocher) */
   /* Curseurs maison (src/assets/cursors) : "url() x y" donne le point actif (la pointe de la
      flèche, le centre de la barre), le mot-clé qui suit sert si l'image ne charge pas.
@@ -91,6 +104,7 @@
   --k-ink: #19172e;
   --k-muted: #5a4e6b;
   --k-line: #c9b7ae;
+  --k-field: #8a766a; /* 3,1 à 4,0 sur tous les fonds clairs */
   --k-line-soft: #d2c2c8;
   --k-copper: #8a4f33;
   --k-primary: #8a4f33;
@@ -108,6 +122,11 @@
   --k-grade-leaf: #059669;
   --k-grade-flower: #db2777;
   --k-grade-sakura: #be123c;
+  --k-grade-seed-text: #625c58;
+  --k-grade-sprout-text: #3f6212;
+  --k-grade-leaf-text: #065f46;
+  --k-grade-flower-text: #9d174d;
+  --k-grade-sakura-text: #be123c;
   --k-inset: rgb(60 30 20 / 0.14);
   --cur-default: url("./assets/cursors/default-light.svg") 3 2, default;
   --cur-pointer: url("./assets/cursors/pointer-light.svg") 11 3, pointer;
@@ -240,7 +259,7 @@ rt {
     width: 1.125rem;
     height: 1.125rem;
     margin: 0;
-    border: 1.5px solid var(--k-line);
+    border: 1.5px solid var(--k-field);
     border-radius: 4px;
     background-color: var(--k-night);
     box-shadow: inset 0 1px 2px var(--k-inset);
@@ -265,7 +284,7 @@ rt {
   /* Survol de la case ou de son libellé : bord cuivré et halo discret. */
   input[type="checkbox"]:hover:not(:disabled),
   label:hover > input[type="checkbox"]:not(:disabled) {
-    border-color: color-mix(in srgb, var(--k-copper) 75%, var(--k-line));
+    border-color: color-mix(in srgb, var(--k-copper) 75%, var(--k-field));
     box-shadow:
       inset 0 1px 2px var(--k-inset),
       0 0 0 3px color-mix(in srgb, var(--k-copper) 14%, transparent);
@@ -451,7 +470,7 @@ option:focus-visible {
     @apply rounded-[3px] border border-line bg-sheet p-4;
   }
   .field {
-    @apply w-full rounded-[2px] border border-line bg-sheet px-3 py-2 text-ink outline-none placeholder:text-muted focus:border-copper;
+    @apply w-full rounded-[2px] border border-field bg-sheet px-3 py-2 text-ink outline-none placeholder:text-muted focus:border-copper;
   }
   /* Champ souligné de cuivre : style unique des champs du formulaire d'ajout (audit F8).
      Au focus, le soulignement s'épaissit (ombre intérieure) sans décaler la mise en page. */
@@ -459,7 +478,7 @@ option:focus-visible {
     @apply min-h-12 w-full rounded-t-xs border-0 border-b-2 border-copper bg-sheet px-3 text-ink outline-none placeholder:font-normal placeholder:text-muted focus:shadow-[inset_0_-2px_0_var(--k-copper)];
   }
   .btn {
-    @apply rounded-[2px] border border-line px-3 py-1.5 text-sm text-ink hover:bg-raised disabled:opacity-50 disabled:hover:bg-transparent;
+    @apply rounded-[2px] border border-field px-3 py-1.5 text-sm text-ink hover:bg-raised disabled:opacity-50 disabled:hover:bg-transparent;
   }
   .btn-primary {
     @apply rounded-[2px] bg-primary px-3 py-1.5 text-sm font-semibold text-on-primary hover:brightness-110 disabled:opacity-50 disabled:hover:brightness-100;

@@ -180,7 +180,7 @@ function PriceSection() {
             aria-pressed={p === price}
             onClick={() => choose(p)}
             className={`min-h-10 rounded-[2px] border px-3.5 text-sm font-medium ${
-              p === price ? "border-ink bg-ink text-night" : "border-line hover:bg-raised"
+              p === price ? "border-ink bg-ink text-night" : "border-field hover:bg-raised"
             }`}
           >
             {p.toLocaleString("fr-FR")} <UiText text="円" />

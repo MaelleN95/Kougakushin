@@ -165,7 +165,7 @@ export default function SettingsPage() {
       <div className="flex w-full max-w-[820px] flex-col gap-8">
         <SettingSection title="Apparence">
           <SettingRow label="Thème" help={`"Comme Windows" suit le mode clair ou sombre du système.`}>
-            <div role="group" aria-label="Thème" className="flex min-w-0 flex-auto rounded-[2px] border border-line sm:flex-none">
+            <div role="group" aria-label="Thème" className="flex min-w-0 flex-auto rounded-[2px] border border-field sm:flex-none">
               {THEMES.map((t) => {
                 const on = settings.theme === t.id;
                 return (

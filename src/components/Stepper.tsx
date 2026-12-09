@@ -27,7 +27,7 @@ export default function Stepper({ value, min, max, label, onChange }: Props) {
   const button = "w-11 min-h-[42px] text-xl font-medium hover:bg-raised disabled:opacity-40";
 
   return (
-    <div role="group" aria-label={label} className="inline-flex flex-none items-stretch rounded-[2px] border border-line max-sm:w-full">
+    <div role="group" aria-label={label} className="inline-flex flex-none items-stretch rounded-[2px] border border-field max-sm:w-full">
       <button type="button" aria-label="Un de moins" className={button} disabled={value <= min} onClick={() => step(-1)}>
         −
       </button>
@@ -37,7 +37,7 @@ export default function Stepper({ value, min, max, label, onChange }: Props) {
         value={draft}
         onChange={(e) => type(e.target.value)}
         onBlur={() => setDraft(String(value))}
-        className="w-14 min-w-0 border-x border-line bg-transparent max-sm:flex-1 text-center text-base font-semibold outline-none focus:bg-raised"
+        className="w-14 min-w-0 border-x border-field bg-transparent max-sm:flex-1 text-center text-base font-semibold outline-none focus:bg-raised"
       />
       <button type="button" aria-label="Un de plus" className={button} disabled={value >= max} onClick={() => step(1)}>
         +

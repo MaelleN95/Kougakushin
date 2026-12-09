@@ -17,7 +17,7 @@ export const GRADES: Record<
     kana: "たね",
     label: "graine",
     bar: "bg-grade-seed",
-    text: "text-grade-seed",
+    text: "text-grade-seed-text",
     badge: "border-grade-seed text-ink",
   },
   sprout: {
@@ -25,7 +25,7 @@ export const GRADES: Record<
     kana: "め",
     label: "pousse",
     bar: "bg-grade-sprout",
-    text: "text-grade-sprout",
+    text: "text-grade-sprout-text",
     badge: "border-grade-sprout text-ink",
   },
   leaf: {
@@ -33,7 +33,7 @@ export const GRADES: Record<
     kana: "は",
     label: "feuille",
     bar: "bg-grade-leaf",
-    text: "text-grade-leaf",
+    text: "text-grade-leaf-text",
     badge: "border-grade-leaf text-ink",
   },
   flower: {
@@ -41,7 +41,7 @@ export const GRADES: Record<
     kana: "はな",
     label: "fleur",
     bar: "bg-grade-flower",
-    text: "text-grade-flower",
+    text: "text-grade-flower-text",
     badge: "border-grade-flower text-ink",
   },
   sakura: {
@@ -49,7 +49,7 @@ export const GRADES: Record<
     kana: "さくら",
     label: "cerisier en fleur",
     bar: "bg-grade-sakura",
-    text: "text-grade-sakura",
+    text: "text-grade-sakura-text",
     badge: "border-grade-sakura text-ink",
   },
 };

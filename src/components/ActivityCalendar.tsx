@@ -277,7 +277,7 @@ function NavButton({
       data-tip={label}
       disabled={disabled}
       onClick={onClick}
-      className="flex h-7 w-7 items-center justify-center border border-line text-ink transition-colors hover:bg-raised disabled:[cursor:var(--cur-default)] disabled:opacity-35 disabled:hover:bg-transparent"
+      className="flex h-7 w-7 items-center justify-center border border-field text-ink transition-colors hover:bg-raised disabled:[cursor:var(--cur-default)] disabled:opacity-35 disabled:hover:bg-transparent"
     >
       <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6">
         <path d={path} strokeLinecap="round" strokeLinejoin="round" />

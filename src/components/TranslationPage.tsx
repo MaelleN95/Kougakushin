@@ -364,7 +364,7 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
             <div
               role="group"
               aria-label="Sens de traduction"
-              className="grid grid-cols-2 rounded-xs border border-line"
+              className="grid grid-cols-2 rounded-xs border border-field"
             >
               {DIRECTIONS.map((d) => (
                 <button
@@ -398,7 +398,7 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
                 Lancer la série
               </button>
               {lengthOpen ? (
-                <div className="inline-flex min-h-11 items-center gap-2 rounded-xs border border-line px-2 text-sm">
+                <div className="inline-flex min-h-11 items-center gap-2 rounded-xs border border-field px-2 text-sm">
                   <span id="length-label" className="px-1 text-muted">
                     Phrases par série
                   </span>
@@ -407,7 +407,7 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
                     aria-label="Une phrase de moins"
                     disabled={length <= MIN_LENGTH}
                     onClick={() => changeLength(-1)}
-                    className="h-8 w-8 rounded-xs border border-line hover:bg-raised disabled:opacity-40"
+                    className="h-8 w-8 rounded-xs border border-field hover:bg-raised disabled:opacity-40"
                   >
                     -
                   </button>
@@ -419,7 +419,7 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
                     aria-label="Une phrase de plus"
                     disabled={length >= MAX_LENGTH}
                     onClick={() => changeLength(1)}
-                    className="h-8 w-8 rounded-xs border border-line hover:bg-raised disabled:opacity-40"
+                    className="h-8 w-8 rounded-xs border border-field hover:bg-raised disabled:opacity-40"
                   >
                     +
                   </button>

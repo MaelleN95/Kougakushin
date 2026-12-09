@@ -145,8 +145,8 @@ export default function KanjiGrid({ headerKanji, title, actions, lessonGroups }:
               <span aria-hidden="true" className="h-2 w-2 rounded-full bg-copper" />À revoir maintenant
             </span>
             <span className="flex items-center gap-1.5">
-              <span aria-hidden="true" className="h-3 w-3 border border-line bg-raised opacity-60" />
-              Estompé : inactif (leçon pas encore vue)
+              <span aria-hidden="true" className="font-jp text-sm leading-none text-muted">字</span>
+              Grisé : inactif (leçon pas encore vue)
             </span>
           </div>
         </section>
@@ -193,7 +193,7 @@ function KanjiTile({
         onClick={onPick}
         className={`relative flex aspect-square flex-col items-center justify-center gap-1.5 border-2 transition-colors ${
           selected ? "border-copper bg-line" : "border-transparent bg-raised hover:border-line"
-        } ${k.active ? "" : "opacity-45"}`}
+        } ${k.active ? "" : "text-muted"}`}
       >
         {due && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-copper" />}
         <span className="font-jp text-[34px] leading-none">

@@ -55,7 +55,7 @@ const RATINGS: {
 
 const RATING_TONES = {
   again: "border border-danger text-danger hover:bg-danger-soft",
-  plain: "border border-line text-ink hover:bg-raised",
+  plain: "border border-field text-ink hover:bg-raised",
   main: "bg-primary text-on-primary hover:brightness-110",
 } as const;
 
@@ -291,7 +291,7 @@ function Toggle({
       aria-pressed={on}
       onClick={onClick}
       className={`inline-flex min-h-10 items-center gap-2 rounded-xs border px-3.5 text-sm font-medium ${
-        on ? "border-ink bg-ink text-night" : "border-line text-muted hover:bg-raised"
+        on ? "border-ink bg-ink text-night" : "border-field text-muted hover:bg-raised"
       }`}
     >
       {label}

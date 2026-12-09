@@ -255,7 +255,7 @@ export default function ConversationPage() {
                   className={`min-h-10 flex-[1_1_auto] border px-3.5 text-sm transition-colors sm:flex-none ${
                     themeId === t.id
                       ? "border-copper bg-copper/15 text-ink"
-                      : "border-line text-muted hover:bg-raised hover:text-ink"
+                      : "border-field text-muted hover:bg-raised hover:text-ink"
                   }`}
                   onClick={() => setThemeId(t.id)}
                 >
@@ -498,7 +498,7 @@ function HeaderToggle({
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
       className={`min-h-10 flex-[1_1_auto] border px-3.5 text-sm font-medium transition-colors disabled:opacity-50 sm:flex-none ${
-        pressed ? "border-ink bg-ink text-night" : "border-line text-muted hover:bg-raised hover:text-ink"
+        pressed ? "border-ink bg-ink text-night" : "border-field text-muted hover:bg-raised hover:text-ink"
       }`}
     >
       {label}

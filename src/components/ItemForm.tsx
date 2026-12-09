@@ -60,7 +60,7 @@ function chipClass(pressed: boolean): string {
   return `min-h-9 rounded-xs border px-3 text-[13px] font-medium ${
     pressed
       ? "border-primary bg-primary text-on-primary"
-      : "border-line text-ink hover:bg-raised"
+      : "border-field text-ink hover:bg-raised"
   }`;
 }
 
@@ -321,7 +321,7 @@ export default function ItemForm({
   return (
     <form onSubmit={handleSubmit} onKeyDown={handleKeyDown} className="space-y-4">
       <div className="flex flex-wrap items-center gap-2.5">
-        <div role="group" aria-label="Type d'entrée" className="inline-flex rounded-xs border border-line">
+        <div role="group" aria-label="Type d'entrée" className="inline-flex rounded-xs border border-field">
           {KINDS.map((k) => (
             <button
               key={k}
@@ -340,7 +340,7 @@ export default function ItemForm({
             </button>
           ))}
         </div>
-        <label className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xs border border-line px-2.5 text-[13px] text-muted focus-within:border-copper">
+        <label className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xs border border-field px-2.5 text-[13px] text-muted focus-within:border-copper">
           Leçon
           <Select
             className="bg-night text-[13px] font-semibold text-ink outline-none"

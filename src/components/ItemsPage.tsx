@@ -505,12 +505,28 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
               <option value="kana">Ordre des kana</option>
             </Select>
           </label>
+          {/* État : actifs (par défaut), désactivés seuls, ou les deux. Côté Rust, le filtre
+              active vaut true, false ou rien (NULL : pas de condition). */}
+          <label className="flex min-h-[42px] flex-[1_1_180px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm">
+            État
+            <Select
+              className="min-w-0 flex-1 bg-transparent font-semibold text-ink outline-none"
+              value={filter.active === undefined ? "all" : filter.active ? "active" : "inactive"}
+              onChange={(e) =>
+                updateFilter({ active: e.target.value === "all" ? undefined : e.target.value === "active" })
+              }
+            >
+              <option value="active">Actifs</option>
+              <option value="inactive">Désactivés</option>
+              <option value="all">Tous</option>
+            </Select>
+          </label>
         </div>
       </div>
 
       {/* Grades : barre segmentée sur toute la largeur, une case par grade avec son effectif
           dans la liste en cours (le sens du grade est au survol, ou écrit si le survol est
-          coupé : GradeName). Dessous, à droite : repli, sélection, éléments désactivés. */}
+          coupé : GradeName). Dessous, à droite : repli et sélection. */}
       <div className="flex flex-col gap-2.5">
         {!isGrammar && (
           <div role="group" aria-label="Filtrer par grade" className="grid grid-cols-6 gap-1.5 max-sm:grid-cols-3">
@@ -566,14 +582,6 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
               Tout sélectionner ({shown.length})
             </button>
           )}
-          <label className="inline-flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={filter.active === undefined}
-              onChange={(e) => updateFilter({ active: e.target.checked ? undefined : true })}
-            />
-            Afficher les désactivés
-          </label>
         </div>
       </div>
 

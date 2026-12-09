@@ -11,8 +11,8 @@ use super::correction_marks::{
 };
 use super::family_words::same_up_to_family;
 use super::knowledge_prompt::{
-    NO_PLURAL_IN_JAPANESE, is_kanji, kanji_reminder, knowledge_rules, normalize_japanese,
-    pick_index, prompt_sample, unknown_words, writing_rule,
+    NO_PLURAL_IN_JAPANESE, WA_IN_NEGATION, is_kanji, kanji_reminder, knowledge_rules,
+    normalize_japanese, pick_index, prompt_sample, unknown_words, writing_rule,
 };
 use super::to_french::to_french;
 use super::usage::{UsageContext, record_usage, word_notes};
@@ -299,6 +299,7 @@ fn correction_system_prompt(exercise: &TranslationExercise) -> String {
         // ("ma sœur" pour おねえさん). L'élève ne voit que le français : il fait foi.
         TranslationDirection::FrJp => format!(
             "- {NO_PLURAL_IN_JAPANESE}\n\
+             - {WA_IN_NEGATION}\n\
              - L'élève ne voit QUE la phrase française. Toute traduction fidèle à cette phrase \
              française est correcte, même si elle diffère de la référence. Si le français ne \
              précise pas une chose que le japonais doit choisir, tous les choix sont justes : \
@@ -933,6 +934,22 @@ mod tests {
         let to_japanese = exercise(TranslationDirection::FrJp);
         assert!(correction_system_prompt(&to_japanese).contains(NO_PLURAL_IN_JAPANESE));
         assert!(!correction_system_prompt(&to_japanese).contains("le singulier ET le pluriel"));
+    }
+
+    #[test]
+    fn consigne_de_correction_accepte_wa_en_negation() {
+        let exercise = |direction| TranslationExercise {
+            direction,
+            japanese: "きょうし は ほかの もの は すき じゃ ない です".into(),
+            french: "L'enseignant n'aime pas les autres choses.".into(),
+            unknown_words: vec![],
+        };
+        // Vers le japonais : l'élève écrit le japonais, la règle s'applique.
+        let to_japanese = correction_system_prompt(&exercise(TranslationDirection::FrJp));
+        assert!(to_japanese.contains(WA_IN_NEGATION));
+        // Vers le français : aucune particule de l'élève à juger.
+        let to_french = correction_system_prompt(&exercise(TranslationDirection::JpFr));
+        assert!(!to_french.contains(WA_IN_NEGATION));
     }
 
     #[test]

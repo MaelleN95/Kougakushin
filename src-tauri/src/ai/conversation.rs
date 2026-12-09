@@ -7,8 +7,8 @@ use tauri::State;
 
 use super::client::{ChatRequest, ChatTurn, Ollama, Role};
 use super::knowledge_prompt::{
-    NO_PLURAL_IN_JAPANESE, allowed_kanji, is_kanji, kanji_reminder, knowledge_rules,
-    normalize_japanese, pick_index, prompt_sample, unknown_words, writing_rule,
+    NO_PLURAL_IN_JAPANESE, WA_IN_NEGATION, allowed_kanji, is_kanji, kanji_reminder,
+    knowledge_rules, normalize_japanese, pick_index, prompt_sample, unknown_words, writing_rule,
 };
 use super::to_french::to_french;
 use crate::error::AppError;
@@ -218,6 +218,7 @@ fn review_system_prompt(theme: &Theme, knowledge: &Knowledge) -> String {
          sujet omis ; un mot en kanji plutôt qu'en kana (ou l'inverse) ; l'absence d'espaces ; \
          une autre formulation correcte.\n\
          {NO_PLURAL_IN_JAPANESE}\n\
+         {WA_IN_NEGATION}\n\
          Sont des erreurs : particule, conjugaison, mot faux ou qui ne répond pas à la question, \
          kanji qui ne correspond pas au mot voulu (souvent une erreur de conversion du clavier, \
          ex. 先制 au lieu de 先生).\n\
@@ -484,6 +485,7 @@ async fn is_real_error(
          l'inverse) ; l'absence d'espaces ; omettre un sujet évident ; une formulation \
          correcte et naturelle différente de la correction ; l'absence de marque de pluriel.\n\
          {NO_PLURAL_IN_JAPANESE}\n\
+         {WA_IN_NEGATION}\n\
          - analysis : d'abord, vérifie point par point ce que dit le correcteur.\n\
          - is_error : true seulement si la phrase de l'élève est réellement fautive."
     );
@@ -779,6 +781,12 @@ mod tests {
         let theme = find_theme(Some("cafe")).unwrap();
         assert!(review_system_prompt(theme, &knowledge()).contains(NO_PLURAL_IN_JAPANESE));
         assert!(summary_system_prompt(theme, &[]).contains("Jamais le pluriel"));
+    }
+
+    #[test]
+    fn correction_accepte_wa_en_negation() {
+        let theme = find_theme(Some("cafe")).unwrap();
+        assert!(review_system_prompt(theme, &knowledge()).contains(WA_IN_NEGATION));
     }
 
     // Réponses justes qu'un francophone pense au pluriel : aucune erreur attendue.

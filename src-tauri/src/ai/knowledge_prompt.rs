@@ -199,6 +199,15 @@ pub(super) const NO_PLURAL_IN_JAPANESE: &str = "Le japonais ne marque pas le plu
     (ねこ = un chat ou des chats) : n'exige jamais たち, un nombre ou une autre marque de pluriel, \
     et ne compte jamais son absence comme une erreur.";
 
+// は en négation (D165 A) : dans une phrase négative, は remplace souvent が ou を (は de
+// contraste). Mesure du 2026-12-08 : le correcteur remplaçait ce は par が et comptait
+// une erreur ("ほかの ものは すきじゃないです" corrigé en "ほかの ものが").
+pub(super) const WA_IN_NEGATION: &str = "Dans une phrase négative, は à la place de が ou de を \
+    est juste et souvent plus naturel (は de contraste : ほかの ものは すきじゃないです, \
+    にくは たべません). Ne le compte jamais comme une erreur et ne le remplace pas dans ta \
+    correction ; tu peux seulement le signaler comme nuance. Deux は dans une même phrase \
+    (le thème, puis le contraste) sont justes aussi.";
+
 pub(super) fn truncate(text: &str, max_chars: usize) -> String {
     match text.char_indices().nth(max_chars) {
         Some((byte_index, _)) => format!("{}...", &text[..byte_index]),

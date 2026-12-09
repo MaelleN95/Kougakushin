@@ -11,6 +11,13 @@ const DEFAULT_BASE_URL: &str = "http://localhost:11434";
 // 4096 et refuse un prompt plus long. Marge au-dessus de la sélection de mots (D74 B) ; plus
 // grand coûte de la mémoire de carte graphique.
 const NUM_CTX: u32 = 8192;
+// Plafonds de longueur des réponses (jetons) : un modèle qui part en boucle s'arrête là au lieu
+// de tourner jusqu'au bout (cas réel du 2026-12-09). Large pour les réponses JSON (un bilan de
+// conversation reste bien en dessous) ; une réponse coupée devient un JSON illisible, que les
+// appelants traitent déjà (nouvel essai ou valeur de repli).
+const NUM_PREDICT_JSON: u32 = 2048;
+// Traduction d'une seule phrase d'exercice : quelques dizaines de jetons suffisent.
+const NUM_PREDICT_TRANSLATION: u32 = 256;
 
 // Partagé par toutes les commandes via `app.manage` (comme le pool SQLite).
 // reqwest::Client garde ses connexions ouvertes : on en crée un seul pour toute l'application.
@@ -155,7 +162,7 @@ impl Ollama {
         let body = serde_json::json!({
             "model": model,
             "stream": false,
-            "options": { "temperature": 0, "num_gpu": 0 },
+            "options": { "temperature": 0, "num_gpu": 0, "num_predict": NUM_PREDICT_TRANSLATION },
             "messages": [{ "role": "user", "content": content }],
         });
         let response = self
@@ -185,7 +192,11 @@ impl Ollama {
             "stream": false,
             "think": false,
             "format": request.schema,
-            "options": { "temperature": request.temperature, "num_ctx": NUM_CTX },
+            "options": {
+                "temperature": request.temperature,
+                "num_ctx": NUM_CTX,
+                "num_predict": NUM_PREDICT_JSON,
+            },
             "messages": messages,
         });
         let response = self

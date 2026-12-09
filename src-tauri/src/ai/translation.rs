@@ -12,7 +12,8 @@ use super::correction_marks::{
 use super::family_words::same_up_to_family;
 use super::knowledge_prompt::{
     NO_PLURAL_IN_JAPANESE, SPLIT_SENTENCES, TUTOIEMENT, WA_IN_NEGATION, is_kanji, kanji_reminder,
-    knowledge_rules, normalize_japanese, pick_index, prompt_sample, unknown_words, writing_rule,
+    knowledge_rules, normalize_japanese, pick_index, prompt_sample, truncate, unknown_words,
+    writing_rule,
 };
 use super::to_french::to_french;
 use super::usage::{UsageContext, record_usage, word_notes};
@@ -477,6 +478,26 @@ fn has_foreign_text(japanese: &str) -> bool {
     japanese.contains('/') || japanese.chars().any(|c| c.is_ascii_alphabetic())
 }
 
+// Mots au-delà desquels une phrase est jugée emballée (la consigne en demande 3 à 8).
+const MAX_WORDS: usize = 20;
+
+// Phrase emballée : le modèle est parti en boucle (cas réel du 2026-12-09 : "うえに の うえ
+// です。" répété des dizaines de fois). Deux signes : une même phrase revient (espaces
+// ignorés), ou plus de MAX_WORDS mots (séparés par des espaces, comme dans les phrases
+// générées). Le contrôle de sens l'avait jugée "ok" : il faut ce filtre en amont.
+fn is_runaway(japanese: &str) -> bool {
+    if japanese.split_whitespace().count() > MAX_WORDS {
+        return true;
+    }
+    let mut seen = std::collections::HashSet::new();
+    japanese
+        .split(['。', '？', '！', '?', '!', '\n'])
+        .map(|s| s.chars().filter(|c| !c.is_whitespace()).collect::<String>())
+        .filter(|s| !s.is_empty())
+        // insert renvoie false si la phrase était déjà là : c'est une répétition.
+        .any(|s| !seen.insert(s))
+}
+
 async fn generate_japanese(
     ollama: &Ollama,
     model: &str,
@@ -514,6 +535,13 @@ async fn generate_japanese(
         };
         let unknown = unknown_words(&sentence.japanese, &sentence.words, knowledge);
         let japanese = sentence.japanese.trim().to_string();
+        // Phrase emballée : écartée sans contrôle de sens, jamais gardée comme "meilleur essai",
+        // et pas recopiée dans la demande suivante (elle pousserait le modèle à reboucler).
+        if is_runaway(&japanese) {
+            log::warn!("Phrase emballée écartée : {}", truncate(&japanese, 120));
+            flaw = None;
+            continue;
+        }
         // Répétition exacte (espaces, ponctuation et kanji / kana mis à part) : la consigne
         // "ne reprends pas" ne suffit pas (mesuré). Une phrase déjà acceptée n'est pas revérifiée.
         let normalized = normalize_japanese(&japanese, knowledge);
@@ -816,7 +844,6 @@ pub(crate) async fn correct_translation(
 
 #[cfg(test)]
 mod tests {
-    use super::super::knowledge_prompt::truncate;
     use super::*;
     use crate::items::{KnownGrammar, KnownWord};
 
@@ -1135,6 +1162,28 @@ mod tests {
         assert!(!has_foreign_text("ホラー は きらい です。"));
         assert!(has_foreign_text("デパート に いきます。 (Note: simple)"));
         assert!(has_foreign_text("うえ です。/ みち です。"));
+    }
+
+    #[test]
+    fn phrase_emballee_rejetee() {
+        // Cas réel du 2026-12-09 (début).
+        assert!(is_runaway(
+            "ほか は ぜんぜん わかりません。うえに き も ありません。うえに の うえ です。\
+             うえに の うえ です。うえに の うえ です。"
+        ));
+        // Plus de 20 mots, sans répétition.
+        assert!(is_runaway(
+            &(1..=21)
+                .map(|i| format!("m{i}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        ));
+        // Phrases normales, y compris deux phrases distinctes : acceptées.
+        assert!(!is_runaway("しょっぱい たべもの は きらい です。"));
+        assert!(!is_runaway(
+            "いいえ、ちがいます。わたし は フランスじん です。"
+        ));
+        assert!(!is_runaway("にほん の ほん は おもしろい です か？"));
     }
 
     // Diagnostic sur une COPIE de la vraie base (ouverte en lecture seule) :

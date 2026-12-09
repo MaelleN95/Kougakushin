@@ -208,6 +208,19 @@ pub(super) const WA_IN_NEGATION: &str = "Dans une phrase négative, は à la pl
     correction ; tu peux seulement le signaler comme nuance. Deux は dans une même phrase \
     (le thème, puis le contraste) sont justes aussi.";
 
+// Phrases coupées (audit F4, 2026-12-09) : "こどもは にくを たべます。おとこのこが います。"
+// pour une référence liée par し était noté "almost". Deux phrases courtes à la place d'une
+// conjonction sont justes : c'est un choix de style, pas une erreur.
+pub(super) const SPLIT_SENTENCES: &str = "Deux phrases courtes à la place d'une seule phrase \
+    reliée par une conjonction (し, て, から, けど, そして...) sont justes si elles disent la \
+    même chose : ne le compte jamais comme une erreur (s'il n'y a pas d'autre faute, c'est \
+    \"correct\") et garde ce découpage dans ta correction ; tu peux seulement signaler la \
+    liaison comme nuance.";
+
+// Tutoiement (audit F4) : toute l'appli tutoie, le correcteur écrivait "Votre traduction".
+pub(super) const TUTOIEMENT: &str = "Tutoie l'élève dans tout texte qui lui est destiné : \
+    'tu', 'ta traduction', 'ta réponse', jamais 'vous' ni 'votre'.";
+
 pub(super) fn truncate(text: &str, max_chars: usize) -> String {
     match text.char_indices().nth(max_chars) {
         Some((byte_index, _)) => format!("{}...", &text[..byte_index]),

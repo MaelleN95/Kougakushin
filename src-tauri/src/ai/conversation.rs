@@ -7,8 +7,9 @@ use tauri::State;
 
 use super::client::{ChatRequest, ChatTurn, Ollama, Role};
 use super::knowledge_prompt::{
-    NO_PLURAL_IN_JAPANESE, WA_IN_NEGATION, allowed_kanji, is_kanji, kanji_reminder,
-    knowledge_rules, normalize_japanese, pick_index, prompt_sample, unknown_words, writing_rule,
+    NO_PLURAL_IN_JAPANESE, SPLIT_SENTENCES, TUTOIEMENT, WA_IN_NEGATION, allowed_kanji, is_kanji,
+    kanji_reminder, knowledge_rules, normalize_japanese, pick_index, prompt_sample, unknown_words,
+    writing_rule,
 };
 use super::to_french::to_french;
 use crate::error::AppError;
@@ -219,6 +220,7 @@ fn review_system_prompt(theme: &Theme, knowledge: &Knowledge) -> String {
          une autre formulation correcte.\n\
          {NO_PLURAL_IN_JAPANESE}\n\
          {WA_IN_NEGATION}\n\
+         {SPLIT_SENTENCES}\n\
          Sont des erreurs : particule, conjugaison, mot faux ou qui ne répond pas à la question, \
          kanji qui ne correspond pas au mot voulu (souvent une erreur de conversion du clavier, \
          ex. 先制 au lieu de 先生).\n\
@@ -227,7 +229,8 @@ fn review_system_prompt(theme: &Theme, knowledge: &Knowledge) -> String {
          - analysis : D'ABORD, analyse sa réponse mot par mot.\n\
          - is_correct : true si la réponse est juste et naturelle.\n\
          - correction : sa réponse corrigée, au plus près de ce qu'elle a écrit (vide si juste).\n\
-         - explanation : en français, 1 à 2 phrases qui nomment la notion en jeu (vide si juste).\n\
+         - explanation : en français, 1 à 2 phrases qui nomment la notion en jeu (vide si juste). \
+         {TUTOIEMENT}\n\
          Pour la correction : {}",
         theme.role,
         writing_rule(&allowed_kanji(knowledge))
@@ -272,7 +275,8 @@ fn summary_system_prompt(theme: &Theme, errors: &[SummaryError]) -> String {
          est juste (jamais une phrase de la liste des erreurs).\n\
          - to_review : 2 ou 3 notions à revoir, tirées de ses erreurs (s'il n'y en a pas, des \
          notions qu'elle a utilisées et qui méritent d'être consolidées). Jamais le pluriel : \
-         {NO_PLURAL_IN_JAPANESE}",
+         {NO_PLURAL_IN_JAPANESE}\n\
+         {TUTOIEMENT}",
         theme.role
     )
 }
@@ -486,6 +490,7 @@ async fn is_real_error(
          correcte et naturelle différente de la correction ; l'absence de marque de pluriel.\n\
          {NO_PLURAL_IN_JAPANESE}\n\
          {WA_IN_NEGATION}\n\
+         {SPLIT_SENTENCES}\n\
          - analysis : d'abord, vérifie point par point ce que dit le correcteur.\n\
          - is_error : true seulement si la phrase de l'élève est réellement fautive."
     );
@@ -787,6 +792,15 @@ mod tests {
     fn correction_accepte_wa_en_negation() {
         let theme = find_theme(Some("cafe")).unwrap();
         assert!(review_system_prompt(theme, &knowledge()).contains(WA_IN_NEGATION));
+    }
+
+    #[test]
+    fn correction_et_bilan_tutoient() {
+        let theme = find_theme(Some("cafe")).unwrap();
+        let review = review_system_prompt(theme, &knowledge());
+        assert!(review.contains(TUTOIEMENT));
+        assert!(review.contains(SPLIT_SENTENCES));
+        assert!(summary_system_prompt(theme, &[]).contains(TUTOIEMENT));
     }
 
     // Réponses justes qu'un francophone pense au pluriel : aucune erreur attendue.

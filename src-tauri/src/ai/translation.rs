@@ -11,8 +11,8 @@ use super::correction_marks::{
 };
 use super::family_words::same_up_to_family;
 use super::knowledge_prompt::{
-    NO_PLURAL_IN_JAPANESE, WA_IN_NEGATION, is_kanji, kanji_reminder, knowledge_rules,
-    normalize_japanese, pick_index, prompt_sample, unknown_words, writing_rule,
+    NO_PLURAL_IN_JAPANESE, SPLIT_SENTENCES, TUTOIEMENT, WA_IN_NEGATION, is_kanji, kanji_reminder,
+    knowledge_rules, normalize_japanese, pick_index, prompt_sample, unknown_words, writing_rule,
 };
 use super::to_french::to_french;
 use super::usage::{UsageContext, record_usage, word_notes};
@@ -300,6 +300,7 @@ fn correction_system_prompt(exercise: &TranslationExercise) -> String {
         TranslationDirection::FrJp => format!(
             "- {NO_PLURAL_IN_JAPANESE}\n\
              - {WA_IN_NEGATION}\n\
+             - {SPLIT_SENTENCES}\n\
              - L'élève ne voit QUE la phrase française. Toute traduction fidèle à cette phrase \
              française est correcte, même si elle diffère de la référence. Si le français ne \
              précise pas une chose que le japonais doit choisir, tous les choix sont justes : \
@@ -340,15 +341,20 @@ fn correction_system_prompt(exercise: &TranslationExercise) -> String {
          - words : les mots porteurs de sens de ta correction, à leur forme du dictionnaire.\n\
          - explanation : en français, 1 à 3 phrases précises qui nomment la notion en jeu \
          (ex. 'particule に de destination', 'négation polie 〜ません'). Pas de compliments \
-         vagues. Si c'est correct, signale une nuance ou une autre formulation naturelle utile."
+         vagues. Si c'est correct, signale une nuance ou une autre formulation naturelle utile. \
+         {TUTOIEMENT}"
     )
 }
 
 fn correction_user_prompt(exercise: &TranslationExercise, answer: &str) -> String {
     match exercise.direction {
+        // Rappel du découpage ici, près des phrases (audit F4, 2026-12-09) : dans les seules
+        // consignes, deux phrases au lieu de し restaient notées "almost".
         TranslationDirection::FrJp => format!(
             "Phrase à traduire (français) : {}\nTraduction de référence : {}\n\
-             Traduction de l'élève : {answer}",
+             Traduction de l'élève : {answer}\n\
+             Rappel : si l'élève a coupé en deux phrases ce que la référence relie par une \
+             conjonction, ce découpage seul n'est pas une erreur : il ne retire rien au verdict.",
             exercise.french, exercise.japanese
         ),
         // Rappel du nombre ici, près des phrases : placé seulement dans les consignes, il était
@@ -953,6 +959,23 @@ mod tests {
     }
 
     #[test]
+    fn consigne_de_correction_tutoie_et_accepte_les_phrases_coupees() {
+        let exercise = |direction| TranslationExercise {
+            direction,
+            japanese: "こども は にく を たべる し おとこのこ が います".into(),
+            french: "Les enfants mangent de la viande, et il y a un garçon.".into(),
+            unknown_words: vec![],
+        };
+        let to_japanese = correction_system_prompt(&exercise(TranslationDirection::FrJp));
+        assert!(to_japanese.contains(SPLIT_SENTENCES));
+        assert!(to_japanese.contains(TUTOIEMENT));
+        // Vers le français : pas de japonais de l'élève à découper, mais le tutoiement reste.
+        let to_french = correction_system_prompt(&exercise(TranslationDirection::JpFr));
+        assert!(!to_french.contains(SPLIT_SENTENCES));
+        assert!(to_french.contains(TUTOIEMENT));
+    }
+
+    #[test]
     fn formes_de_phrase_selon_les_connaissances() {
         // Que des noms : ni lieu, ni moment, ni négation (ils faisaient inventer des mots).
         let nouns = Knowledge {
@@ -1378,6 +1401,43 @@ mod tests {
                 .unwrap();
             println!("vers le japonais : {c:?}");
             assert_eq!(c.verdict, Verdict::Correct, "{c:?}");
+        });
+    }
+
+    // Phrases coupées (audit F4) : deux phrases au lieu de し, jugées justes et tutoyées.
+    // cargo test -- --ignored essai_reel_phrases_coupees --nocapture
+    #[test]
+    #[ignore]
+    fn essai_reel_phrases_coupees() {
+        tauri::async_runtime::block_on(async {
+            let ollama = Ollama::new().unwrap();
+            let model = &super::super::knowledge_prompt::test_model();
+            let mut k = knowledge();
+            for (kana, meaning) in [
+                ("こども", "enfant"),
+                ("にく", "viande"),
+                ("たべる", "manger"),
+                ("おとこのこ", "garçon"),
+                ("いる", "il y a (être vivant)"),
+            ] {
+                k.words.push(word(kana, None, meaning));
+            }
+            let exercise = TranslationExercise {
+                direction: TranslationDirection::FrJp,
+                japanese: "こども は にく を たべる し おとこのこ が います".into(),
+                french: "Les enfants mangent de la viande, et il y a un garçon.".into(),
+                unknown_words: vec![],
+            };
+            let answer = "こどもは にくを たべます。おとこのこが います。";
+            for _ in 0..3 {
+                let c = correct_with(&ollama, model, &exercise, answer, &k)
+                    .await
+                    .unwrap();
+                println!("{c:?}");
+                assert_eq!(c.verdict, Verdict::Correct, "{c:?}");
+                let text = c.explanation.to_lowercase();
+                assert!(!text.contains("vous") && !text.contains("votre"), "{c:?}");
+            }
         });
     }
 

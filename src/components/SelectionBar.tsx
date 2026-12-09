@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { LessonGroup } from "../lessonGroups";
 import LessonOptions from "./LessonOptions";
 import Select from "./Select";
+import { plural } from "../utils";
 
 type Props = {
   count: number; // éléments cochés
@@ -33,7 +34,7 @@ export default function SelectionBar(props: Props) {
   return (
     <div className="card flex flex-wrap items-center gap-2">
       <span className="text-sm font-medium">
-        {count} sélectionné(s) sur {visibleCount}
+        {plural(count, "sélectionné", "sélectionnés")} sur {visibleCount}
       </span>
       {count < visibleCount && (
         <button className="btn" onClick={props.onSelectAll}>
@@ -70,7 +71,7 @@ export default function SelectionBar(props: Props) {
             onClick={handleDelete}
             onBlur={() => setConfirmDelete(false)} // clic ailleurs : on désarme
           >
-            {confirmDelete ? `Confirmer : supprimer ${count} élément(s) ?` : "Supprimer"}
+            {confirmDelete ? `Confirmer : supprimer ${plural(count, "élément", "éléments")} ?` : "Supprimer"}
           </button>
         </>
       )}

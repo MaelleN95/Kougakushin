@@ -46,7 +46,7 @@ export default function MeaningsField({ meanings, onChange }: Props) {
             ref={(element) => {
               inputs.current[index] = element;
             }}
-            className="field"
+            className="field-line"
             placeholder={index === 0 ? "Traduction (ex. manger)" : "Autre sens"}
             value={meaning}
             onChange={(e) => update(index, e.target.value)}

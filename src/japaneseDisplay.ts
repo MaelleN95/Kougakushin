@@ -23,7 +23,7 @@ export function useJapaneseDisplay(): (text: string) => string {
     api
       .getSettings()
       .then((s) => setCompact(s.compact_japanese))
-      .catch(() => {});
+      .catch((e) => console.error("Réglage d'affichage japonais non lu :", e));
   }, []);
   return compact ? compactJapanese : (text) => text;
 }

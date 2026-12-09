@@ -25,7 +25,7 @@ import GradeChanges from "./GradeChanges";
 import PageHeader from "./PageHeader";
 import Seal from "./Seal";
 import Sheet from "./Sheet";
-import { Loading, Skeleton, SkeletonLines } from "./Skeleton";
+import { AiProgress, Loading, Skeleton, SkeletonLines, useAiWait } from "./Skeleton";
 import { pageKanji } from "../pages";
 import { useDisplay } from "../displaySettings";
 import { uiKanji } from "../uiKanji";
@@ -176,6 +176,9 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
 
   const length = settings?.translation_series_length ?? DEFAULT_LENGTH;
   const current: TranslationExercise | undefined = queue[index];
+  // Attentes de l'IA (audit F5) : l'écran d'attente reste le temps que la barre finisse.
+  const sentenceWait = useAiWait(current === undefined && preparing);
+  const correctionWait = useAiWait(correcting);
 
   // Série en cours (D95) : la coque garde l'écran monté et l'affiche "en pause".
   const running = phase === "running";
@@ -558,8 +561,8 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
       </div>
 
       <div className="mx-auto flex w-full max-w-[680px] flex-col gap-[18px]">
-        {current === undefined ? (
-          preparing ? (
+        {sentenceWait.visible || current === undefined ? (
+          sentenceWait.visible ? (
             // Forme de la feuille à venir : consigne, phrase sur deux lignes, champ de réponse.
             <Sheet className="px-9 py-8 max-[900px]:px-6">
               <Loading label="L'IA prépare la phrase" className="flex flex-col gap-3">
@@ -568,6 +571,10 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
                 <Skeleton className="h-7 w-2/3" />
                 <Skeleton className="mt-6 h-3 w-24" />
                 <Skeleton className="h-10 w-full" />
+                {/* Durées habituelles mesurées pendant l'audit : 25 s par phrase, 40 s par correction. */}
+                <div className="mt-4">
+                  <AiProgress expectedSeconds={25} done={sentenceWait.done} />
+                </div>
               </Loading>
             </Sheet>
           ) : (
@@ -613,17 +620,20 @@ export default function TranslationPage({ active = true, onRunningChange }: Prop
               </form>
             </Sheet>
 
-            {correcting ? (
+            {correctionWait.visible ? (
               // Forme du bloc de correction : tampon, phrase corrigée, explication.
               <Loading
                 label="Correction en cours"
-                className="flex items-start gap-5 rounded-[3px] border border-line bg-raised px-6 py-5.5"
+                className="flex flex-col gap-5 rounded-[3px] border border-line bg-raised px-6 py-5.5"
               >
-                <Skeleton className="h-[52px] w-[52px] shrink-0 -rotate-6" />
-                <div className="flex flex-1 flex-col gap-3">
-                  <Skeleton className="h-10 w-full" />
-                  <SkeletonLines lines={2} />
+                <div className="flex items-start gap-5">
+                  <Skeleton className="h-[52px] w-[52px] shrink-0 -rotate-6" />
+                  <div className="flex flex-1 flex-col gap-3">
+                    <Skeleton className="h-10 w-full" />
+                    <SkeletonLines lines={2} />
+                  </div>
                 </div>
+                <AiProgress expectedSeconds={40} done={correctionWait.done} />
               </Loading>
             ) : correction === null ? (
               <div className="flex justify-end">

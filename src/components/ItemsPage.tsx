@@ -27,11 +27,9 @@ import SkillSegments from "./SkillSegments";
 import GradeName from "./GradeName";
 import UiText from "./UiText";
 import PageHeader from "./PageHeader";
-import Sheet from "./Sheet";
 import { Loading, SkeletonList } from "./Skeleton";
 import { pageKanji } from "../pages";
-import { WIDE_QUERY, useMediaQuery } from "../useMediaQuery";
-import { shortDate } from "../utils";
+import { plural, shortDate } from "../utils";
 import Select from "./Select";
 import JpText from "./JpText";
 
@@ -129,7 +127,6 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
   const [sort, setSort] = useState<Sort>("lesson");
   // Leçons repliées (seulement leur en-tête affiché).
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
-  const wide = useMediaQuery(WIDE_QUERY);
   const search = useRef<HTMLInputElement>(null);
 
   async function reloadItems() {
@@ -243,13 +240,14 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
   }
 
   // Lance une action groupée, affiche le nombre d'éléments traités, puis recharge la liste.
-  async function runBulk(action: () => Promise<number>, done: string) {
+  // done : participe au singulier et au pluriel ("déplacé", "déplacés").
+  async function runBulk(action: () => Promise<number>, done: [string, string]) {
     setBulkBusy(true);
     setBulkMessage(null);
     try {
       const count = await action();
       if (editing !== null && selected.includes(editing.id)) setEditing(null);
-      setBulkMessage(`${count} élément(s) ${done}.`);
+      setBulkMessage(`${plural(count, `élément ${done[0]}`, `éléments ${done[1]}`)}.`);
       setError(null);
       await reloadItems();
     } catch (e) {
@@ -330,8 +328,6 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
           .map((lesson) => ({ lesson, rows: shown.filter((i) => i.lesson_id === lesson.id) }))
           .filter((g) => g.rows.length > 0)
       : null;
-
-  const opened = shown.find((i) => i.id === openId) ?? null;
 
   // Autre élément ouvert (ou détail refermé) : la fiche kanji ouverte depuis un mot se referme.
   if (kanjiView !== null && kanjiView.from !== openId) setKanjiView(null);
@@ -452,8 +448,9 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
             )}
           </button>
         </div>
-        {/* Petit écran : le détail s'ouvre juste sous la ligne. */}
-        {isOpen && !wide && <div className="pb-4 pt-2">{detail(item)}</div>}
+        {/* Le détail s'ouvre juste sous la ligne choisie, quelle que soit la largeur (audit F17) :
+            le panneau de droite dépassait de la fenêtre et faisait deux barres de défilement. */}
+        {isOpen && <div className="pb-4 pt-2">{detail(item)}</div>}
       </li>
     );
   };
@@ -547,7 +544,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <label className="flex min-h-[42px] flex-[1_1_220px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm">
+          <label className="flex min-h-[42px] flex-[1_1_220px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm focus-within:border-copper">
             Leçon
             <Select
               className="min-w-0 flex-1 bg-transparent font-semibold text-ink outline-none"
@@ -560,7 +557,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
               <LessonOptions groups={lessonGroups} />
             </Select>
           </label>
-          <label className="flex min-h-[42px] flex-[1_1_220px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm">
+          <label className="flex min-h-[42px] flex-[1_1_220px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm focus-within:border-copper">
             Tri
             <Select
               className="min-w-0 flex-1 bg-transparent font-semibold text-ink outline-none"
@@ -574,7 +571,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
           </label>
           {/* État : actifs (par défaut), inactifs seuls, ou les deux. Côté Rust, le filtre
               active vaut true, false ou rien (NULL : pas de condition). */}
-          <label className="flex min-h-[42px] flex-[1_1_180px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm">
+          <label className="flex min-h-[42px] flex-[1_1_180px] items-center gap-2 rounded-[2px] border border-line px-3 text-sm focus-within:border-copper">
             État
             <Select
               className="min-w-0 flex-1 bg-transparent font-semibold text-ink outline-none"
@@ -663,18 +660,18 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
           onSetActive={(active) =>
             runBulk(
               () => api.setItemsActive(selected, active),
-              active ? "maintenant actif(s)" : "maintenant inactif(s)",
+              active ? ["maintenant actif", "maintenant actifs"] : ["maintenant inactif", "maintenant inactifs"],
             )
           }
-          onMove={(lessonId) => runBulk(() => api.moveItems(selected, lessonId), "déplacé(s)")}
-          onDelete={() => runBulk(() => api.deleteItems(selected), "supprimé(s)")}
+          onMove={(lessonId) => runBulk(() => api.moveItems(selected, lessonId), ["déplacé", "déplacés"])}
+          onDelete={() => runBulk(() => api.deleteItems(selected), ["supprimé", "supprimés"])}
         />
       )}
       {bulkMessage && <p className="text-sm text-muted">{bulkMessage}</p>}
       {error && <p className="error">{error}</p>}
 
-      <div className={`flex items-start gap-5 ${wide ? "" : "flex-col"}`}>
-        <section aria-label="Liste des éléments" className="flex w-full min-w-0 flex-[3_1_520px] flex-col gap-5">
+      <div className="flex flex-col">
+        <section aria-label="Liste des éléments" className="flex w-full min-w-0 flex-col gap-5">
           {!itemsLoaded ? (
             !error && (
               <Loading label="Chargement des éléments">
@@ -704,7 +701,7 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
                         </span>
                         {lessonLabel(lesson.id)}{" "}
                         <span className="font-normal text-muted">
-                          · {rows.length} élément(s) · {shortDate(lesson.date)}
+                          · {plural(rows.length, "élément", "éléments")} · {shortDate(lesson.date)}
                         </span>
                       </span>
                       {!isGrammar && (
@@ -720,20 +717,6 @@ export default function ItemsPage({ onAdd, initialFilter }: Props) {
             <ul className="border-t border-line">{shown.map(row)}</ul>
           )}
         </section>
-
-        {/* Grand écran : panneau à droite, qui reste visible pendant le défilement. */}
-        {wide && (
-          <aside aria-label="Détail de l'élément" className="side-panel flex-[1_1_300px]">
-            {opened ? (
-              detail(opened)
-            ) : (
-              <Sheet className="p-6 text-sm text-muted">
-                Choisis un élément dans la liste pour voir son détail : ses compétences, ce qui lui
-                manque pour le grade suivant et ses cartes.
-              </Sheet>
-            )}
-          </aside>
-        )}
       </div>
     </section>
   );

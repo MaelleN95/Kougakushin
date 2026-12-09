@@ -33,6 +33,7 @@ import { SkeletonLines } from "./Skeleton";
 import { isAdjectiveType } from "./AdjectiveNegativeField";
 import { isVerbType } from "./VerbFields";
 import JpText from "./JpText";
+import { plural } from "../utils";
 
 // Message affiché sous un mot signalé par Rust (list_verb_warnings).
 const VERB_WARNING_LABELS = {
@@ -314,7 +315,7 @@ function CardDetails({ word }: { word: WordProgress }) {
             {STATE_LABELS[c.state] ?? c.state}
             {c.state !== 0 &&
               ` · stabilité ${formatDays(c.stability)} · prochaine ${nextLabel(c.next_review_at)}`}
-            {` · ${c.reps} révision(s)`}
+            {` · ${plural(c.reps, "révision", "révisions")}`}
           </span>
           {c.recent_ratings.length > 0 && (
             <span className="text-muted">

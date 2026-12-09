@@ -24,6 +24,12 @@ export function shuffled<T>(list: T[]): T[] {
   return copy;
 }
 
+// "1 carte", "3 cartes", "1 234 mots" : nombre et mot accordé. En français, 0 et 1 sont
+// au singulier ("0 carte"). Seule copie de l'appli (audit F13).
+export function plural(n: number, one: string, many: string): string {
+  return `${n.toLocaleString("fr-FR")} ${n > 1 ? many : one}`;
+}
+
 // "25 nov." : date d'une leçon (AAAA-MM-JJ), lue comme date locale.
 export function shortDate(date: string): string {
   const [y, m, d] = date.split("-").map(Number);

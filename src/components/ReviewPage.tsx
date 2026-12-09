@@ -25,7 +25,7 @@ import KanjiGrid from "./KanjiGrid";
 import KanjiWords from "./KanjiWords";
 import LessonOptions from "./LessonOptions";
 import MeaningTags from "./MeaningTags";
-import { digitKey, shuffled } from "../utils";
+import { digitKey, plural, shuffled } from "../utils";
 import { formName } from "../adjectiveForms";
 import PageHeader from "./PageHeader";
 import Seal from "./Seal";
@@ -74,11 +74,6 @@ const EMPTY_TALLY: Tally = { again: 0, hard: 0, good: 0, easy: 0 };
 const DEFAULT_EXTRA_STEP = 10;
 // D73 A : au-delà, une carte "À revoir" ne revient plus dans la session en cours.
 const MAX_AGAIN_PER_SESSION = 3;
-
-// "1 carte", "3 cartes".
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n > 1 ? many : one}`;
-}
 
 // Question selon le sens de la carte (SPEC.md 3.3). compact : carte retournée, la question
 // rapetisse pour laisser la place à la réponse.
@@ -375,6 +370,13 @@ export default function ReviewPage({
   const [revealed, setRevealed] = useState(false);
   const [busy, setBusy] = useState(false); // évite une double note pendant l'appel à Rust
   const [tally, setTally] = useState<Tally>(EMPTY_TALLY);
+  // Session arrêtée avant la fin : file et position gardées pour "Reprendre" (audit F6).
+  const [interrupted, setInterrupted] = useState<{ queue: ReviewCard[]; index: number } | null>(
+    null,
+  );
+  // Cartes dues toutes leçons confondues, affichées sur l'accueil (même compte que la barre
+  // latérale). null : pas encore lu, ou lecture échouée (la ligne est alors masquée).
+  const [dueNow, setDueNow] = useState<number | null>(null);
   // Nombre de "À revoir" reçus par carte pendant la session (D73 : limite anti-boucle).
   const [againCounts, setAgainCounts] = useState<Record<number, number>>({});
   // Grades pris au début de la session, comparés à la fin (D78 A : annonce des montées).
@@ -432,6 +434,7 @@ export default function ReviewPage({
       setRevealed(false);
       setTally(EMPTY_TALLY);
       setAgainCounts({});
+      setInterrupted(null);
       setError(null);
     } catch (e) {
       setError(errorMessage(e));
@@ -468,8 +471,27 @@ export default function ReviewPage({
   // sinon on coupe la file à la carte en cours pour afficher le bilan.
   function endSession() {
     const total = Object.values(tally).reduce((sum, n) => sum + n, 0);
-    if (total === 0) setQueue(null);
-    else setQueue((q) => (q === null ? q : q.slice(0, index)));
+    if (total === 0 || queue === null) {
+      setQueue(null);
+      return;
+    }
+    setInterrupted({ queue, index });
+    setQueue(queue.slice(0, index));
+  }
+
+  // Reprise après "Terminer la session" : même file, même position, même bilan cumulé.
+  function resumeSession() {
+    if (interrupted === null) return;
+    setQueue(interrupted.queue);
+    setIndex(interrupted.index);
+    setRevealed(false);
+    setInterrupted(null);
+  }
+
+  // Retour au choix des leçons : la session arrêtée est abandonnée.
+  function backToChoice() {
+    setInterrupted(null);
+    setQueue(null);
   }
 
   // Raccourcis clavier, réinstallés à chaque carte pour lire l'état à jour.
@@ -494,6 +516,19 @@ export default function ReviewPage({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey); // nettoyage avant la prochaine pose
   }, [current, revealed, busy, againCounts, active, settings]);
+
+  // Accueil : compte des cartes dues relu à chaque retour sur le choix des leçons.
+  const choosing = queue === null;
+  useEffect(() => {
+    if (!choosing || kanjiOnly) return;
+    api
+      .getStatsOverview()
+      .then((o) => setDueNow(o.due_now))
+      .catch((e) => {
+        console.error("Compte des cartes dues non lu :", e);
+        setDueNow(null);
+      });
+  }, [choosing, kanjiOnly, active]);
 
   // Fin de session : grades qui ont monté depuis l'instantané (calcul en Rust, D52).
   const finished = queue !== null && current === null;
@@ -558,6 +593,13 @@ export default function ReviewPage({
               <LessonOptions groups={groupLessons(lessons, books, topics)} withScopes />
             </Select>
           </label>
+          {dueNow !== null && (
+            <p className="text-sm text-muted">
+              {dueNow === 0
+                ? "Aucune carte à revoir pour l'instant, toutes leçons confondues."
+                : `${plural(dueNow, "carte", "cartes")} à réviser, toutes leçons confondues.`}
+            </p>
+          )}
           <button
             className="btn-primary min-h-11 text-[15px]"
             onClick={() => startSession(extraNew)}
@@ -574,6 +616,7 @@ export default function ReviewPage({
   if (current === null) {
     const total = Object.values(tally).reduce((sum, n) => sum + n, 0);
     const found = tally.hard + tally.good + tally.easy;
+    const left = interrupted === null ? 0 : interrupted.queue.length - interrupted.index;
     return (
       <section className="space-y-7">
         <PageHeader kanji={headerKanji} title={title} />
@@ -581,12 +624,23 @@ export default function ReviewPage({
           <div className="flex items-start justify-between gap-4">
             <div className="flex flex-col gap-1">
               <h3 className="text-2xl font-semibold">
-                {total === 0 ? "Rien à réviser pour l'instant" : "Session terminée"}
+                {total === 0
+                  ? "Rien à réviser pour l'instant"
+                  : left > 0
+                    ? "Session en pause"
+                    : "Session terminée"}
               </h3>
               {total > 0 && (
                 <p className="text-sm text-muted">
                   {plural(total, "carte revue", "cartes revues")} ·{" "}
                   {plural(found, "retrouvée", "retrouvées")} · {tally.again} à revoir
+                </p>
+              )}
+              {left > 0 && (
+                <p className="text-sm font-medium">
+                  {left > 1
+                    ? `${plural(left, "carte", "cartes")} restent dans cette session.`
+                    : "1 carte reste dans cette session."}
                 </p>
               )}
             </div>
@@ -597,7 +651,12 @@ export default function ReviewPage({
           <GradeChanges changes={gradeChanges} />
 
           <div className="flex flex-wrap gap-2">
-            {moreNewAvailable && (
+            {left > 0 && (
+              <button className="btn-primary min-h-10" onClick={resumeSession}>
+                Reprendre
+              </button>
+            )}
+            {moreNewAvailable && left === 0 && (
               <button
                 className="btn-primary min-h-10"
                 onClick={() => startSession(extraNew + extraStep)}
@@ -605,18 +664,21 @@ export default function ReviewPage({
                 Apprendre {extraStep} nouvelles de plus
               </button>
             )}
-            <button
-              className={`${moreNewAvailable ? "btn" : "btn-primary"} min-h-10`}
-              onClick={() => startSession(extraNew)}
-            >
-              Nouvelle session
-            </button>
+            {/* En pause, "Nouvelle session" referait la même file : "Reprendre" la remplace. */}
+            {left === 0 && (
+              <button
+                className={`${moreNewAvailable ? "btn" : "btn-primary"} min-h-10`}
+                onClick={() => startSession(extraNew)}
+              >
+                Nouvelle session
+              </button>
+            )}
             {onShowStats && (
               <button className="btn min-h-10" onClick={onShowStats}>
                 Voir les statistiques
               </button>
             )}
-            <button className="btn min-h-10" onClick={() => setQueue(null)}>
+            <button className="btn min-h-10" onClick={backToChoice}>
               Changer de leçons
             </button>
           </div>
@@ -675,7 +737,13 @@ export default function ReviewPage({
         />
       </div>
 
-      <Sheet className="mx-auto flex w-full max-w-2xl flex-col items-center gap-6 px-12 pb-12 pt-14 text-center">
+      {/* Carte retournée : hauteur minimale commune (celle d'une carte avec exemple), pour
+          que les boutons de notation restent au même endroit d'une carte à l'autre (audit F2). */}
+      <Sheet
+        className={`mx-auto flex w-full max-w-2xl flex-col items-center gap-6 px-12 pb-12 pt-14 text-center ${
+          revealed ? "min-h-[500px]" : ""
+        }`}
+      >
         {grade && (
           <div className="absolute right-5 top-5 flex flex-col items-center gap-1">
             <Seal kanji={GRADES[grade].kanji} size={40} label={`Grade : ${gradeText(grade)}`} />

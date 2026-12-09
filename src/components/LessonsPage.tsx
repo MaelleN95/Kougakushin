@@ -1,6 +1,7 @@
 // Écran des leçons (D127 A) : arborescence manuel > topic > leçon, et un panneau de formulaire.
-// Grand écran : le panneau est à droite (par défaut, "Nouvelle leçon"). Écran étroit : il
-// s'ouvre sous la ligne cliquée, comme dans Éléments et Kanji.
+// Grand écran : le panneau est à droite ; vide, il invite à choisir une leçon (le formulaire
+// "Nouvelle leçon" ne s'ouvre que par son bouton, audit F16). Écran étroit : il s'ouvre sous
+// la ligne cliquée, comme dans Éléments et Kanji.
 // Ordre des topics et des leçons : celui de groupLessons (le plus récent d'abord), commun à
 // tous les écrans.
 
@@ -10,7 +11,7 @@ import { groupLabel, groupLessons, type LessonGroup, type TopicSection } from ".
 import { pageKanji } from "../pages";
 import type { Book, Item, Lesson, Topic } from "../types";
 import { WIDE_QUERY, useMediaQuery } from "../useMediaQuery";
-import { emptyToNull, shortDate, todayLocal } from "../utils";
+import { emptyToNull, plural, shortDate, todayLocal } from "../utils";
 import DatePicker from "./DatePicker";
 import PageHeader from "./PageHeader";
 import Sheet from "./Sheet";
@@ -31,16 +32,16 @@ type Props = {
 // "30 mots · 6 kanji · 4 points de grammaire" ; null si la leçon est vide.
 function countsText(items: Item[]): string | null {
   const n = (kind: Item["content"]["kind"]) => items.filter((i) => i.content.kind === kind).length;
-  const plural = (count: number, word: string, words: string) => (count > 0 ? `${count} ${count > 1 ? words : word}` : null);
+  const count = (total: number, word: string, words: string) =>
+    total > 0 ? plural(total, word, words) : null;
   const parts = [
-    plural(n("vocab"), "mot", "mots"),
-    plural(n("kanji"), "kanji", "kanji"),
-    plural(n("grammar"), "point de grammaire", "points de grammaire"),
+    count(n("vocab"), "mot", "mots"),
+    count(n("kanji"), "kanji", "kanji"),
+    count(n("grammar"), "point de grammaire", "points de grammaire"),
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
-const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? "s" : ""}`;
 // Lien discret (Renommer, Modifier) : texte cuivre, zone de clic confortable.
 const LINK = "min-h-9 px-2.5 text-[13px] font-medium text-copper hover:text-ink";
 // Bouton d'ajout en pointillés (+ Ajouter un topic, + Nouveau manuel).
@@ -54,9 +55,9 @@ export default function LessonsPage({ onShowItems }: Props) {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const wide = useMediaQuery(WIDE_QUERY);
-  // Sur grand écran, le panneau n'est jamais vide : "Nouvelle leçon" par défaut.
+  // Panneau ouvert : rien au départ, sur grand écran comme sur écran étroit.
   const [chosen, setChosen] = useState<Panel | null>(null);
-  const panel: Panel | null = chosen ?? (wide ? { kind: "lesson", id: null } : null);
+  const panel: Panel | null = chosen;
   // Sections repliées : clé "t<id>" pour un topic, "b<id>" pour les leçons hors topic.
   const [folded, setFolded] = useState<Set<string>>(new Set());
 
@@ -121,8 +122,8 @@ export default function LessonsPage({ onShowItems }: Props) {
           books={books}
           topics={topics}
           counts={lesson ? countsText(items.filter((i) => i.lesson_id === lesson.id)) : null}
-          canCancel={!wide || lesson !== null}
-          focus={chosen !== null} // pas sur le panneau ouvert d'office
+          canCancel
+          focus
           onSaved={(id) => done({ kind: "lesson", id })}
           onDeleted={() => done(null)}
           onCancel={close}
@@ -157,7 +158,7 @@ export default function LessonsPage({ onShowItems }: Props) {
 
   const topicCount = topics.length;
   const subtitle = loaded
-    ? [plural(books.length, "manuel"), plural(topicCount, "topic"), plural(lessons.length, "leçon")].join(" · ")
+    ? [plural(books.length, "manuel", "manuels"), plural(topicCount, "topic", "topics"), plural(lessons.length, "leçon", "leçons")].join(" · ")
     : undefined;
 
   const header = (
@@ -277,7 +278,7 @@ export default function LessonsPage({ onShowItems }: Props) {
                         ) : (
                           "Hors topic"
                         )}
-                        <span className="font-normal text-muted"> · {section.lessons.length === 0 ? "aucune leçon" : plural(section.lessons.length, "leçon")}</span>
+                        <span className="font-normal text-muted"> · {section.lessons.length === 0 ? "aucune leçon" : plural(section.lessons.length, "leçon", "leçons")}</span>
                       </span>
                     </button>
                     {topic && (
@@ -349,9 +350,16 @@ export default function LessonsPage({ onShowItems }: Props) {
       {error && <p className="error">{error}</p>}
       <div className={`flex items-start gap-6 ${wide ? "" : "flex-col"}`}>
         {tree}
-        {wide && panel && (
+        {wide && (
           <aside aria-label="Formulaire" className="side-panel flex-[2_1_300px]">
-            {panelContent(panel)}
+            {panel ? (
+              panelContent(panel)
+            ) : (
+              <p className="text-sm text-muted">
+                Choisis une leçon pour voir son contenu ou la modifier, ou crée-en une avec
+                "Nouvelle leçon".
+              </p>
+            )}
           </aside>
         )}
       </div>

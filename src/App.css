@@ -453,6 +453,11 @@ option:focus-visible {
   .field {
     @apply w-full rounded-[2px] border border-line bg-sheet px-3 py-2 text-ink outline-none placeholder:text-muted focus:border-copper;
   }
+  /* Champ souligné de cuivre : style unique des champs du formulaire d'ajout (audit F8).
+     Au focus, le soulignement s'épaissit (ombre intérieure) sans décaler la mise en page. */
+  .field-line {
+    @apply min-h-12 w-full rounded-t-xs border-0 border-b-2 border-copper bg-sheet px-3 text-ink outline-none placeholder:font-normal placeholder:text-muted focus:shadow-[inset_0_-2px_0_var(--k-copper)];
+  }
   .btn {
     @apply rounded-[2px] border border-line px-3 py-1.5 text-sm text-ink hover:bg-raised disabled:opacity-50 disabled:hover:bg-transparent;
   }

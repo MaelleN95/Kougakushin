@@ -1,5 +1,9 @@
 // Cases à cocher des leçons, groupées par manuel puis par topic (Traduction, Conversation).
 // La case d'un manuel (D30) ou d'un topic (D62) coche ou décoche toutes ses leçons d'un coup.
+// Manuels repliés au départ (audit F18) : la liste dépliée faisait plus de 20 lignes et
+// repoussait le bouton de lancement hors de l'écran. Le compte des leçons cochées reste visible.
+
+import { useState } from "react";
 
 import {
   groupLabel,
@@ -8,6 +12,7 @@ import {
   type LessonGroup,
 } from "../lessonGroups";
 import type { Lesson } from "../types";
+import { plural } from "../utils";
 import { Loading, Skeleton } from "./Skeleton";
 
 type Props = {
@@ -17,6 +22,17 @@ type Props = {
 };
 
 export default function LessonPicker({ groups, selected, onChange }: Props) {
+  // Manuels dépliés, par clé de groupe (id du manuel, ou "none" pour les leçons sans manuel).
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  function toggleOpen(key: string) {
+    setOpen((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
   function toggleLesson(id: number) {
     onChange(selected.includes(id) ? selected.filter((l) => l !== id) : [...selected, id]);
   }
@@ -75,23 +91,47 @@ export default function LessonPicker({ groups, selected, onChange }: Props) {
           ))}
         </Loading>
       )}
-      {groups?.map((group) => (
-        <div key={group.book?.id ?? "none"} className="space-y-1">
-          {groupBox(groupLessonList(group), groupLabel(group), "")}
-          {group.sections.map((section) =>
-            section.topic ? (
-              // Topic : sa case, puis ses leçons un cran plus loin.
-              <div key={`topic-${section.topic.id}`} className="space-y-1">
-                {groupBox(section.lessons, sectionLabel(section), "ml-6")}
-                {section.lessons.map((lesson) => lessonBox(lesson, "ml-12"))}
-              </div>
-            ) : (
-              // Leçons hors topic : directement sous le manuel.
-              section.lessons.map((lesson) => lessonBox(lesson, "ml-6"))
-            ),
-          )}
-        </div>
-      ))}
+      {groups?.map((group) => {
+        const key = String(group.book?.id ?? "none");
+        const lessons = groupLessonList(group);
+        const isOpen = open.has(key);
+        const checkedCount = lessons.filter((l) => selected.includes(l.id)).length;
+        return (
+          <div key={key} className="space-y-1">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                aria-label={`${isOpen ? "Replier" : "Déplier"} ${groupLabel(group)}`}
+                onClick={() => toggleOpen(key)}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-xs text-muted hover:text-ink"
+              >
+                <span aria-hidden="true" className={`transition-transform ${isOpen ? "" : "-rotate-90"}`}>
+                  ▼
+                </span>
+              </button>
+              {groupBox(lessons, groupLabel(group), "")}
+              <span className="text-xs text-muted">
+                {checkedCount > 0
+                  ? `${plural(checkedCount, "cochée", "cochées")} sur ${lessons.length}`
+                  : plural(lessons.length, "leçon", "leçons")}
+              </span>
+            </div>
+            {isOpen && group.sections.map((section) =>
+              section.topic ? (
+                // Topic : sa case, puis ses leçons un cran plus loin.
+                <div key={`topic-${section.topic.id}`} className="space-y-1">
+                  {groupBox(section.lessons, sectionLabel(section), "ml-15")}
+                  {section.lessons.map((lesson) => lessonBox(lesson, "ml-21"))}
+                </div>
+              ) : (
+                // Leçons hors topic : directement sous le manuel.
+                section.lessons.map((lesson) => lessonBox(lesson, "ml-15"))
+              ),
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

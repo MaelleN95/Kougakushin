@@ -48,9 +48,6 @@ const VOCAB_TYPES = (Object.keys(WORD_TYPE_LABELS) as WordType[]).filter((t) => 
 
 // Styles du formulaire, repris de la maquette de la page d'ajout.
 const LABEL = "flex flex-col gap-1.5 text-[13px] font-semibold";
-// Kana et romaji : champs principaux, soulignés de cuivre.
-const MAIN_FIELD =
-  "min-h-12 w-full rounded-t-xs border-0 border-b-2 border-copper bg-sheet px-3 text-ink outline-none placeholder:font-normal placeholder:text-muted";
 const KBD = "text-[11px] font-medium opacity-75";
 
 // Bouton d'un groupe à choix unique : aria-pressed dit aux lecteurs d'écran lequel est choisi.
@@ -132,6 +129,8 @@ export default function ItemForm({
   const [helpOpen, setHelpOpen] = useState(false);
   // Mots déjà présents avec les mêmes kana (D93) : alerte seulement, l'ajout reste possible.
   const [sameKana, setSameKana] = useState<SameKanaWord[]>([]);
+  // Vrai si la recherche de doublons a échoué : on le dit, pour ne pas se croire protégée.
+  const [sameKanaFailed, setSameKanaFailed] = useState(false);
   // Forme négative d'un adjectif saisie à la main (D58) ; null = forme calculée par Rust.
   const [negative, setNegative] = useState<string | null>(null);
   // En modification, la correction déjà enregistrée doit être lue avant d'être renvoyée :
@@ -155,7 +154,7 @@ export default function ItemForm({
         setNegativeLoaded(true);
       })
       // Lecture impossible : negativeLoaded reste faux, la correction éventuelle est conservée.
-      .catch(() => {});
+      .catch((e) => console.error("Forme négative non relue :", e));
   }, [editingId, editingAdjective]);
 
   // Création : le parent garde la leçon et le mode choisis.
@@ -165,13 +164,14 @@ export default function ItemForm({
 
   // Alerte de doublon (D93), cherchée par Rust 250 ms après la dernière frappe : pas une
   // requête par touche. `cancelled` écarte une réponse arrivée après une frappe plus récente.
-  // Une erreur ici est ignorée : l'alerte est une aide, et le vrai doublon (mêmes kana,
-  // kanji et sens) est de toute façon refusé à l'enregistrement (D21).
+  // Une erreur ici ne bloque pas la saisie (le vrai doublon, mêmes kana, kanji et sens, est
+  // refusé à l'enregistrement, D21), mais elle est signalée sous le champ (audit F12).
   const isWord = kind === "vocab" || kind === "verb";
   useEffect(() => {
     const value = kana.trim();
     if (!isWord || value === "") {
       setSameKana([]);
+      setSameKanaFailed(false);
       return;
     }
     let cancelled = false;
@@ -179,10 +179,15 @@ export default function ItemForm({
       api
         .listSameKana(value, editingId)
         .then((words) => {
-          if (!cancelled) setSameKana(words);
+          if (cancelled) return;
+          setSameKana(words);
+          setSameKanaFailed(false);
         })
-        .catch(() => {
-          if (!cancelled) setSameKana([]);
+        .catch((e) => {
+          if (cancelled) return;
+          console.error("Recherche de doublons impossible :", e);
+          setSameKana([]);
+          setSameKanaFailed(true);
         });
     }, 250);
     return () => {
@@ -193,6 +198,11 @@ export default function ItemForm({
 
   // Pour remettre le curseur dans le premier champ après un ajout.
   const firstField = useRef<HTMLInputElement>(null);
+  // Curseur dans le premier champ dès l'ouverture et à chaque changement de mode (audit F7) :
+  // la page sert à la saisie en série, on doit pouvoir taper tout de suite.
+  useEffect(() => {
+    firstField.current?.focus();
+  }, [kind]);
   // Vrai quand l'envoi en cours doit fermer la page (Ctrl Entrée ou "Ajouter et fermer").
   const closeAfterSave = useRef(false);
 
@@ -330,7 +340,7 @@ export default function ItemForm({
             </button>
           ))}
         </div>
-        <label className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xs border border-line px-2.5 text-[13px] text-muted">
+        <label className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xs border border-line px-2.5 text-[13px] text-muted focus-within:border-copper">
           Leçon
           <Select
             className="bg-night text-[13px] font-semibold text-ink outline-none"
@@ -354,7 +364,7 @@ export default function ItemForm({
                   Kanji
                   <input
                     ref={firstField}
-                    className={`${MAIN_FIELD} font-jp text-2xl`}
+                    className="field-line font-jp text-2xl"
                     placeholder="un caractère, ex. 食"
                     value={character}
                     onChange={(e) => setCharacter(e.target.value)}
@@ -367,7 +377,7 @@ export default function ItemForm({
                 <label className={LABEL}>
                   Lectures on <span className="font-normal text-muted">(en katakana)</span>
                   <input
-                    className="field font-jp"
+                    className="field-line font-jp"
                     placeholder="ex. ショク、ジキ"
                     value={onReadings}
                     onChange={(e) => setOnReadings(e.target.value)}
@@ -376,7 +386,7 @@ export default function ItemForm({
                 <label className={LABEL}>
                   Lectures kun <span className="font-normal text-muted">(en hiragana)</span>
                   <input
-                    className="field font-jp"
+                    className="field-line font-jp"
                     placeholder="ex. た.べる、く.う"
                     value={kunReadings}
                     onChange={(e) => setKunReadings(e.target.value)}
@@ -395,7 +405,7 @@ export default function ItemForm({
                 Titre
                 <input
                   ref={firstField}
-                  className="field font-jp"
+                  className="field-line font-jp"
                   placeholder="ex. 〜ています"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
@@ -404,7 +414,7 @@ export default function ItemForm({
               <label className={LABEL}>
                 Explication
                 <textarea
-                  className="field"
+                  className="field-line py-2"
                   rows={3}
                   value={explanation}
                   onChange={(e) => setExplanation(e.target.value)}
@@ -420,7 +430,7 @@ export default function ItemForm({
                     <input
                       ref={firstField}
                       autoComplete="off"
-                      className={`${MAIN_FIELD} font-jp text-xl`}
+                      className="field-line font-jp text-xl"
                       placeholder="ex. たべる"
                       value={kana}
                       onChange={(e) => handleKanaChange(e.target.value)}
@@ -430,7 +440,7 @@ export default function ItemForm({
                     Romaji
                     <input
                       autoComplete="off"
-                      className={`${MAIN_FIELD} text-[17px]`}
+                      className="field-line text-[17px]"
                       placeholder="ex. taberu, KO-HI-"
                       value={romaji}
                       onChange={(e) => handleRomajiChange(e.target.value)}
@@ -460,6 +470,11 @@ export default function ItemForm({
                     Les kana contiennent encore des lettres latines : vérifie le romaji.
                   </p>
                 )}
+                {sameKanaFailed && (
+                  <p role="status" className="text-xs text-muted">
+                    Vérification des doublons indisponible pour l'instant.
+                  </p>
+                )}
                 {sameKana.length > 0 && (
                   <SameKanaAlert kana={kana.trim()} words={sameKana} lessonGroups={lessonGroups} />
                 )}
@@ -470,7 +485,8 @@ export default function ItemForm({
                   Kanji <span className="font-normal text-muted">(facultatif)</span>
                 </span>
                 <input
-                  className="field font-jp text-lg"
+                  className="field-line font-jp text-lg"
+                  placeholder="ex. 食べる"
                   value={kanji}
                   onChange={(e) => setKanji(e.target.value)}
                 />
@@ -528,7 +544,7 @@ export default function ItemForm({
               <label className={LABEL}>
                 Exemple en japonais
                 <input
-                  className="field font-jp"
+                  className="field-line font-jp"
                   value={exampleJp}
                   onChange={(e) => setExampleJp(e.target.value)}
                 />
@@ -536,7 +552,7 @@ export default function ItemForm({
               <label className={LABEL}>
                 Traduction
                 <input
-                  className="field"
+                  className="field-line"
                   value={exampleFr}
                   onChange={(e) => setExampleFr(e.target.value)}
                 />

@@ -126,10 +126,11 @@ export default function GrammarPage({ onShowGrammarItems, guard, onChallengeRunn
           </button>
         }
       />
-      {/* Fixe en haut au défilement : fond plein, sinon le contenu passe dessous en transparence. */}
+      {/* Fixe en haut au défilement : fond plein, sinon le contenu passe dessous en transparence.
+          En fenêtre étroite, les onglets passent à la ligne au lieu de défiler hors de vue (audit F10). */}
       <nav
         aria-label="Rubriques de grammaire"
-        className="sticky top-0 z-20 -mt-3 flex gap-1 overflow-x-auto border-b border-line-soft bg-night"
+        className="sticky top-0 z-20 -mt-3 flex flex-wrap gap-x-1 border-b border-line-soft bg-night"
       >
         {TABS.map((t) => (
           <button

@@ -75,12 +75,12 @@ export default function App() {
   const closeAdd = useCallback(() => setPage(returnTo.current), []);
 
   // Thème enregistré (D82), appliqué au démarrage. En cas d'erreur, le thème sombre
-  // par défaut d'App.css reste en place : rien à afficher.
+  // par défaut d'App.css reste en place : rien à afficher, mais l'erreur est journalisée.
   useEffect(() => {
     api
       .getSettings()
       .then((s) => applyTheme(s.theme))
-      .catch(() => {});
+      .catch((e) => console.error("Thème non lu :", e));
   }, []);
 
   // Dictionnaire des info-bulles du contenu (D164 A) : tes mots et le carnet de règles.

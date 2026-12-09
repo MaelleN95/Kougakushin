@@ -59,6 +59,11 @@ type Props = {
   onOpenModule: (kind: ChallengeKind) => void; // ouvre l'onglet où cocher les parties du défi
 };
 
+// Un défi se joue s'il a des questions (ou, pour "erreurs", des réponses ratées à reprendre).
+function isPlayable(c: ChallengeSummary): boolean {
+  return c.kind === "errors" ? c.failed_count > 0 : c.question_count > 0;
+}
+
 export default function ChallengesTab({ autoStart, onAutoStarted, onRunningChange, onOpenModule }: Props) {
   const [list, setList] = useState<ChallengeSummary[] | null>(null);
   const [screen, setScreen] = useState<Screen>({ mode: "list" });
@@ -190,6 +195,15 @@ export default function ChallengesTab({ autoStart, onAutoStarted, onRunningChang
     );
   }
 
+  // Défi conseillé : les erreurs à retravailler s'il y en a, sinon le premier défi jouable
+  // sans sceau, sinon le premier jouable.
+  const playables = list.filter(isPlayable);
+  const suggested = (
+    playables.find((c) => c.kind === "errors") ??
+    playables.find((c) => !c.seal) ??
+    playables[0]
+  )?.kind;
+
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1 rounded-[3px] border border-line bg-raised px-4 py-3.5">
@@ -203,7 +217,7 @@ export default function ChallengesTab({ autoStart, onAutoStarted, onRunningChang
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
         {list.map((c) => {
           const info = CHALLENGES[c.kind];
-          const playable = c.kind === "errors" ? c.failed_count > 0 : c.question_count > 0;
+          const playable = isPlayable(c);
           const detail =
             c.kind === "errors"
               ? `${c.failed_count} à retravailler`
@@ -235,7 +249,8 @@ export default function ChallengesTab({ autoStart, onAutoStarted, onRunningChang
               {playable ? (
                 <button
                   type="button"
-                  className="btn-primary min-h-10 px-4"
+                  // Un seul bouton plein : celui du défi conseillé (audit F15).
+                  className={`${c.kind === suggested ? "btn-primary" : "btn"} min-h-10 px-4`}
                   disabled={busy}
                   onClick={() => launch(c.kind)}
                 >

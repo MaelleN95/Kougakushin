@@ -23,7 +23,7 @@ import type {
 import PageHeader from "./PageHeader";
 import Seal from "./Seal";
 import Sheet from "./Sheet";
-import { Loading, Skeleton, SkeletonLines } from "./Skeleton";
+import { AiProgress, Loading, Skeleton, SkeletonLines, useAiWait } from "./Skeleton";
 import { pageKanji } from "../pages";
 import JpText from "./JpText";
 
@@ -61,6 +61,10 @@ export default function ConversationPage() {
   const [answer, setAnswer] = useState("");
   const [summary, setSummary] = useState<ConversationSummary | null>(null);
   const [waiting, setWaiting] = useState<"start" | "reply" | "end" | null>(null);
+  // Attentes de l'IA (audit F5) : l'écran d'attente reste le temps que la barre finisse.
+  const startWait = useAiWait(waiting === "start");
+  const replyWait = useAiWait(waiting === "reply");
+  const endWait = useAiWait(waiting === "end");
   const [error, setError] = useState<string | null>(null);
   // Aides de l'en-tête (D123 A) : traductions de tous les messages du partenaire,
   // indice du dernier seulement (le seul utile pour répondre).
@@ -220,13 +224,15 @@ export default function ConversationPage() {
   const kanji = pageKanji("conversation");
 
   // --- L'IA prépare la situation : forme de la conversation à venir ---
-  if (start === null && waiting === "start") {
+  if (startWait.visible) {
     return (
       <section className="space-y-6">
         <PageHeader kanji={kanji} title="Conversation" subtitle={`Leçons : ${lessonsText}`} />
         <Loading label="L'IA prépare la situation" className={`${COLUMN} gap-4`}>
           <SkeletonLines lines={2} />
           <PartnerSkeleton />
+          {/* Durées de Conversation estimées sur celles de Traduction, pas encore mesurées. */}
+          <AiProgress expectedSeconds={25} done={startWait.done} />
         </Loading>
       </section>
     );
@@ -286,7 +292,7 @@ export default function ConversationPage() {
   );
 
   // --- Bilan en préparation : forme des trois feuilles du bilan ---
-  if (waiting === "end") {
+  if (endWait.visible) {
     return (
       <section className="space-y-6">
         {header()}
@@ -297,6 +303,7 @@ export default function ConversationPage() {
               <SkeletonLines lines={lines} />
             </div>
           ))}
+          <AiProgress expectedSeconds={40} done={endWait.done} />
         </Loading>
       </section>
     );
@@ -345,6 +352,11 @@ export default function ConversationPage() {
   // --- Conversation en cours ---
   const lastPartner = entries.map((e) => e.role).lastIndexOf("assistant");
   const lastMessage = lastPartner >= 0 ? entries[lastPartner] : null;
+  // Pendant que la barre finit, la réponse qui vient d'arriver reste masquée (audit F5).
+  const shownEntries =
+    replyWait.visible && replyWait.done && entries[entries.length - 1]?.role === "assistant"
+      ? entries.slice(0, -1)
+      : entries;
   return (
     <section className="flex min-h-[calc(100vh-4.5rem)] flex-col gap-6">
       {header(
@@ -379,7 +391,7 @@ export default function ConversationPage() {
       </div>
 
       <section aria-label="Échanges" className={`${COLUMN} gap-4`}>
-        {entries.map((entry, i) =>
+        {shownEntries.map((entry, i) =>
           entry.role === "assistant" ? (
             <div key={i} className="flex max-w-[92%] flex-col gap-1.5 self-start sm:max-w-[80%]">
               <span className="text-xs text-muted">Partenaire</span>
@@ -426,9 +438,10 @@ export default function ConversationPage() {
             </div>
           ),
         )}
-        {waiting === "reply" && (
-          <Loading label="L'IA répond" className="flex w-full flex-col">
+        {replyWait.visible && (
+          <Loading label="L'IA répond" className="flex w-full flex-col gap-3">
             <PartnerSkeleton />
+            <AiProgress expectedSeconds={25} done={replyWait.done} />
           </Loading>
         )}
         {/* Marge de défilement : le dernier message s'arrête au-dessus du champ collé en bas. */}

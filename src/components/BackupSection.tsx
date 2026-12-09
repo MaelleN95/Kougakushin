@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { api, errorMessage } from "../api";
 import SettingRow, { SettingSection } from "./SettingRow";
+import { plural } from "../utils";
 
 type Props = {
   onImported: () => void; // pour recharger les réglages affichés
@@ -43,10 +44,12 @@ export default function BackupSection({ onImported }: Props) {
       const report = await api.importData();
       if (report !== null) {
         setMessage(
-          `Import terminé : ${report.books} manuel(s), ${report.topics} topic(s), ` +
-            `${report.lessons} leçon(s), ` +
-            `${report.items} élément(s), ` +
-            `${report.cards} carte(s), ${report.review_logs} révision(s). ` +
+          `Import terminé : ${plural(report.books, "manuel", "manuels")}, ` +
+            `${plural(report.topics, "topic", "topics")}, ` +
+            `${plural(report.lessons, "leçon", "leçons")}, ` +
+            `${plural(report.items, "élément", "éléments")}, ` +
+            `${plural(report.cards, "carte", "cartes")}, ` +
+            `${plural(report.review_logs, "révision", "révisions")}. ` +
             `Copie de tes anciennes données : ${report.safety_backup}`,
         );
         onImported();

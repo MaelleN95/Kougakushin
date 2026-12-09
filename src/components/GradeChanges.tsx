@@ -6,6 +6,7 @@ import { GRADES, GRADE_ORDER } from "../grades";
 import type { Grade, GradeChange } from "../types";
 import GradeName from "./GradeName";
 import JpText from "./JpText";
+import { plural } from "../utils";
 
 // Petite pastille de couleur et grade en toutes lettres.
 export function GradeChip({ grade }: { grade: Grade }) {
@@ -15,10 +16,6 @@ export function GradeChip({ grade }: { grade: Grade }) {
       <GradeName grade={grade} />
     </span>
   );
-}
-
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n > 1 ? many : one}`;
 }
 
 function isUp(change: GradeChange): boolean {

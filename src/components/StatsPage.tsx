@@ -17,15 +17,12 @@ import UiText from "./UiText";
 import Sheet from "./Sheet";
 import { Loading, Skeleton } from "./Skeleton";
 import { pageKanji } from "../pages";
+import { plural } from "../utils";
 
 type Props = {
   onTranslate?: () => void; // bouton du bloc "Prochaine étape" (D113 A)
   onShowItems?: () => void; // "Voir chaque mot et son grade" (D116 A)
 };
-
-function plural(n: number, one: string, many: string): string {
-  return `${n.toLocaleString("fr-FR")} ${n > 1 ? many : one}`;
-}
 
 // "1er juin" : date "AAAA-MM-JJ" lue comme date locale.
 function longDate(date: string): string {

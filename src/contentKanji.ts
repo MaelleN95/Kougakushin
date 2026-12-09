@@ -101,7 +101,7 @@ let pending: Promise<void> | null = null;
 export function reloadContent(): Promise<void> {
   pending ??= load()
     .then(publish)
-    .catch(() => {})
+    .catch((e) => console.error("Dictionnaire des info-bulles non rechargé :", e))
     .finally(() => {
       pending = null;
     });

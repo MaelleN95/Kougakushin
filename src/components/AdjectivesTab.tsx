@@ -157,7 +157,7 @@ function MyAdjectives({ adjectives, parts }: { adjectives: AdjectiveForms[]; par
         </p>
       </div>
       {adjectives.length === 0 ? (
-        <p className="text-sm text-muted">Aucun adjectif activé dans ta base.</p>
+        <p className="text-sm text-muted">Aucun adjectif actif dans ta base.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] border-collapse text-sm">

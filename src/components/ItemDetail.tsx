@@ -101,7 +101,7 @@ export default function ItemDetail(props: Props) {
       </div>
       {content.kind !== "grammar" && <MeaningTags meanings={content.meanings} />}
       <p className="text-[13px] text-muted">
-        {[typeLabel, lessonLabel, grade && <GradeName key="grade" grade={grade} />, !item.active && "désactivé"]
+        {[typeLabel, lessonLabel, grade && <GradeName key="grade" grade={grade} />, !item.active && "inactif"]
           .filter((part) => part)
           .map((part, i) => (
             <span key={i}>

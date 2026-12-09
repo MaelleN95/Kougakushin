@@ -45,7 +45,7 @@ export default function KanjiWords({ character, rows = false }: { character: str
             </span>
             <span className="text-sm text-muted">
               {w.meanings.join(", ")}
-              {!w.active && " · désactivé"}
+              {!w.active && " · inactif"}
             </span>
           </li>
         ))}
@@ -55,7 +55,7 @@ export default function KanjiWords({ character, rows = false }: { character: str
   return (
     <ul className="space-y-0.5 text-sm">
       {words.map((w) => (
-        // Mot désactivé : grisé, il ne sort pas encore en révision.
+        // Mot inactif : grisé, il ne sort pas encore en révision.
         <li key={w.id} className={w.active ? "" : "text-muted"}>
           <span className="text-base">{w.kanji}</span>
           <span className="ml-2 text-muted">{w.kana}</span>

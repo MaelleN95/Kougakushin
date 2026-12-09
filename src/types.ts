@@ -345,7 +345,7 @@ export type ConversationStart = {
   theme_id: string;
   theme_label: string;
   scenario: string; // présentation de la situation, en français
-  limited_vocabulary: boolean; // peu de mots activés : conversations très simples
+  limited_vocabulary: boolean; // peu de mots actifs : conversations très simples
   message: AssistantMessage;
 };
 

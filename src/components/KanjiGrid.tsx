@@ -72,7 +72,7 @@ export default function KanjiGrid({ headerKanji, title, actions, lessonGroups }:
   const subtitle =
     kanji === null
       ? undefined
-      : `${activeCount} kanji activé${activeCount > 1 ? "s" : ""} · ${
+      : `${activeCount} kanji actif${activeCount > 1 ? "s" : ""} · ${
           dueCount === 0 ? "rien à réviser" : `${dueCount} à réviser`
         }`;
   const header = <PageHeader kanji={headerKanji} title={title} subtitle={subtitle} actions={actions} />;
@@ -146,7 +146,7 @@ export default function KanjiGrid({ headerKanji, title, actions, lessonGroups }:
             </span>
             <span className="flex items-center gap-1.5">
               <span aria-hidden="true" className="h-3 w-3 border border-line bg-raised opacity-60" />
-              Estompé : désactivé (leçon pas encore vue)
+              Estompé : inactif (leçon pas encore vue)
             </span>
           </div>
         </section>
@@ -178,7 +178,7 @@ function KanjiTile({
   const description = [
     k.character,
     k.meanings.join(", "),
-    k.active ? (grade ? `grade ${gradeText(grade)}` : null) : "désactivé",
+    k.active ? (grade ? `grade ${gradeText(grade)}` : null) : "inactif",
     due ? "à revoir maintenant" : null,
   ]
     .filter((part) => part)
@@ -224,7 +224,7 @@ function KanjiDetail({ kanji: k, grade, lesson }: { kanji: KanjiProgress; grade:
         </div>
       </div>
       <p className="text-[13px] text-muted">
-        {[lesson, k.active ? STATUS_TEXT[k.status] : "désactivé (leçon pas encore vue)"].join(" · ")}
+        {[lesson, k.active ? STATUS_TEXT[k.status] : "inactif (leçon pas encore vue)"].join(" · ")}
       </p>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
         <dt className="text-sm text-muted">On</dt>

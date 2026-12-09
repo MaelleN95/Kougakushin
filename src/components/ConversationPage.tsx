@@ -372,7 +372,7 @@ export default function ConversationPage() {
         <p className="text-sm text-muted">{start.scenario}</p>
         {start.limited_vocabulary && (
           <p className="bg-warn-soft px-3 py-2 text-sm text-warn">
-            Vocabulaire encore limité (moins de 30 mots activés) : la conversation restera très
+            Vocabulaire encore limité (moins de 30 mots actifs) : la conversation restera très
             simple, et l'IA adaptera la situation à ce que tu sais dire.
           </p>
         )}

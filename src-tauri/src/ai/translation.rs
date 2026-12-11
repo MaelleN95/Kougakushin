@@ -17,7 +17,7 @@ use super::knowledge_prompt::{
 };
 use super::to_french::to_french;
 use super::usage::{UsageContext, record_usage, word_notes};
-use crate::conjugation::is_copula;
+use crate::conjugation::{VerbForm, is_copula};
 use crate::error::AppError;
 use crate::items::{self, Knowledge};
 use crate::settings;
@@ -524,7 +524,8 @@ const SENSE_CHECK_PROMPT: &str = "Tu es un professeur de japonais natif. On te d
     \"absurd\" si elle associe des choses sans rapport ou affirme une chose évidemment fausse \
     (ex. マエル は フランスご です : une personne n'\"est\" pas une langue ; \
     にほん は ドイツご です か) ; \"incorrect\" si elle contient une faute de grammaire ou \
-    d'écriture (ex. です です, とうきょう に です, ほてる au lieu de ホテル).\n\
+    d'écriture (ex. です です, とうきょう に です, できる です au lieu de できます, ほてる au \
+    lieu de ホテル).\n\
     Vérifie toujours le verbe d'existence : un animal ou une personne (いぬ, ねこ, こども, \
     ひと...) avec あります est \"incorrect\" (il faut います), un objet ou une plante avec \
     います aussi (il faut あります). Une énumération qui mêle un être vivant et une chose avec \
@@ -569,6 +570,33 @@ async fn is_sensible(ollama: &Ollama, model: &str, japanese: &str) -> Result<boo
 // "(Note: ...)") ou "/" entre deux variantes. Rejetée comme une phrase fautive.
 fn has_foreign_text(japanese: &str) -> bool {
     japanese.contains('/') || japanese.chars().any(|c| c.is_ascii_alphabetic())
+}
+
+// Verbe conjugué suivi de です : できる です, たべます です, いきません です. Faute de débutant
+// que le contrôle de sens laissait passer (2026-12-11 : アラビアご が できる です か ; avant :
+// いく です, たべません です). Seules mes formes connues sont cherchées (tableaux de mes
+// verbes) ; たべない です et たべたい です restent justes (formes en い, non cherchées).
+fn verb_then_desu(japanese: &str, knowledge: &Knowledge) -> bool {
+    let compact = normalize_japanese(japanese, knowledge);
+    knowledge
+        .conjugations
+        .iter()
+        .filter(|table| table.first().is_some_and(|dico| !is_copula(&dico.kana)))
+        .flatten()
+        .filter(|f| {
+            matches!(
+                f.form,
+                VerbForm::Dictionary
+                    | VerbForm::Masu
+                    | VerbForm::Masen
+                    | VerbForm::Mashita
+                    | VerbForm::Ta
+            )
+        })
+        .any(|f| {
+            let kana: String = f.kana.chars().filter(|c| !c.is_whitespace()).collect();
+            compact.contains(&format!("{kana}です"))
+        })
 }
 
 // Mots au-delà desquels une phrase est jugée emballée (la consigne en demande 3 à 8).
@@ -643,7 +671,10 @@ async fn generate_japanese(
             .any(|p| normalize_japanese(p, knowledge) == normalized)
         {
             Some(Flaw::Repeated)
-        } else if has_foreign_text(&japanese) || !is_sensible(ollama, model, &japanese).await? {
+        } else if has_foreign_text(&japanese)
+            || verb_then_desu(&japanese, knowledge)
+            || !is_sensible(ollama, model, &japanese).await?
+        {
             Some(Flaw::Absurd)
         } else {
             None
@@ -1354,6 +1385,32 @@ mod tests {
     }
 
     #[test]
+    fn verbe_suivi_de_desu_rejete() {
+        let mut k = knowledge();
+        k.conjugations = vec![
+            crate::conjugation::conjugate("できる", None, crate::conjugation::VerbType::Ru)
+                .unwrap(),
+            crate::conjugation::conjugate(
+                "たべる",
+                Some("食べる"),
+                crate::conjugation::VerbType::Ru,
+            )
+            .unwrap(),
+        ];
+        // Cas réel du 2026-12-11.
+        assert!(verb_then_desu(
+            "せんせい は アラビアご が できる です か",
+            &k
+        ));
+        assert!(verb_then_desu("にく は たべません です", &k));
+        assert!(verb_then_desu("にく を 食べます です。", &k));
+        // Formes justes.
+        assert!(!verb_then_desu("アラビアご が できます か", &k));
+        assert!(!verb_then_desu("にく は たべない です", &k));
+        assert!(!verb_then_desu("たべる もの が すき です", &k));
+    }
+
+    #[test]
     fn phrase_emballee_rejetee() {
         // Cas réel du 2026-12-09 (début).
         assert!(is_runaway(
@@ -1419,7 +1476,9 @@ mod tests {
                 let (japanese, unknown) = generate_japanese(&ollama, model, &knowledge, &previous)
                     .await
                     .unwrap();
-                let written = super::super::to_french::with_kanji(&ollama, model, &japanese).await;
+                let written =
+                    super::super::to_french::with_kanji(&ollama, model, &japanese, &knowledge)
+                        .await;
                 let french = ollama
                     .translate_ja_to_fr(
                         "translategemma:4b",

@@ -30,16 +30,61 @@ fn keeps_kana(original: &str, rewritten: &str) -> bool {
         .all(|c| source.any(|o| o == c))
 }
 
+const REWRITE_PROMPT: &str = "Réécris la phrase japonaise donnée en écriture japonaise \
+    normale (kanji usuels, sans espaces), sans changer un seul mot, ni la conjugaison, ni le \
+    sens. Garde la ponctuation.";
+
 // Phrase en écriture normale (kanji usuels, sans espaces) ; la phrase d'origine sans espaces
 // si la réécriture échoue ou change la phrase.
-pub(super) async fn with_kanji(ollama: &Ollama, model: &str, japanese: &str) -> String {
+// Écriture imposée de mes mots présents dans la phrase : leur kanji s'ils en ont un en base,
+// sinon le mot reste en kana. Mesure du 2026-12-11 : sans elle, la réécriture choisissait un
+// homonyme (かい => 会 au lieu de 貝 : "une exposition" au lieu d'"un coquillage") et le
+// traducteur traduisait ce mauvais mot. "かい => 貝 (coquillage) ; うち => うち (maison)".
+fn writing_hint(japanese: &str, knowledge: &Knowledge) -> String {
+    let compact: String = japanese.chars().filter(|c| !c.is_whitespace()).collect();
+    knowledge
+        .words
+        .iter()
+        .filter(|w| !matches!(w.kana.trim(), "です" | "だ"))
+        .filter(|w| {
+            let kana: String = w.kana.chars().filter(|c| !c.is_whitespace()).collect();
+            // Mot tel quel seulement : un radical de verbe trop court se confondrait.
+            kana.chars().count() >= 2 && compact.contains(&kana)
+        })
+        .map(|w| {
+            let written = w
+                .kanji
+                .as_deref()
+                .map(str::trim)
+                .filter(|k| k.chars().any(is_kanji))
+                .unwrap_or(w.kana.trim());
+            let meaning = w.meanings.first().map(|m| m.trim()).unwrap_or("");
+            format!("{} => {written} ({meaning})", w.kana.trim())
+        })
+        .collect::<Vec<_>>()
+        .join(" ; ")
+}
+
+pub(super) async fn with_kanji(
+    ollama: &Ollama,
+    model: &str,
+    japanese: &str,
+    knowledge: &Knowledge,
+) -> String {
     let fallback: String = japanese.chars().filter(|c| !c.is_whitespace()).collect();
+    let hint = writing_hint(japanese, knowledge);
+    let system = if hint.is_empty() {
+        REWRITE_PROMPT.to_string()
+    } else {
+        format!(
+            "{REWRITE_PROMPT} Écris ces mots exactement ainsi (kanji donné, ou kana s'il n'y a \
+             pas de kanji ; le sens indique de quel mot il s'agit) : {hint}."
+        )
+    };
     let result: Result<Rewritten, AppError> = ollama
         .chat_json(ChatRequest {
             model,
-            system: "Réécris la phrase japonaise donnée en écriture japonaise normale (kanji \
-                     usuels, sans espaces), sans changer un seul mot, ni la conjugaison, ni le \
-                     sens. Garde la ponctuation.",
+            system: &system,
             turns: &[ChatTurn::user(japanese)],
             schema: json!({
                 "type": "object",
@@ -197,7 +242,7 @@ pub(super) async fn to_french(
     japanese: &str,
     knowledge: &Knowledge,
 ) -> Result<String, AppError> {
-    let written = with_kanji(ollama, model, japanese).await;
+    let written = with_kanji(ollama, model, japanese, knowledge).await;
     let glossary = glossary(japanese, knowledge);
     let french = ollama
         .translate_ja_to_fr(translator, &written, &glossary)
@@ -279,6 +324,36 @@ mod tests {
             .unwrap();
             println!("{french}");
             assert!(!french.contains("culture"), "traduction fausse : {french}");
+        });
+    }
+
+    // Étapes de la traduction sur des phrases réelles mal traduites (copie de la vraie base).
+    // KOUGAKUSHIN_DB=chemin/copie.db cargo test -- --ignored essai_reel_ecriture --nocapture
+    #[test]
+    #[ignore]
+    fn essai_reel_ecriture() {
+        tauri::async_runtime::block_on(async {
+            let path = std::env::var("KOUGAKUSHIN_DB").unwrap();
+            let pool = sqlx::sqlite::SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect(&format!("sqlite://{path}?mode=ro"))
+                .await
+                .unwrap();
+            let knowledge = crate::items::find_knowledge(&pool, &[]).await.unwrap();
+            let ollama = Ollama::new().unwrap();
+            let model = &super::super::knowledge_prompt::test_model();
+            for japanese in [
+                "びじゅつかん に かい が ありますか。",
+                "きょうし の うち に ソファ が あります か。",
+                "もん の うえ に しろ の ほん が あります。",
+                "うみ で かい を みます。",
+            ] {
+                let written = with_kanji(&ollama, model, japanese, &knowledge).await;
+                let french = to_french(&ollama, model, "translategemma:4b", japanese, &knowledge)
+                    .await
+                    .unwrap();
+                println!("JP  {japanese}\n    KAN {written}\n    FR  {french}");
+            }
         });
     }
 }

@@ -115,13 +115,14 @@ enum Needs {
     Nothing,
     Verb,     // au moins un verbe dans mon vocabulaire
     Negation, // un point de grammaire sur la négation
+    Counter,  // un point de grammaire sur un compteur (～つ, ～にん...)
 }
 
 // Forme de phrase imposée à chaque demande : sans elle, le modèle produit toujours
 // la même affirmation simple. Mesure du 2026-11-25 : imposer une forme impossible
 // (lieu, moment, négation sans verbe ni négation connus) fait inventer des mots
 // (みます, べんきょう, ない) ou des phrases absurdes. On ne tire donc que des formes possibles.
-const SENTENCE_STYLES: [(&str, Needs); 7] = [
+const SENTENCE_STYLES: [(&str, Needs); 8] = [
     ("une question (avec か)", Needs::Nothing),
     (
         "une réponse naturelle à une question qu'on t'aurait posée",
@@ -141,6 +142,13 @@ const SENTENCE_STYLES: [(&str, Needs); 7] = [
         Needs::Verb,
     ),
     ("une phrase qui relie deux idées", Needs::Verb),
+    // Le comptage est une notion à réviser (2026-12-11) : sans cette forme, les phrases
+    // générées ne comptaient presque jamais.
+    (
+        "une phrase qui compte des personnes ou des objets, avec un compteur des points de \
+         grammaire autorisés (ex. ～つ pour les objets, ～にん pour les personnes)",
+        Needs::Counter,
+    ),
 ];
 
 // Vrai si un mot ressemble à un verbe : kana finissant par un son en -u et sens à
@@ -184,6 +192,12 @@ fn can_use(needs: Needs, knowledge: &Knowledge) -> bool {
         Needs::Negation => knowledge.grammar.iter().any(|g| {
             let text = format!("{} {}", g.title, g.explanation).to_lowercase();
             ["ません", "ない", "じゃ", "négati"]
+                .iter()
+                .any(|m| text.contains(m))
+        }),
+        Needs::Counter => knowledge.grammar.iter().any(|g| {
+            let text = format!("{} {}", g.title, g.explanation).to_lowercase();
+            ["compteur", "compter", "～つ", "にん"]
                 .iter()
                 .any(|m| text.contains(m))
         }),
@@ -421,6 +435,78 @@ async fn generate_with(
         french,
         unknown_words: japanese_sentence.1,
     })
+}
+
+// Nombre de tentatives pour obtenir une traduction française fidèle au nombre.
+const MAX_EXERCISE_ATTEMPTS: usize = 3;
+
+// Exercice dont la phrase française n'ajoute pas de nombre absent du japonais. Cas réel du
+// 2026-12-11 : にわ に いぬ と き が あります traduit "Il y a deux chiens et deux arbres
+// dans le jardin." ; l'élève, qui ne voit que le français, comptait, et le correcteur
+// (pour qui la référence fait foi) lui disait de ne pas préciser le nombre.
+// Après trois tentatives, l'exercice n'est pas proposé (erreur) plutôt que faux.
+async fn generate_checked(
+    ollama: &Ollama,
+    models: &Models<'_>,
+    knowledge: &Knowledge,
+    direction: TranslationDirection,
+    previous: &[String],
+) -> Result<TranslationExercise, AppError> {
+    for _ in 0..MAX_EXERCISE_ATTEMPTS {
+        let exercise = generate_with(ollama, models, knowledge, direction, previous).await?;
+        if !french_adds_number(&exercise.french, &exercise.japanese) {
+            return Ok(exercise);
+        }
+        log::warn!(
+            "Traduction écartée (nombre absent du japonais) : {} => {}",
+            exercise.japanese,
+            exercise.french
+        );
+    }
+    Err(AppError::InvalidAiResponse)
+}
+
+// Vrai si la phrase française donne un nombre (deux et plus, ou un chiffre) alors que la
+// phrase japonaise n'en donne aucun. Volontairement large côté japonais (compteurs, mots en
+// ～つ) : un nombre japonais non reconnu ferait écarter à tort un exercice juste.
+// "un" / "une" ne comptent pas (ce sont aussi des articles), ni "neuf" (aussi "nouveau").
+fn french_adds_number(french: &str, japanese: &str) -> bool {
+    const FRENCH_NUMBERS: [&str; 15] = [
+        "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "dix", "onze", "douze", "quinze",
+        "vingt", "trente", "cent", "mille",
+    ];
+    const JAPANESE_NUMBERS: [&str; 22] = [
+        "よっつ",
+        "いつつ",
+        "むっつ",
+        "ななつ",
+        "やっつ",
+        "ここのつ",
+        "とお",
+        "いくつ",
+        "にん",
+        "さい",
+        "ひき",
+        "びき",
+        "ぴき",
+        "ほん",
+        "ぼん",
+        "ぽん",
+        "まい",
+        "かい",
+        "なん",
+        "じゅう",
+        "ひゃく",
+        "せん",
+    ];
+    let lower = french.to_lowercase();
+    let french_number = lower.chars().any(|c| c.is_ascii_digit())
+        || lower
+            .split(|c: char| !c.is_alphabetic())
+            .any(|w| FRENCH_NUMBERS.contains(&w));
+    let japanese_number =
+        japanese_states_number(japanese) || JAPANESE_NUMBERS.iter().any(|n| japanese.contains(n));
+    french_number && !japanese_number
 }
 
 // Consigne du contrôle de sens. Exemples tirés des phrases mesurées le 2026-11-25 : sans
@@ -825,7 +911,7 @@ pub(crate) async fn generate_translation(
     let skip = previous.len().saturating_sub(MAX_PREVIOUS);
     previous.drain(..skip);
 
-    generate_with(ollama.inner(), &models, &knowledge, direction, &previous).await
+    generate_checked(ollama.inner(), &models, &knowledge, direction, &previous).await
 }
 
 #[tauri::command]
@@ -1185,6 +1271,41 @@ mod tests {
         assert!(!has_foreign_text("ホラー は きらい です。"));
         assert!(has_foreign_text("デパート に いきます。 (Note: simple)"));
         assert!(has_foreign_text("うえ です。/ みち です。"));
+    }
+
+    #[test]
+    fn nombre_ajoute_par_la_traduction() {
+        // Cas réel du 2026-12-11.
+        assert!(french_adds_number(
+            "Il y a deux chiens et deux arbres dans le jardin.",
+            "にわ に いぬ と き が あります。"
+        ));
+        // Nombre présent des deux côtés : accepté.
+        assert!(!french_adds_number(
+            "Il y a deux arbres dans le jardin.",
+            "にわ に き が ふたつ あります。"
+        ));
+        assert!(!french_adds_number(
+            "Il y a quatre personnes.",
+            "よにん います。"
+        ));
+        // "un", "une" et "neuf" (nouveau) ne sont pas des nombres ici.
+        assert!(!french_adds_number(
+            "Il y a un chien et une voiture neuve.",
+            "いぬ と あたらしい くるま が あります。"
+        ));
+    }
+
+    #[test]
+    fn forme_compter_selon_la_grammaire() {
+        let mut k = knowledge();
+        k.grammar.clear();
+        assert!(!can_use(Needs::Counter, &k));
+        k.grammar.push(KnownGrammar {
+            title: "compteur ～つ".into(),
+            explanation: "ひとつ, ふたつ... pour les objets".into(),
+        });
+        assert!(can_use(Needs::Counter, &k));
     }
 
     #[test]

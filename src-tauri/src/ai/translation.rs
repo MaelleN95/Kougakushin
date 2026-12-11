@@ -9,7 +9,7 @@ use super::client::{ChatRequest, ChatTurn, Ollama};
 use super::correction_marks::{
     CorrectionPart, mark_french, mark_french_answer, mark_japanese, mark_japanese_answer, unmarked,
 };
-use super::family_words::same_up_to_family;
+use super::family_words::free_choices;
 use super::knowledge_prompt::{
     NO_PLURAL_IN_JAPANESE, SPLIT_SENTENCES, TUTOIEMENT, WA_IN_NEGATION, is_kanji, kanji_reminder,
     knowledge_rules, normalize_japanese, pick_index, prompt_sample, truncate, unknown_words,
@@ -664,17 +664,40 @@ async fn correct_with(
             "Ta traduction est correcte (elle correspond à la correction proposée).".into();
     }
 
-    // Garde-fou des mots de famille (vers le japonais) : voir family_words.rs.
+    // Garde-fou des choix libres (vers le japonais) : mot de famille que le français ne
+    // départage pas, négation polie équivalente, は à la place de が ou を en négation.
+    // Voir family_words.rs.
     if exercise.direction == TranslationDirection::FrJp
         && correction.verdict != Verdict::Correct
-        && same_up_to_family(answer, &exercise.japanese, &exercise.french, knowledge)
+        && let Some(choices) = free_choices(answer, &exercise.japanese, &exercise.french, knowledge)
     {
-        log::info!("Verdict corrigé en 'correct' (mot de famille libre) : {answer}");
+        log::info!("Verdict corrigé en 'correct' (choix libres {choices:?}) : {answer}");
+        let mut reasons = Vec::new();
+        if choices.family {
+            reasons.push(
+                "la phrase française ne précisait pas l'âge (grand ou petit) ou à qui est la \
+                 personne, ton mot de famille est donc juste aussi",
+            );
+        }
+        if choices.negative {
+            reasons.push(
+                "〜ないです et 〜ありません sont deux négations polies correctes (〜ないです est \
+                 la plus courante à l'oral)",
+            );
+        }
+        if choices.wa {
+            reasons.push(
+                "dans une phrase négative, は à la place de が ou de を est juste (は de \
+                 contraste) et souvent plus naturel",
+            );
+        }
         correction.verdict = Verdict::Correct;
         correction.correction = answer.to_string();
-        correction.explanation = "Ta traduction est correcte : la phrase française ne précisait \
-            pas l'âge (grand ou petit) ou à qui est la personne, ton choix est donc juste aussi."
-            .into();
+        correction.explanation = if reasons.is_empty() {
+            "Ta traduction est correcte : elle correspond à la phrase de référence.".into()
+        } else {
+            format!("Ta traduction est correcte : {}.", reasons.join(" ; "))
+        };
     }
 
     // Garde-fou du pluriel (vers le français) : réponse identique à la référence au nombre et

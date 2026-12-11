@@ -523,7 +523,10 @@ const SENSE_CHECK_PROMPT: &str = "Tu es un professeur de japonais natif. On te d
     わたし の くに は フランス です, とうきょう の ホテル です, ジョナタン の ねこ です) ; \
     \"absurd\" si elle associe des choses sans rapport ou affirme une chose évidemment fausse \
     (ex. マエル は フランスご です : une personne n'\"est\" pas une langue ; \
-    にほん は ドイツご です か) ; \"incorrect\" si elle contient une faute de grammaire ou \
+    にほん は ドイツご です か), ou si son verbe ne va pas avec son complément : on lit un \
+    texte (ほん, しょうせつ), pas un coquillage ou une tasse (かい を よみます est absurde) ; \
+    on comprend une langue, une explication ou une personne, pas du thé (おちゃ が わかります \
+    est absurde) ; \"incorrect\" si elle contient une faute de grammaire ou \
     d'écriture (ex. です です, とうきょう に です, できる です au lieu de できます, ほてる au \
     lieu de ホテル).\n\
     Vérifie toujours le verbe d'existence : un animal ou une personne (いぬ, ねこ, こども, \
@@ -597,6 +600,32 @@ fn verb_then_desu(japanese: &str, knowledge: &Knowledge) -> bool {
             let kana: String = f.kana.chars().filter(|c| !c.is_whitespace()).collect();
             compact.contains(&format!("{kana}です"))
         })
+}
+
+// Fautes de forme repérables sans IA, que le contrôle de sens laissait passer (mesure du
+// 2026-12-11) : か en double après la forme polie (すきですか か), et un de mes noms suivi
+// de な comme un adjectif en な (あお な もの au lieu de あおい もの ou あお の もの).
+fn grammar_slip(japanese: &str, knowledge: &Knowledge) -> bool {
+    let compact = normalize_japanese(japanese, knowledge);
+    let double_ka = ["ですかか", "ますかか", "せんかか"]
+        .iter()
+        .any(|p| compact.contains(p));
+    let tokens: Vec<&str> = japanese.split_whitespace().collect();
+    let noun_na = knowledge
+        .words
+        .iter()
+        .filter(|w| w.word_type.as_deref() == Some("noun"))
+        .any(|w| {
+            let kana = w.kana.trim();
+            tokens.iter().enumerate().any(|(i, token)| {
+                let written = [Some(kana), w.kanji.as_deref().map(str::trim)];
+                written.iter().flatten().any(|form| {
+                    token.strip_suffix('な') == Some(*form)
+                        || (*token == *form && tokens.get(i + 1) == Some(&"な"))
+                })
+            })
+        });
+    double_ka || noun_na
 }
 
 // Mots au-delà desquels une phrase est jugée emballée (la consigne en demande 3 à 8).
@@ -673,6 +702,7 @@ async fn generate_japanese(
             Some(Flaw::Repeated)
         } else if has_foreign_text(&japanese)
             || verb_then_desu(&japanese, knowledge)
+            || grammar_slip(&japanese, knowledge)
             || !is_sensible(ollama, model, &japanese).await?
         {
             Some(Flaw::Absurd)
@@ -1358,11 +1388,11 @@ mod tests {
         assert!(correction_system_prompt(&exercise).contains(IRU_ARU));
     }
 
-    // Contrôle de sens sur des phrases いる / ある justes et fausses (Ollama requis).
-    // cargo test -- --ignored essai_reel_iru_aru --nocapture
+    // Contrôle de sens sur des phrases justes, fausses (いる / ある) et absurdes (Ollama requis).
+    // Phrases réelles du 2026-12-11. cargo test -- --ignored essai_reel_sens --nocapture
     #[test]
     #[ignore]
-    fn essai_reel_iru_aru() {
+    fn essai_reel_sens() {
         tauri::async_runtime::block_on(async {
             let ollama = Ollama::new().unwrap();
             let model = &super::super::knowledge_prompt::test_model();
@@ -1373,6 +1403,31 @@ mod tests {
                 ("にわ に いぬ と き が あります。", false),
                 ("にわ に いぬ が あります。", false),
                 ("へや に ほん が います。", false),
+                ("エリサ は かいもの に いきます か", true),
+                ("となり の ひと は あまり はなしません。", true),
+                ("てら の となり に なんにん います か。", true),
+                ("きょうし は あさ に あまり よみません。", true),
+                ("おちゃ の ほか に なにか あります か", true),
+                ("エリサ は よめます か。", true),
+                (
+                    "おちゃ の ほか の もの は あまり すき じゃない です。",
+                    true,
+                ),
+                ("うみ で かい を みます。", true),
+                ("わたし の くに は フランス です。", true),
+                ("エリサ は かい を よめます か。", false),
+                ("おちゃ が わかります か。", false),
+                ("いぬ が ほん を よみます。", false),
+                ("マエル は フランスご です。", false),
+                // Absurdes absentes des exemples de la consigne (généralisation).
+                ("みず を よみます。", false),
+                ("ほん を のみます。", false),
+                ("パン が わかります か。", false),
+                ("つくえ が はなします。", false),
+                // Justes, proches des précédentes.
+                ("みず を のみます。", true),
+                ("にほんご が わかります か。", true),
+                ("しんぶん を よみます。", true),
             ];
             let mut right = 0;
             for (sentence, expected) in cases {
@@ -1408,6 +1463,34 @@ mod tests {
         assert!(!verb_then_desu("アラビアご が できます か", &k));
         assert!(!verb_then_desu("にく は たべない です", &k));
         assert!(!verb_then_desu("たべる もの が すき です", &k));
+    }
+
+    #[test]
+    fn fautes_de_forme_rejetees() {
+        let mut k = knowledge();
+        k.words.push(KnownWord {
+            kana: "あお".into(),
+            kanji: Some("青".into()),
+            meanings: vec!["bleu (la couleur)".into()],
+            word_type: Some("noun".into()),
+        });
+        k.words.push(KnownWord {
+            kana: "すき".into(),
+            kanji: Some("好き".into()),
+            meanings: vec!["aimer".into()],
+            word_type: Some("na_adjective".into()),
+        });
+        // Cas réels du 2026-12-11.
+        assert!(grammar_slip("どんな びじゅつかん が すきですか か？", &k));
+        assert!(grammar_slip(
+            "この ほん に あお な もの が あまり ありません。",
+            &k
+        ));
+        assert!(grammar_slip("あおな もの です", &k));
+        // Formes justes.
+        assert!(!grammar_slip("どんな びじゅつかん が すきですか？", &k));
+        assert!(!grammar_slip("あお の もの が すき な ひと です", &k));
+        assert!(!grammar_slip("すきな もの は なん です か", &k));
     }
 
     #[test]

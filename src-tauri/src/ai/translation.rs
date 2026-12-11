@@ -317,8 +317,6 @@ fn correction_system_prompt(exercise: &TranslationExercise) -> String {
             "- {NO_PLURAL_IN_JAPANESE}\n\
              - {WA_IN_NEGATION}\n\
              - {SPLIT_SENTENCES}\n\
-             - {IRU_ARU} Si la référence se trompe de verbe, ne pénalise pas l'élève qui \
-             emploie le bon.\n\
              - L'élève ne voit QUE la phrase française. Toute traduction fidèle à cette phrase \
              française est correcte, même si elle diffère de la référence. Si le français ne \
              précise pas une chose que le japonais doit choisir, tous les choix sont justes : \
@@ -1376,8 +1374,11 @@ mod tests {
         assert!(can_use(Needs::Counter, &k));
     }
 
+    // Règle dans la génération, pas dans le correcteur : mesure du 2026-12-11 sur 28 cas,
+    // 26, 26 et 25 justes avec elle, 28 et 27 sans elle. Le contrôle de sens écarte déjà les
+    // références fausses, la règle ne faisait qu'alourdir la consigne du correcteur.
     #[test]
-    fn regle_iru_aru_dans_generation_et_correction() {
+    fn regle_iru_aru_dans_la_generation_seulement() {
         assert!(generation_system_prompt(&knowledge()).contains(IRU_ARU));
         let exercise = TranslationExercise {
             direction: TranslationDirection::FrJp,
@@ -1385,7 +1386,7 @@ mod tests {
             french: "Il y a un chien dans le jardin.".into(),
             unknown_words: vec![],
         };
-        assert!(correction_system_prompt(&exercise).contains(IRU_ARU));
+        assert!(!correction_system_prompt(&exercise).contains(IRU_ARU));
     }
 
     // Contrôle de sens sur des phrases justes, fausses (いる / ある) et absurdes (Ollama requis).

@@ -41,17 +41,12 @@ const REWRITE_PROMPT: &str = "Réécris la phrase japonaise donnée en écriture
 // homonyme (かい => 会 au lieu de 貝 : "une exposition" au lieu d'"un coquillage") et le
 // traducteur traduisait ce mauvais mot. "かい => 貝 (coquillage) ; うち => うち (maison)".
 fn writing_hint(japanese: &str, knowledge: &Knowledge) -> String {
-    let compact: String = japanese.chars().filter(|c| !c.is_whitespace()).collect();
     knowledge
         .words
         .iter()
-        .filter(|w| !matches!(w.kana.trim(), "です" | "だ"))
-        .filter(|w| {
-            let kana: String = w.kana.chars().filter(|c| !c.is_whitespace()).collect();
-            // Mot tel quel seulement : un radical de verbe trop court se confondrait.
-            kana.chars().count() >= 2 && compact.contains(&kana)
-        })
-        .map(|w| {
+        .zip(words_in(japanese, knowledge))
+        .filter(|(_, found)| *found)
+        .map(|(w, _)| {
             let written = w
                 .kanji
                 .as_deref()
@@ -144,19 +139,49 @@ fn word_forms(kana: &str, kanji: Option<&str>) -> Vec<String> {
 
 // Glossaire pour le traducteur : mes mots présents dans la phrase, avec leur sens.
 // "ねこ : chat ; あさ : matin / matinée". Vide si aucun mot n'est reconnu.
+// Mes mots présents dans la phrase, sans ceux qui ne sont qu'un morceau d'un mot plus long
+// déjà trouvé au même endroit. Mesure du 2026-12-11 : dans エリサ は きょうし です, le
+// glossaire donnait aussi きょう (aujourd'hui) et き (arbre), et la traduction est devenue
+// "Elisa est une enseignante aujourd'hui.". Les formes les plus longues réservent d'abord
+// leurs caractères ; une forme plus courte ne compte que hors de ces caractères.
+// です (être) : sans intérêt, et présent dans presque toutes les phrases.
+// Résultat : un booléen par mot de `knowledge.words`, dans l'ordre.
+fn words_in(japanese: &str, knowledge: &Knowledge) -> Vec<bool> {
+    let compact: Vec<char> = japanese.chars().filter(|c| !c.is_whitespace()).collect();
+    let mut forms: Vec<(usize, Vec<char>)> = knowledge
+        .words
+        .iter()
+        .enumerate()
+        .filter(|(_, w)| !matches!(w.kana.trim(), "です" | "だ"))
+        .flat_map(|(i, w)| {
+            word_forms(&w.kana, w.kanji.as_deref())
+                .into_iter()
+                .map(move |f| (i, f.chars().collect::<Vec<char>>()))
+        })
+        .filter(|(_, f)| !f.is_empty())
+        .collect();
+    forms.sort_by_key(|(_, f)| std::cmp::Reverse(f.len()));
+    let mut taken = vec![false; compact.len()];
+    let mut found = vec![false; knowledge.words.len()];
+    for (index, form) in forms {
+        for start in 0..compact.len().saturating_sub(form.len() - 1) {
+            let span = start..start + form.len();
+            if compact[span.clone()] == form[..] && !taken[span.clone()].iter().any(|t| *t) {
+                taken[span].iter_mut().for_each(|t| *t = true);
+                found[index] = true;
+            }
+        }
+    }
+    found
+}
+
 pub(super) fn glossary(japanese: &str, knowledge: &Knowledge) -> String {
-    let compact: String = japanese.chars().filter(|c| !c.is_whitespace()).collect();
     knowledge
         .words
         .iter()
-        // です (être) : sans intérêt pour le traducteur, et présent dans presque toutes les phrases.
-        .filter(|w| !matches!(w.kana.trim(), "です" | "だ"))
-        .filter(|w| {
-            word_forms(&w.kana, w.kanji.as_deref())
-                .iter()
-                .any(|f| compact.contains(f.as_str()))
-        })
-        .map(|w| {
+        .zip(words_in(japanese, knowledge))
+        .filter(|(_, found)| *found)
+        .map(|(w, _)| {
             let meaning = w
                 .meanings
                 .iter()
@@ -351,6 +376,35 @@ mod tests {
     }
 
     #[test]
+    fn mot_long_prioritaire_sur_ses_morceaux() {
+        let word = |kana: &str, meaning: &str| crate::items::KnownWord {
+            kana: kana.into(),
+            kanji: None,
+            meanings: vec![meaning.into()],
+            word_type: None,
+        };
+        let knowledge = Knowledge {
+            words: vec![
+                word("きょうし", "enseignant"),
+                word("きょう", "aujourd'hui"),
+                word("き", "arbre"),
+                word("エリサ", "Elisa"),
+            ],
+            ..Knowledge::default()
+        };
+        // Cas réel du 2026-12-11 : ni きょう ni き dans きょうし.
+        assert_eq!(
+            glossary("エリサ は きょうし です。", &knowledge),
+            "きょうし : enseignant ; エリサ : Elisa"
+        );
+        // きょう seul, ailleurs dans la phrase : gardé.
+        assert_eq!(
+            glossary("きょう エリサ は きょうし です", &knowledge),
+            "きょうし : enseignant ; きょう : aujourd'hui ; エリサ : Elisa"
+        );
+    }
+
+    #[test]
     fn reecriture_qui_change_la_phrase() {
         let original = "わたし は マレーシア の ちゅうごくご が いい です";
         // Particule changée (が => を) et mot ajouté (とても).
@@ -407,12 +461,18 @@ mod tests {
                 "にほんご が わかります か。",
                 "あした なに を します か。",
                 "エリサ は よめます か。",
+                // 2026-12-11 : きょうし laissé en kana, lu きょう (aujourd'hui) + し.
+                "エリサ は きょうし です。",
             ] {
                 let written = with_kanji(&ollama, model, japanese, &knowledge).await;
                 let french = to_french(&ollama, model, "translategemma:4b", japanese, &knowledge)
                     .await
                     .unwrap();
-                println!("JP  {japanese}\n    KAN {written}\n    FR  {french}");
+                println!(
+                    "JP  {japanese}\n    GLO {}\n    HIN {}\n    KAN {written}\n    FR  {french}",
+                    glossary(japanese, &knowledge),
+                    writing_hint(japanese, &knowledge)
+                );
             }
         });
     }

@@ -217,6 +217,15 @@ pub(super) const SPLIT_SENTENCES: &str = "Deux phrases courtes à la place d'une
     \"correct\") et garde ce découpage dans ta correction ; tu peux seulement signaler la \
     liaison comme nuance.";
 
+// いる / ある (2026-12-11) : le générateur a produit にわ に いぬ と き が あります
+// (un animal avec あります), et le contrôle de sens l'a laissée passer.
+pub(super) const IRU_ARU: &str = "Pour dire qu'il y a quelque chose ou que quelque chose se \
+    trouve quelque part : います (いる) pour les êtres qui bougent d'eux-mêmes, personnes et \
+    animaux (いぬ が います, こども が います) ; あります (ある) pour les objets, les plantes \
+    (arbres, fleurs) et les lieux (き が あります, ほん が あります). N'énumère jamais un être \
+    vivant et une chose avec un seul verbe (いぬ と き が あります est faux) : fais deux \
+    phrases ou choisis l'un des deux.";
+
 // Tutoiement (audit F4) : toute l'appli tutoie, le correcteur écrivait "Votre traduction".
 pub(super) const TUTOIEMENT: &str = "Tutoie l'élève dans tout texte qui lui est destiné : \
     'tu', 'ta traduction', 'ta réponse', jamais 'vous' ni 'votre'.";

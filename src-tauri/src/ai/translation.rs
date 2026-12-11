@@ -11,9 +11,9 @@ use super::correction_marks::{
 };
 use super::family_words::free_choices;
 use super::knowledge_prompt::{
-    NO_PLURAL_IN_JAPANESE, SPLIT_SENTENCES, TUTOIEMENT, WA_IN_NEGATION, is_kanji, kanji_reminder,
-    knowledge_rules, normalize_japanese, pick_index, prompt_sample, truncate, unknown_words,
-    writing_rule,
+    IRU_ARU, NO_PLURAL_IN_JAPANESE, SPLIT_SENTENCES, TUTOIEMENT, WA_IN_NEGATION, is_kanji,
+    kanji_reminder, knowledge_rules, normalize_japanese, pick_index, prompt_sample, truncate,
+    unknown_words, writing_rule,
 };
 use super::to_french::to_french;
 use super::usage::{UsageContext, record_usage, word_notes};
@@ -99,6 +99,7 @@ fn generation_system_prompt(knowledge: &Knowledge) -> String {
          - Elle est grammaticalement correcte, avec seulement les mots et la grammaire autorisés. \
          Une phrase simple et juste vaut mieux qu'une phrase longue, fausse ou absurde : \
          3 à 8 mots, sans forcer des combinaisons que ses connaissances ne permettent pas.\n\
+         - {IRU_ARU}\n\
          - Écris chaque mot de la liste exactement comme elle (katakana compris : ホテル, \
          jamais ほてる ; mot composé d'un seul bloc : にほんご, jamais にほん ご).\n\
          Réponds :\n\
@@ -316,6 +317,8 @@ fn correction_system_prompt(exercise: &TranslationExercise) -> String {
             "- {NO_PLURAL_IN_JAPANESE}\n\
              - {WA_IN_NEGATION}\n\
              - {SPLIT_SENTENCES}\n\
+             - {IRU_ARU} Si la référence se trompe de verbe, ne pénalise pas l'élève qui \
+             emploie le bon.\n\
              - L'élève ne voit QUE la phrase française. Toute traduction fidèle à cette phrase \
              française est correcte, même si elle diffère de la référence. Si le français ne \
              précise pas une chose que le japonais doit choisir, tous les choix sont justes : \
@@ -521,7 +524,11 @@ const SENSE_CHECK_PROMPT: &str = "Tu es un professeur de japonais natif. On te d
     \"absurd\" si elle associe des choses sans rapport ou affirme une chose évidemment fausse \
     (ex. マエル は フランスご です : une personne n'\"est\" pas une langue ; \
     にほん は ドイツご です か) ; \"incorrect\" si elle contient une faute de grammaire ou \
-    d'écriture (ex. です です, とうきょう に です, ほてる au lieu de ホテル).";
+    d'écriture (ex. です です, とうきょう に です, ほてる au lieu de ホテル).\n\
+    Vérifie toujours le verbe d'existence : un animal ou une personne (いぬ, ねこ, こども, \
+    ひと...) avec あります est \"incorrect\" (il faut います), un objet ou une plante avec \
+    います aussi (il faut あります). Une énumération qui mêle un être vivant et une chose avec \
+    un seul verbe (いぬ と き が あります) est \"incorrect\".";
 
 #[derive(serde::Deserialize)]
 struct SenseCheck {
@@ -1306,6 +1313,44 @@ mod tests {
             explanation: "ひとつ, ふたつ... pour les objets".into(),
         });
         assert!(can_use(Needs::Counter, &k));
+    }
+
+    #[test]
+    fn regle_iru_aru_dans_generation_et_correction() {
+        assert!(generation_system_prompt(&knowledge()).contains(IRU_ARU));
+        let exercise = TranslationExercise {
+            direction: TranslationDirection::FrJp,
+            japanese: "にわ に いぬ が います".into(),
+            french: "Il y a un chien dans le jardin.".into(),
+            unknown_words: vec![],
+        };
+        assert!(correction_system_prompt(&exercise).contains(IRU_ARU));
+    }
+
+    // Contrôle de sens sur des phrases いる / ある justes et fausses (Ollama requis).
+    // cargo test -- --ignored essai_reel_iru_aru --nocapture
+    #[test]
+    #[ignore]
+    fn essai_reel_iru_aru() {
+        tauri::async_runtime::block_on(async {
+            let ollama = Ollama::new().unwrap();
+            let model = &super::super::knowledge_prompt::test_model();
+            let cases = [
+                ("にわ に いぬ が います。", true),
+                ("にわ に き が あります。", true),
+                ("へや に こども が います。", true),
+                ("にわ に いぬ と き が あります。", false),
+                ("にわ に いぬ が あります。", false),
+                ("へや に ほん が います。", false),
+            ];
+            let mut right = 0;
+            for (sentence, expected) in cases {
+                let ok = is_sensible(&ollama, model, sentence).await.unwrap();
+                println!("{sentence} => {ok} (attendu {expected})");
+                right += usize::from(ok == expected);
+            }
+            println!("{right} / {}", cases.len());
+        });
     }
 
     #[test]

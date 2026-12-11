@@ -156,7 +156,8 @@ impl Ollama {
              accurately convey the meaning and nuances of the original Japanese text while \
              adhering to French grammar, vocabulary, and cultural sensitivities.\n\
              Produce only the French translation, without any additional explanations or \
-             commentary.{glossary} Please translate the following Japanese text into \
+             commentary. When the text speaks to someone (a question or a request), use the \
+             informal French \"tu\", never \"vous\".{glossary} Please translate the following Japanese text into \
              French:\n\n\n{text}"
         );
         let body = serde_json::json!({

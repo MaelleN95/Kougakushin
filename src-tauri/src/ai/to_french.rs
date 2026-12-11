@@ -233,6 +233,52 @@ Traduction : {french}"
     }
 }
 
+#[derive(serde::Deserialize)]
+struct Informal {
+    french: String,
+}
+
+// Vrai si la phrase française vouvoie ("vous", "votre", "vos" comme mots entiers).
+fn says_vous(french: &str) -> bool {
+    french
+        .to_lowercase()
+        .split(|c: char| !c.is_alphabetic())
+        .any(|w| matches!(w, "vous" | "votre" | "vos"))
+}
+
+// Passe au tutoiement une traduction qui vouvoie : toute l'appli tutoie. Mesure du
+// 2026-12-11 : malgré la consigne, le traducteur gardait "Parlez-vous japonais ?". Appel au
+// modèle principal seulement si la phrase contient "vous" ; un "vous" pluriel est gardé.
+// En cas d'échec, la traduction est gardée telle quelle.
+async fn with_tu(ollama: &Ollama, model: &str, french: String) -> String {
+    if !says_vous(&french) {
+        return french;
+    }
+    let result: Result<Informal, AppError> = ollama
+        .chat_json(ChatRequest {
+            model,
+            system: "Réécris la phrase française en tutoyant la personne à qui elle parle (tu, \
+                     te, ton, ta, tes au lieu de vous, votre, vos), sans rien changer d'autre. \
+                     Si 'vous' désigne clairement plusieurs personnes, garde-le.",
+            turns: &[ChatTurn::user(french.as_str())],
+            schema: json!({
+                "type": "object",
+                "properties": { "french": { "type": "string" } },
+                "required": ["french"]
+            }),
+            temperature: 0.0,
+        })
+        .await;
+    match result {
+        Ok(r) if !r.french.trim().is_empty() => r.french.trim().to_string(),
+        Ok(_) => french,
+        Err(e) => {
+            log::warn!("Passage au tutoiement impossible : {e}");
+            french
+        }
+    }
+}
+
 // `model` réécrit en kanji, `translator` traduit avec le glossaire de mes mots, puis `model`
 // remet les précisions du glossaire que le traducteur a perdues (environ 0,4 s de plus).
 pub(super) async fn to_french(
@@ -247,12 +293,21 @@ pub(super) async fn to_french(
     let french = ollama
         .translate_ja_to_fr(translator, &written, &glossary)
         .await?;
-    Ok(keep_precisions(ollama, model, japanese, &glossary, french).await)
+    let french = keep_precisions(ollama, model, japanese, &glossary, french).await;
+    Ok(with_tu(ollama, model, french).await)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vouvoiement_repere() {
+        assert!(says_vous("Parlez-vous japonais ?"));
+        assert!(says_vous("C'est votre chat ?"));
+        assert!(!says_vous("Tu parles japonais ?"));
+        assert!(!says_vous("Il y a des coquillages."));
+    }
 
     #[test]
     fn reecriture_qui_garde_les_kana() {
@@ -347,6 +402,11 @@ mod tests {
                 "きょうし の うち に ソファ が あります か。",
                 "もん の うえ に しろ の ほん が あります。",
                 "うみ で かい を みます。",
+                // Questions à quelqu'un : tutoiement attendu (2026-12-11 : "préférez-vous").
+                "どんな びじゅつかん が すき です か。",
+                "にほんご が わかります か。",
+                "あした なに を します か。",
+                "エリサ は よめます か。",
             ] {
                 let written = with_kanji(&ollama, model, japanese, &knowledge).await;
                 let french = to_french(&ollama, model, "translategemma:4b", japanese, &knowledge)

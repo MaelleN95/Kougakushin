@@ -569,9 +569,26 @@ async fn is_sensible(ollama: &Ollama, model: &str, japanese: &str) -> Result<boo
 // Phrase japonaise + ses mots inconnus : la première sensée et sans intrus, sinon la
 // meilleure des essais (sensée d'abord, puis le moins d'intrus).
 // Phrase qui contient autre chose que du japonais : lettres latines (commentaire du modèle,
-// "(Note: ...)") ou "/" entre deux variantes. Rejetée comme une phrase fautive.
+// "(Note: ...)"), "/" entre deux variantes, ou une autre écriture (2026-12-14 : du thaï en
+// fin de phrase, "すき です か。 ระหว่าง"). Liste de ce qui est permis plutôt que de ce qui
+// est interdit : kana, kanji, chiffres, ponctuation japonaise et latine courante.
+// Rejetée comme une phrase fautive.
 fn has_foreign_text(japanese: &str) -> bool {
-    japanese.contains('/') || japanese.chars().any(|c| c.is_ascii_alphabetic())
+    let japanese_char = |c: char| {
+        matches!(c,
+            '\u{3000}'..='\u{30FF}'   // ponctuation japonaise, hiragana, katakana
+            | '\u{3400}'..='\u{4DBF}' // kanji (extension A)
+            | '\u{4E00}'..='\u{9FFF}' // kanji
+            | '\u{FF00}'..='\u{FFEF}' // formes pleine largeur (？, ！, ０-９)
+        )
+    };
+    japanese.contains('/')
+        || japanese.chars().any(|c| {
+            !(japanese_char(c)
+                || c.is_whitespace()
+                || c.is_ascii_digit()
+                || (c.is_ascii_punctuation() && c != '/'))
+        })
 }
 
 // Verbe conjugué suivi de です : できる です, たべます です, いきません です. Faute de débutant
@@ -1672,6 +1689,27 @@ mod tests {
             "にく を たべたい です",
         ] {
             assert!(forbidden_forms(ok, &k).is_empty(), "{ok}");
+        }
+    }
+
+    #[test]
+    fn texte_etranger_repere() {
+        // Cas réel du 2026-12-14, puis autres écritures et commentaire en anglais.
+        assert!(has_foreign_text(
+            "おねえさん は どんな ほん が すき です か。 ระหว่าง"
+        ));
+        assert!(has_foreign_text("ねこ です 고양이"));
+        assert!(has_foreign_text("ねこ です кошка"));
+        assert!(has_foreign_text("ねこ です (Note: cat)"));
+        assert!(has_foreign_text("ねこ / いぬ です"));
+        // Japonais courant : accepté.
+        for ok in [
+            "コーヒー を のみます か？",
+            "３じ に おきます。",
+            "3じ に 行きます!",
+            "ひとびと、いろいろ な もの・ことば 〜 です「はい」",
+        ] {
+            assert!(!has_foreign_text(ok), "{ok}");
         }
     }
 

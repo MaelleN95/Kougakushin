@@ -14,7 +14,7 @@ const EXPRESSION_NOTE: &str = "expression : à employer telle quelle, dans sa si
 // Mots grammaticaux connus d'office (particules, copule, terminaisons polies).
 // Exception : une particule dont aucun emploi n'est coché (`Knowledge::unknown_particles`) est
 // signalée. La copule et les terminaisons (です, だ, ます, ません) restent toujours connues.
-const FUNCTION_WORDS: [&str; 18] = [
+pub(super) const FUNCTION_WORDS: [&str; 18] = [
     "は",
     "が",
     "を",
@@ -55,6 +55,30 @@ pub(super) fn is_hiragana(c: char) -> bool {
 // - particules sans aucun emploi coché : repérées aussi dans la phrase, car elles sont séparées
 //   par des espaces (D10). Seule la présence de la particule est contrôlable, pas son emploi ;
 // - kanji : vérifiés caractère par caractère dans la phrase elle-même (fiable, sans l'IA).
+// Un de mes mots écrit à moitié en kanji : début en kanji, fin en kana (日本ご pour 日本語 /
+// にほんご, 土ようび pour 土曜日 / どようび). Mesure du 2026-12-14 : 2 phrases sur 15
+// sortaient "Hors de ta base" pour cette seule raison. Reconnu si un de mes mots a un kanji
+// qui commence par ce début et un kana qui finit par cette fin.
+fn is_partly_kanji(word: &str, knowledge: &Knowledge) -> bool {
+    let split = word
+        .char_indices()
+        .find(|(_, c)| !is_kanji(*c))
+        .map(|(i, _)| i);
+    let Some(split) = split.filter(|&i| i > 0) else {
+        return false;
+    };
+    let (head, tail) = word.split_at(split);
+    if tail.chars().any(is_kanji) {
+        return false;
+    }
+    knowledge.words.iter().any(|w| {
+        w.kanji
+            .as_deref()
+            .is_some_and(|k| k.trim().starts_with(head))
+            && w.kana.trim().ends_with(tail)
+    })
+}
+
 pub(super) fn unknown_words(
     japanese: &str,
     declared: &[String],
@@ -115,7 +139,11 @@ pub(super) fn unknown_words(
     let mut unknown: Vec<String> = Vec::new();
     for word in declared {
         let word = word.trim();
-        if !word.is_empty() && !known.contains(word) && !unknown.iter().any(|u| u == word) {
+        if !word.is_empty()
+            && !known.contains(word)
+            && !is_partly_kanji(word, knowledge)
+            && !unknown.iter().any(|u| u == word)
+        {
             unknown.push(word.to_string());
         }
     }
@@ -612,6 +640,32 @@ mod tests {
         // や ne fait pas partie des mots connus d'office : connu ici grâce à son emploi coché.
         assert!(
             unknown_words("りんご や みかん", &["や".into(), "は".into()], &knowledge).is_empty()
+        );
+    }
+
+    #[test]
+    fn mot_a_moitie_en_kanji_connu() {
+        let word = |kana: &str, kanji: &str| KnownWord {
+            kana: kana.into(),
+            kanji: Some(kanji.into()),
+            meanings: vec![],
+            word_type: Some("noun".into()),
+        };
+        let knowledge = Knowledge {
+            words: vec![word("にほんご", "日本語"), word("どようび", "土曜日")],
+            ..Knowledge::default()
+        };
+        // Cas réels du 2026-12-14.
+        let declared = ["日本ご".to_string(), "土ようび".to_string()];
+        assert!(unknown_words("", &declared, &knowledge).is_empty());
+        // Début ou fin qui ne correspond pas : inconnu.
+        assert_eq!(
+            unknown_words("", &["日ようび".into()], &knowledge),
+            ["日ようび"]
+        );
+        assert_eq!(
+            unknown_words("", &["日本じん".into()], &knowledge),
+            ["日本じん"]
         );
     }
 

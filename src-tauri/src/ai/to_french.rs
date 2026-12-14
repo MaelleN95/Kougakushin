@@ -7,7 +7,7 @@
 use serde_json::json;
 
 use super::client::{ChatRequest, ChatTurn, Ollama};
-use super::knowledge_prompt::is_kanji;
+use super::knowledge_prompt::{FUNCTION_WORDS, is_kanji};
 use crate::error::AppError;
 use crate::items::Knowledge;
 
@@ -145,9 +145,25 @@ fn word_forms(kana: &str, kanji: Option<&str>) -> Vec<String> {
 // "Elisa est une enseignante aujourd'hui.". Les formes les plus longues réservent d'abord
 // leurs caractères ; une forme plus courte ne compte que hors de ces caractères.
 // です (être) : sans intérêt, et présent dans presque toutes les phrases.
+// Un mot ne franchit pas un espace (les phrases générées séparent les mots, D10), sauf s'il
+// en contient un lui-même (ラ ブヤディス). Mesure du 2026-12-14 : ほんやさん に ほん が
+// あります donnait にほん (Japon) à cheval sur に et ほん, d'où "une librairie japonaise".
+// Un mot d'un seul kana (に : deux, き : arbre) ne compte qu'en mot entier entre deux espaces,
+// et jamais s'il est aussi une particule : sinon la particule に devenait "deux" (2026-12-14).
 // Résultat : un booléen par mot de `knowledge.words`, dans l'ordre.
 fn words_in(japanese: &str, knowledge: &Knowledge) -> Vec<bool> {
     let compact: Vec<char> = japanese.chars().filter(|c| !c.is_whitespace()).collect();
+    // after_space[i] : un espace précède le caractère i de `compact`.
+    let mut after_space = Vec::with_capacity(compact.len());
+    let mut space = false;
+    for c in japanese.chars() {
+        if c.is_whitespace() {
+            space = true;
+        } else {
+            after_space.push(space);
+            space = false;
+        }
+    }
     let mut forms: Vec<(usize, Vec<char>)> = knowledge
         .words
         .iter()
@@ -166,7 +182,23 @@ fn words_in(japanese: &str, knowledge: &Knowledge) -> Vec<bool> {
     for (index, form) in forms {
         for start in 0..compact.len().saturating_sub(form.len() - 1) {
             let span = start..start + form.len();
-            if compact[span.clone()] == form[..] && !taken[span.clone()].iter().any(|t| *t) {
+            let crosses_space = !knowledge.words[index]
+                .kana
+                .trim()
+                .contains(char::is_whitespace)
+                && after_space[start + 1..start + form.len()]
+                    .iter()
+                    .any(|s| *s);
+            let whole_token = (start == 0 || after_space[start])
+                && after_space.get(start + form.len()).is_none_or(|s| *s);
+            let single_kana = form.len() == 1 && !is_kanji(form[0]);
+            let particle = FUNCTION_WORDS.contains(&form.iter().collect::<String>().as_str());
+            let short_ok = !single_kana || (whole_token && !particle);
+            if compact[span.clone()] == form[..]
+                && !crosses_space
+                && short_ok
+                && !taken[span.clone()].iter().any(|t| *t)
+            {
                 taken[span].iter_mut().for_each(|t| *t = true);
                 found[index] = true;
             }
@@ -271,6 +303,22 @@ fn says_vous(french: &str) -> bool {
         .any(|w| matches!(w, "vous" | "votre" | "vos"))
 }
 
+// Verbe resté conjugué avec "vous" devant "tu" : "Qu'allez-tu faire ?" (2026-12-14, la
+// réécriture changeait le pronom sans le verbe). La phrase vouvoyée, juste, est alors gardée.
+fn verb_left_with_vous(french: &str) -> bool {
+    let words: Vec<String> = french
+        .to_lowercase()
+        .split(|c: char| !c.is_alphabetic())
+        .map(str::to_string)
+        .collect();
+    words
+        .windows(2)
+        .any(|w| w[1] == "tu" && w[0].len() > 2 && w[0].ends_with("ez"))
+        || words
+            .windows(2)
+            .any(|w| w[0] == "tu" && w[1].len() > 2 && w[1].ends_with("ez"))
+}
+
 // Passe au tutoiement une traduction qui vouvoie : toute l'appli tutoie. Mesure du
 // 2026-12-11 : malgré la consigne, le traducteur gardait "Parlez-vous japonais ?". Appel au
 // modèle principal seulement si la phrase contient "vous" ; un "vous" pluriel est gardé.
@@ -282,8 +330,11 @@ async fn with_tu(ollama: &Ollama, model: &str, french: String) -> String {
     let result: Result<Informal, AppError> = ollama
         .chat_json(ChatRequest {
             model,
-            system: "Réécris la phrase française en tutoyant la personne à qui elle parle (tu, \
-                     te, ton, ta, tes au lieu de vous, votre, vos), sans rien changer d'autre. \
+            system: "Réécris la phrase française en tutoyant la personne à qui elle parle : \
+                     tu, te, ton, ta, tes au lieu de vous, votre, vos, et le verbe conjugué à \
+                     la 2e personne du singulier, au même temps (Qu'allez-vous faire ? => \
+                     Qu'est-ce que tu vas faire ? ; Aimez-vous le thé ? => Aimes-tu le thé ? ; \
+                     Vous souhaitez venir ? => Tu souhaites venir ?). Ne change rien d'autre. \
                      Si 'vous' désigne clairement plusieurs personnes, garde-le.",
             turns: &[ChatTurn::user(french.as_str())],
             schema: json!({
@@ -295,8 +346,13 @@ async fn with_tu(ollama: &Ollama, model: &str, french: String) -> String {
         })
         .await;
     match result {
-        Ok(r) if !r.french.trim().is_empty() => r.french.trim().to_string(),
-        Ok(_) => french,
+        Ok(r) if !r.french.trim().is_empty() && !verb_left_with_vous(&r.french) => {
+            r.french.trim().to_string()
+        }
+        Ok(r) => {
+            log::warn!("Tutoiement écarté : {}", r.french);
+            french
+        }
         Err(e) => {
             log::warn!("Passage au tutoiement impossible : {e}");
             french
@@ -325,6 +381,15 @@ pub(super) async fn to_french(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn verbe_reste_au_vouvoiement() {
+        assert!(verb_left_with_vous("Qu'allez-tu faire demain ?"));
+        assert!(verb_left_with_vous("Tu voulez du thé ?"));
+        assert!(!verb_left_with_vous("Qu'est-ce que tu vas faire demain ?"));
+        assert!(!verb_left_with_vous("Aimes-tu le thé ?"));
+        assert!(!verb_left_with_vous("Tu as assez de thé ?"));
+    }
 
     #[test]
     fn vouvoiement_repere() {
@@ -397,6 +462,34 @@ mod tests {
             glossary("エリサ は きょうし です。", &knowledge),
             "きょうし : enseignant ; エリサ : Elisa"
         );
+        // Pas à cheval sur un espace : に ほん n'est pas にほん (cas réel du 2026-12-14).
+        let books = Knowledge {
+            words: vec![
+                word("にほん", "Japon"),
+                word("ほん", "livre"),
+                word("ほんやさん", "librairie"),
+            ],
+            ..Knowledge::default()
+        };
+        assert_eq!(
+            glossary("ほんやさん に ほん が あります。", &books),
+            "ほん : livre ; ほんやさん : librairie"
+        );
+        assert_eq!(glossary("にほん に いきます", &books), "にほん : Japon");
+        // Un seul kana : mot entier, et pas une particule.
+        let short = Knowledge {
+            words: vec![
+                word("に", "deux"),
+                word("き", "arbre"),
+                word("ほん", "livre"),
+            ],
+            ..Knowledge::default()
+        };
+        assert_eq!(
+            glossary("ほん に き が あります", &short),
+            "き : arbre ; ほん : livre"
+        );
+        assert_eq!(glossary("ほんやさんに いきます", &short), "ほん : livre");
         // きょう seul, ailleurs dans la phrase : gardé.
         assert_eq!(
             glossary("きょう エリサ は きょうし です", &knowledge),
@@ -463,6 +556,14 @@ mod tests {
                 "エリサ は よめます か。",
                 // 2026-12-11 : きょうし laissé en kana, lu きょう (aujourd'hui) + し.
                 "エリサ は きょうし です。",
+                // Questions en たい et négation, vouvoyées ou fautives le 2026-12-14.
+                "にほんご を まなびたい です か。",
+                "スポーツ の たいかい に いきたい です か。",
+                "たいかい で おちゃ を のみたい です か。",
+                "ビール は すきじゃありません か。",
+                "はなび が すきじゃないです か？",
+                // に ほん lu にほん (日本) : "une librairie japonaise" (2026-12-14).
+                "ほんやさん に ほん が あります。",
             ] {
                 let written = with_kanji(&ollama, model, japanese, &knowledge).await;
                 let french = to_french(&ollama, model, "translategemma:4b", japanese, &knowledge)

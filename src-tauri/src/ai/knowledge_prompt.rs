@@ -70,6 +70,16 @@ pub(super) fn unknown_words(
         .filter(|w| !unknown_particles.contains(w))
         .collect();
     known.extend(knowledge.particles.iter().map(|p| p.particle.as_str()));
+    // Kana des titres de mes points de grammaire ("verbe (radical en -ます) + たい", "～ごろ") :
+    // déjà vus. Mesure du 2026-12-14 : たい, déclaré seul par le modèle, sortait "Hors de ta
+    // base" dans 2 phrases sur 15.
+    known.extend(
+        knowledge
+            .grammar
+            .iter()
+            .flat_map(|g| g.title.split(|c: char| !is_hiragana(c)))
+            .filter(|run| !run.is_empty()),
+    );
     let mut known_kanji: HashSet<char> = HashSet::new();
     for word in &knowledge.words {
         known.insert(word.kana.trim());
@@ -603,6 +613,20 @@ mod tests {
         assert!(
             unknown_words("りんご や みかん", &["や".into(), "は".into()], &knowledge).is_empty()
         );
+    }
+
+    #[test]
+    fn kana_des_titres_de_grammaire_connus() {
+        let knowledge = Knowledge {
+            grammar: vec![crate::items::KnownGrammar {
+                title: "verbe (radical en -ます) + たい (vouloir)".into(),
+                explanation: String::new(),
+            }],
+            ..Knowledge::default()
+        };
+        // Cas réel du 2026-12-14 : たい déclaré seul par le modèle.
+        assert!(unknown_words("", &["たい".into()], &knowledge).is_empty());
+        assert_eq!(unknown_words("", &["こと".into()], &knowledge), ["こと"]);
     }
 
     #[test]

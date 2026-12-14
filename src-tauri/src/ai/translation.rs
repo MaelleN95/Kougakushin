@@ -637,7 +637,9 @@ const MAX_WORDS: usize = 20;
 // - Un point de grammaire "verbe (forme du dictionnaire) + こと" permet la forme du
 //   dictionnaire devant les kana qui suivent "dictionnaire" dans son titre (ici こと).
 // - Une forme qui est aussi un de mes mots non verbaux (かえる, grenouille) est ignorée.
-// - Repérage par mot entier (espaces), avec ou sans か collé : いく か, いくか.
+// - Repérage par mot (espaces) : la forme seule, ou suivie d'une particule ou d'une fin de
+//   phrase collée (GLUED : いくよ, わかるか, いくのが). Un autre reste n'est pas une forme :
+//   いくつ, いくら commencent par いく. Un mot qui est l'un des miens (いるか, dauphin) est ignoré.
 fn forbidden_forms(japanese: &str, knowledge: &Knowledge) -> Vec<String> {
     let followers: Vec<String> = knowledge
         .grammar
@@ -658,6 +660,11 @@ fn forbidden_forms(japanese: &str, knowledge: &Knowledge) -> Vec<String> {
         .filter(|w| w.word_type.as_deref().is_some_and(|t| !t.ends_with("verb")))
         .flat_map(|w| std::iter::once(w.kana.trim()).chain(w.kanji.as_deref().map(str::trim)))
         .collect();
+    let all_words: Vec<&str> = knowledge
+        .words
+        .iter()
+        .flat_map(|w| std::iter::once(w.kana.trim()).chain(w.kanji.as_deref().map(str::trim)))
+        .collect();
     let tokens: Vec<&str> = japanese
         .split_whitespace()
         .map(|t| t.trim_matches(|c: char| SENTENCE_ENDS.contains(&c) || c == '、' || c == ','))
@@ -673,11 +680,15 @@ fn forbidden_forms(japanese: &str, knowledge: &Knowledge) -> Vec<String> {
         let written = std::iter::once(form.kana.as_str()).chain(form.kanji.as_deref());
         for word in written.filter(|w| !other_words.contains(w)) {
             let used = tokens.iter().enumerate().any(|(i, token)| {
-                let same = *token == word || token.strip_suffix('か') == Some(word);
+                let Some(rest) = token.strip_prefix(word) else {
+                    return false;
+                };
+                let same = rest.is_empty() || (GLUED.contains(&rest) && !all_words.contains(token));
+                let before_follower =
+                    |next: &str| followers.iter().any(|f| next.starts_with(f.as_str()));
                 let allowed = form.form == VerbForm::Dictionary
-                    && tokens
-                        .get(i + 1)
-                        .is_some_and(|next| followers.iter().any(|f| next.starts_with(f.as_str())));
+                    && (before_follower(rest)
+                        || tokens.get(i + 1).is_some_and(|n| before_follower(n)));
                 same && !allowed
             });
             if used && !found.iter().any(|f| f == word) {
@@ -687,6 +698,12 @@ fn forbidden_forms(japanese: &str, knowledge: &Knowledge) -> Vec<String> {
     }
     found
 }
+
+// Particules et fins de phrase qui peuvent suivre un verbe sans espace.
+const GLUED: [&str; 20] = [
+    "か", "よ", "ね", "よね", "かな", "の", "のが", "のは", "のを", "のも", "が", "は", "を", "に",
+    "と", "も", "から", "まで", "けど", "し",
+];
 
 // Signes de fin de phrase, japonais et latins.
 const SENTENCE_ENDS: [char; 6] = ['。', '？', '?', '！', '!', '.'];
@@ -1584,6 +1601,16 @@ mod tests {
             title: "verbe (forme du dictionnaire) + こと".into(),
             explanation: String::new(),
         });
+        // Mot à moi qui commence par une forme : いるか (dauphin), pas いる + か.
+        let mut dolphin = k.clone();
+        dolphin.conjugations = vec![conjugate("いる", None, VerbType::Ru).unwrap()];
+        dolphin.words.push(KnownWord {
+            kana: "いるか".into(),
+            kanji: None,
+            meanings: vec!["dauphin".into()],
+            word_type: Some("noun".into()),
+        });
+        assert!(forbidden_forms("うみ に いるか が います", &dolphin).is_empty());
         // Cas réels du 2026-12-14.
         assert_eq!(
             forbidden_forms("おとうと は こうえん に はなび に いく か。", &k),
@@ -1595,6 +1622,13 @@ mod tests {
         );
         assert_eq!(forbidden_forms("あした 行くか", &k), ["行く"]);
         assert_eq!(forbidden_forms("にく を たべない です", &k), ["たべない"]);
+        // Formes collées à une particule ou à une fin de phrase.
+        assert_eq!(forbidden_forms("あした こうえん に いくよ。", &k), ["いく"]);
+        assert_eq!(
+            forbidden_forms("にく を たべるのが すき です", &k),
+            ["たべる"]
+        );
+        assert_eq!(forbidden_forms("おちゃ を たべたね", &k), ["たべた"]);
         // Formes cochées, forme du dictionnaire devant こと, radical + たい, homonyme : permis.
         for ok in [
             "あした いきます か",
@@ -1604,6 +1638,10 @@ mod tests {
             "にほん に いきたい です",
             "にわ に かえる が います",
             "おちゃ を のんで ください",
+            "にほんご を べんきょう することが すき です",
+            "いくつ あります か",
+            "いくら です か",
+            "にく を たべたい です",
         ] {
             assert!(forbidden_forms(ok, &k).is_empty(), "{ok}");
         }

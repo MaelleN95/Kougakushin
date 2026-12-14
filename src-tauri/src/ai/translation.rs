@@ -706,6 +706,21 @@ const GLUED: [&str; 20] = [
     "と", "も", "から", "まで", "けど", "し",
 ];
 
+// Retire たとえば ("par exemple") en tête de phrase. Mesure du 2026-12-14 : le générateur
+// commençait souvent par たとえば sans rien qu'il illustre (たとえば にほんご が すき です か),
+// ce qui n'est pas naturel seul, et le contrôle de sens devenait indulgent (たとえば エリサ は
+// よる に おちゃ を たべます acceptée, écartée sans たとえば). Ailleurs dans la phrase, il reste.
+fn without_leading_example(japanese: &str) -> String {
+    let rest = ["たとえば", "例えば"]
+        .iter()
+        .find_map(|w| japanese.trim_start().strip_prefix(w))
+        .map(|r| r.trim_start_matches(|c: char| c.is_whitespace() || c == '、' || c == ','));
+    match rest {
+        Some(r) if !r.trim().is_empty() => r.to_string(),
+        _ => japanese.to_string(),
+    }
+}
+
 // Signes de fin de phrase, japonais et latins.
 const SENTENCE_ENDS: [char; 6] = ['。', '？', '?', '！', '!', '.'];
 
@@ -791,7 +806,7 @@ async fn generate_japanese(
             Err(AppError::InvalidAiResponse) => continue,
             other => other?,
         };
-        let japanese = without_junk_ending(&sentence.japanese);
+        let japanese = without_leading_example(&without_junk_ending(&sentence.japanese));
         let mut unknown = unknown_words(&sentence.japanese, &sentence.words, knowledge);
         for form in forbidden_forms(&japanese, knowledge) {
             if !unknown.contains(&form) {
@@ -1657,6 +1672,31 @@ mod tests {
             "にく を たべたい です",
         ] {
             assert!(forbidden_forms(ok, &k).is_empty(), "{ok}");
+        }
+    }
+
+    #[test]
+    fn tatoeba_en_tete_retire() {
+        // Cas réels du 2026-12-14.
+        assert_eq!(
+            without_leading_example("たとえば エリサ は よる に おちゃ を たべます。"),
+            "エリサ は よる に おちゃ を たべます。"
+        );
+        assert_eq!(
+            without_leading_example("たとえば、かんじを まなびます。"),
+            "かんじを まなびます。"
+        );
+        assert_eq!(
+            without_leading_example("例えば にほんご が すき です か"),
+            "にほんご が すき です か"
+        );
+        // Ailleurs dans la phrase, ou seul : inchangé.
+        for same in [
+            "エリサ は たとえば にほんご が わかります か",
+            "たとえば",
+            "にわ に いぬ が います",
+        ] {
+            assert_eq!(without_leading_example(same), same);
         }
     }
 

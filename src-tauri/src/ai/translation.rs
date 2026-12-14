@@ -11,9 +11,9 @@ use super::correction_marks::{
 };
 use super::family_words::free_choices;
 use super::knowledge_prompt::{
-    IRU_ARU, NO_PLURAL_IN_JAPANESE, SPLIT_SENTENCES, TUTOIEMENT, WA_IN_NEGATION, is_kanji,
-    kanji_reminder, knowledge_rules, normalize_japanese, pick_index, prompt_sample, truncate,
-    unknown_words, writing_rule,
+    IRU_ARU, NO_PLURAL_IN_JAPANESE, SPLIT_SENTENCES, TUTOIEMENT, WA_IN_NEGATION, is_hiragana,
+    is_kanji, kanji_reminder, knowledge_rules, normalize_japanese, pick_index, prompt_sample,
+    truncate, unknown_words, writing_rule,
 };
 use super::to_french::to_french;
 use super::usage::{UsageContext, record_usage, word_notes};
@@ -629,6 +629,65 @@ fn grammar_slip(japanese: &str, knowledge: &Knowledge) -> bool {
 // Mots au-delà desquels une phrase est jugée emballée (la consigne en demande 3 à 8).
 const MAX_WORDS: usize = 20;
 
+// Formes de mes verbes que je n'ai pas cochées dans l'onglet Grammaire, employées dans la
+// phrase. Mesure du 2026-12-14 : la consigne les interdit, mais いく か et べんきょう する 人
+// (forme du dictionnaire, non cochée) passaient. Traitées comme des mots inconnus : la phrase
+// est refaite et le modèle reçoit la forme fautive.
+// - Forme en -te mise à part : elle n'a pas d'interrupteur à elle (ている, てください).
+// - Un point de grammaire "verbe (forme du dictionnaire) + こと" permet la forme du
+//   dictionnaire devant les kana qui suivent "dictionnaire" dans son titre (ici こと).
+// - Une forme qui est aussi un de mes mots non verbaux (かえる, grenouille) est ignorée.
+// - Repérage par mot entier (espaces), avec ou sans か collé : いく か, いくか.
+fn forbidden_forms(japanese: &str, knowledge: &Knowledge) -> Vec<String> {
+    let followers: Vec<String> = knowledge
+        .grammar
+        .iter()
+        .filter_map(|g| g.title.split_once("dictionnaire").map(|(_, after)| after))
+        .flat_map(|after| {
+            after
+                .split(|c: char| !is_hiragana(c))
+                .filter(|run| !run.is_empty())
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let other_words: Vec<&str> = knowledge
+        .words
+        .iter()
+        // Type inconnu (None) : on ne sait pas si c'est un nom, il ne masque rien.
+        .filter(|w| w.word_type.as_deref().is_some_and(|t| !t.ends_with("verb")))
+        .flat_map(|w| std::iter::once(w.kana.trim()).chain(w.kanji.as_deref().map(str::trim)))
+        .collect();
+    let tokens: Vec<&str> = japanese
+        .split_whitespace()
+        .map(|t| t.trim_matches(|c: char| SENTENCE_ENDS.contains(&c) || c == '、' || c == ','))
+        .collect();
+    let mut found: Vec<String> = Vec::new();
+    for form in knowledge
+        .conjugations
+        .iter()
+        .filter(|table| table.first().is_some_and(|dico| !is_copula(&dico.kana)))
+        .flatten()
+        .filter(|f| f.form != VerbForm::Te && !knowledge.verb_forms.contains(&f.form))
+    {
+        let written = std::iter::once(form.kana.as_str()).chain(form.kanji.as_deref());
+        for word in written.filter(|w| !other_words.contains(w)) {
+            let used = tokens.iter().enumerate().any(|(i, token)| {
+                let same = *token == word || token.strip_suffix('か') == Some(word);
+                let allowed = form.form == VerbForm::Dictionary
+                    && tokens
+                        .get(i + 1)
+                        .is_some_and(|next| followers.iter().any(|f| next.starts_with(f.as_str())));
+                same && !allowed
+            });
+            if used && !found.iter().any(|f| f == word) {
+                found.push(word.to_string());
+            }
+        }
+    }
+    found
+}
+
 // Signes de fin de phrase, japonais et latins.
 const SENTENCE_ENDS: [char; 6] = ['。', '？', '?', '！', '!', '.'];
 
@@ -714,8 +773,13 @@ async fn generate_japanese(
             Err(AppError::InvalidAiResponse) => continue,
             other => other?,
         };
-        let unknown = unknown_words(&sentence.japanese, &sentence.words, knowledge);
         let japanese = without_junk_ending(&sentence.japanese);
+        let mut unknown = unknown_words(&sentence.japanese, &sentence.words, knowledge);
+        for form in forbidden_forms(&japanese, knowledge) {
+            if !unknown.contains(&form) {
+                unknown.push(form);
+            }
+        }
         // Phrase emballée : écartée sans contrôle de sens, jamais gardée comme "meilleur essai",
         // et pas recopiée dans la demande suivante (elle pousserait le modèle à reboucler).
         if is_runaway(&japanese) {
@@ -1497,6 +1561,52 @@ mod tests {
         assert!(!verb_then_desu("アラビアご が できます か", &k));
         assert!(!verb_then_desu("にく は たべない です", &k));
         assert!(!verb_then_desu("たべる もの が すき です", &k));
+    }
+
+    #[test]
+    fn formes_non_cochees_reperees() {
+        use crate::conjugation::{VerbType, conjugate};
+        let mut k = knowledge();
+        k.verb_forms = vec![VerbForm::Masu, VerbForm::Masen];
+        k.conjugations = vec![
+            conjugate("いく", Some("行く"), VerbType::U).unwrap(),
+            conjugate("する", None, VerbType::Irregular).unwrap(),
+            conjugate("かえる", None, VerbType::U).unwrap(),
+            conjugate("たべる", None, VerbType::Ru).unwrap(),
+        ];
+        k.words.push(KnownWord {
+            kana: "かえる".into(),
+            kanji: None,
+            meanings: vec!["grenouille".into()],
+            word_type: Some("noun".into()),
+        });
+        k.grammar.push(crate::items::KnownGrammar {
+            title: "verbe (forme du dictionnaire) + こと".into(),
+            explanation: String::new(),
+        });
+        // Cas réels du 2026-12-14.
+        assert_eq!(
+            forbidden_forms("おとうと は こうえん に はなび に いく か。", &k),
+            ["いく"]
+        );
+        assert_eq!(
+            forbidden_forms("べんきょう する 人 が います か", &k),
+            ["する"]
+        );
+        assert_eq!(forbidden_forms("あした 行くか", &k), ["行く"]);
+        assert_eq!(forbidden_forms("にく を たべない です", &k), ["たべない"]);
+        // Formes cochées, forme du dictionnaire devant こと, radical + たい, homonyme : permis.
+        for ok in [
+            "あした いきます か",
+            "にく は たべません",
+            "にほんご を べんきょう する こと が すき です",
+            "テニス を する ことが できます",
+            "にほん に いきたい です",
+            "にわ に かえる が います",
+            "おちゃ を のんで ください",
+        ] {
+            assert!(forbidden_forms(ok, &k).is_empty(), "{ok}");
+        }
     }
 
     #[test]

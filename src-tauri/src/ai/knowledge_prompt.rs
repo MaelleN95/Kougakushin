@@ -46,7 +46,7 @@ fn is_katakana(c: char) -> bool {
 }
 
 // Hiragana (bloc Unicode 3041-3096).
-fn is_hiragana(c: char) -> bool {
+pub(super) fn is_hiragana(c: char) -> bool {
     ('\u{3041}'..='\u{3096}').contains(&c)
 }
 

@@ -524,7 +524,8 @@ const SENSE_CHECK_PROMPT: &str = "Tu es un professeur de japonais natif. On te d
     にほん は ドイツご です か), ou si son verbe ne va pas avec son complément : on lit un \
     texte (ほん, しょうせつ), pas un coquillage ou une tasse (かい を よみます est absurde) ; \
     on comprend une langue, une explication ou une personne, pas du thé (おちゃ が わかります \
-    est absurde) ; \"incorrect\" si elle contient une faute de grammaire ou \
+    est absurde) ; on boit une boisson (おちゃ, みず, コーヒー) et on mange un aliment, jamais \
+    l'inverse (おちゃ を たべます est absurde) ; \"incorrect\" si elle contient une faute de grammaire ou \
     d'écriture (ex. です です, とうきょう に です, できる です au lieu de できます, ほてる au \
     lieu de ホテル).\n\
     Vérifie toujours le verbe d'existence : un animal ou une personne (いぬ, ねこ, こども, \
@@ -1543,6 +1544,18 @@ mod tests {
                 ("みず を のみます。", true),
                 ("にほんご が わかります か。", true),
                 ("しんぶん を よみます。", true),
+                // Manger une boisson (cas réel du 2026-12-14) et variantes.
+                ("たとえば エリサ は よる に おちゃ を たべます。", false),
+                ("コーヒー を たべます か。", false),
+                ("エリサ は よる に おちゃ を たべます。", false),
+                ("よる に おちゃ を たべます。", false),
+                ("おちゃ を たべます。", false),
+                ("たとえば エリサ は よる に コーヒー を たべます。", false),
+                ("みず を たべます。", false),
+                ("にく を のみます。", false),
+                ("よる に おちゃ を のみます。", true),
+                ("パン を たべます か。", true),
+                ("あさ に にく を たべます。", true),
             ];
             let mut right = 0;
             for (sentence, expected) in cases {

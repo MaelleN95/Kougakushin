@@ -455,16 +455,77 @@ async fn generate_checked(
 ) -> Result<TranslationExercise, AppError> {
     for _ in 0..MAX_EXERCISE_ATTEMPTS {
         let exercise = generate_with(ollama, models, knowledge, direction, previous).await?;
-        if !french_adds_number(&exercise.french, &exercise.japanese) {
+        let reason = if french_adds_number(&exercise.french, &exercise.japanese) {
+            "nombre absent du japonais"
+        } else if french_drops_wish(&exercise.french, &exercise.japanese, knowledge) {
+            "envie (たい) perdue"
+        } else if french_adds_time(&exercise.french, &exercise.japanese) {
+            "moment absent du japonais"
+        } else {
             return Ok(exercise);
-        }
+        };
         log::warn!(
-            "Traduction écartée (nombre absent du japonais) : {} => {}",
+            "Traduction écartée ({reason}) : {} => {}",
             exercise.japanese,
             exercise.french
         );
     }
     Err(AppError::InvalidAiResponse)
+}
+
+// Vrai si la traduction ajoute un moment que le japonais ne dit pas. Mesure du 2026-12-14 :
+// なんにん が います か traduit "Combien de personnes y a-t-il maintenant ?", 2 fois sur 15.
+fn french_adds_time(french: &str, japanese: &str) -> bool {
+    const TIMES: [(&str, &[&str]); 4] = [
+        ("maintenant", &["いま", "今"]),
+        ("aujourd'hui", &["きょう", "今日"]),
+        ("demain", &["あした", "あす", "明日"]),
+        ("hier", &["きのう", "昨日"]),
+    ];
+    let lower = french.to_lowercase().replace('’', "'");
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphabetic() && c != '\'')
+        .collect();
+    // Mot par mot : います contient いま. Le mot seul, ou suivi d'une particule collée.
+    let tokens: Vec<&str> = japanese
+        .split_whitespace()
+        .map(|t| t.trim_matches(|c: char| SENTENCE_ENDS.contains(&c) || c == '、'))
+        .collect();
+    let said = |form: &str| {
+        tokens.iter().any(|t| {
+            t.strip_prefix(form)
+                .is_some_and(|rest| rest.is_empty() || GLUED.contains(&rest))
+        })
+    };
+    TIMES
+        .iter()
+        .any(|(fr, ja)| words.contains(fr) && !ja.iter().any(|j| said(j)))
+}
+
+// Vrai si la phrase japonaise dit "vouloir faire" (radical d'un de mes verbes + たい, たく,
+// たかった) et que la traduction n'exprime aucune envie. Mesure du 2026-12-14 : よる に
+// ざっし を よみたい です traduit "Je lis un magazine le soir.". Radical repéré par mes
+// verbes : たいかい (compétition) n'est pas un たい.
+fn french_drops_wish(french: &str, japanese: &str, knowledge: &Knowledge) -> bool {
+    const WISH: [&str; 8] = [
+        "veu", "voul", "voudr", "envie", "souhait", "aimerai", "désir", "tente",
+    ];
+    let compact: String = japanese.chars().filter(|c| !c.is_whitespace()).collect();
+    let wishes = knowledge
+        .conjugations
+        .iter()
+        .flatten()
+        .filter(|f| f.form == VerbForm::Masu)
+        .flat_map(|f| std::iter::once(f.kana.as_str()).chain(f.kanji.as_deref()))
+        .filter_map(|masu| masu.strip_suffix("ます"))
+        .filter(|stem| !stem.is_empty())
+        .any(|stem| {
+            ["たい", "たく", "たか"]
+                .iter()
+                .any(|t| compact.contains(&format!("{stem}{t}")))
+        });
+    let lower = french.to_lowercase();
+    wishes && !WISH.iter().any(|w| lower.contains(w))
 }
 
 // Vrai si la phrase française donne un nombre (deux et plus, ou un chiffre) alors que la
@@ -571,7 +632,9 @@ async fn is_sensible(ollama: &Ollama, model: &str, japanese: &str) -> Result<boo
 // Phrase qui contient autre chose que du japonais : lettres latines (commentaire du modèle,
 // "(Note: ...)"), "/" entre deux variantes, ou une autre écriture (2026-12-14 : du thaï en
 // fin de phrase, "すき です か。 ระหว่าง"). Liste de ce qui est permis plutôt que de ce qui
-// est interdit : kana, kanji, chiffres, ponctuation japonaise et latine courante.
+// est interdit : kana, kanji, chiffres, ponctuation japonaise et latine courante. Les signes
+// de code ({ } [ ] < > \ | `) sont refusés : fragment de JSON qui a fui (2026-12-14 :
+// "ありますか。いう} ]").
 // Rejetée comme une phrase fautive.
 fn has_foreign_text(japanese: &str) -> bool {
     let japanese_char = |c: char| {
@@ -582,7 +645,7 @@ fn has_foreign_text(japanese: &str) -> bool {
             | '\u{FF00}'..='\u{FFEF}' // formes pleine largeur (？, ！, ０-９)
         )
     };
-    japanese.contains('/')
+    japanese.contains(['/', '{', '}', '[', ']', '<', '>', '\\', '|', '`'])
         || japanese.chars().any(|c| {
             !(japanese_char(c)
                 || c.is_whitespace()
@@ -641,7 +704,44 @@ fn grammar_slip(japanese: &str, knowledge: &Knowledge) -> bool {
                 })
             })
         });
-    double_ka || noun_na
+    // なん devant が / を (2026-12-14 : たいかい で なん が すき です か) : il faut なに.
+    // にん sans nombre devant (うみ が きらい な にん) : compteur seul, il faut ひと.
+    let words: Vec<&str> = tokens
+        .iter()
+        .map(|t| t.trim_matches(|c: char| SENTENCE_ENDS.contains(&c) || c == '、'))
+        .collect();
+    const NUMBERS: [&str; 15] = [
+        "いち",
+        "に",
+        "さん",
+        "よ",
+        "ご",
+        "ろく",
+        "なな",
+        "しち",
+        "はち",
+        "きゅう",
+        "じゅう",
+        "なん",
+        "ひゃく",
+        "せん",
+        "まん",
+    ];
+    let is_number = |w: &str| {
+        NUMBERS.contains(&w)
+            || w.chars().all(|c| {
+                c.is_ascii_digit() || "０１２３４５６７８９一二三四五六七八九十百千".contains(c)
+            })
+    };
+    let nan_object = words.iter().enumerate().any(|(i, w)| {
+        matches!(*w, "なんが" | "なんを")
+            || (*w == "なん" && matches!(words.get(i + 1), Some(&"が") | Some(&"を")))
+    });
+    let lone_nin = words
+        .iter()
+        .enumerate()
+        .any(|(i, w)| *w == "にん" && !(i > 0 && is_number(words[i - 1])));
+    double_ka || noun_na || nan_object || lone_nin
 }
 
 // Mots au-delà desquels une phrase est jugée emballée (la consigne en demande 3 à 8).
@@ -1577,17 +1677,25 @@ mod tests {
                 ("にほんご が わかります か。", true),
                 ("しんぶん を よみます。", true),
                 // Manger une boisson (cas réel du 2026-12-14) et variantes.
-                ("たとえば エリサ は よる に おちゃ を たべます。", false),
+                // たとえば en tête est retiré avant ce contrôle (without_leading_example).
                 ("コーヒー を たべます か。", false),
                 ("エリサ は よる に おちゃ を たべます。", false),
                 ("よる に おちゃ を たべます。", false),
                 ("おちゃ を たべます。", false),
-                ("たとえば エリサ は よる に コーヒー を たべます。", false),
                 ("みず を たべます。", false),
                 ("にく を のみます。", false),
                 ("よる に おちゃ を のみます。", true),
                 ("パン を たべます か。", true),
                 ("あさ に にく を たべます。", true),
+                // が au lieu de を devant un verbe d'action (cas réel du 2026-12-14). Non
+                // détecté : un exemple dans la consigne n'y change rien (39 / 41, 2 essais), et
+                // が est juste si le nom est le sujet (ねこ が たべます).
+                ("日本 で にほんご が まなびます か。", false),
+                ("にく が たべます。", false),
+                ("ほん が よみます。", false),
+                ("日本 で にほんご を まなびます か。", true),
+                ("にほんご が できます。", true),
+                ("にく が すき です。", true),
             ];
             let mut right = 0;
             for (sentence, expected) in cases {
@@ -1597,6 +1705,61 @@ mod tests {
             }
             println!("{right} / {}", cases.len());
         });
+    }
+
+    #[test]
+    fn moment_ajoute_repere() {
+        // Cas réel du 2026-12-14.
+        assert!(french_adds_time(
+            "Combien de personnes y a-t-il maintenant ?",
+            "なんにん が います か？"
+        ));
+        assert!(french_adds_time("J'y vais demain.", "いきます"));
+        assert!(french_adds_time("Il est là maintenant.", "ねこ が います"));
+        // Moment présent dans le japonais, ou mot proche : rien à redire.
+        assert!(!french_adds_time(
+            "Qu'est-ce que tu vas faire demain ?",
+            "あした なに を します か"
+        ));
+        assert!(!french_adds_time("Il est là aujourd'hui.", "今日 います"));
+        assert!(!french_adds_time(
+            "Tu es là maintenant ?",
+            "いまは います か"
+        ));
+        assert!(!french_adds_time("Je mange du thym.", "たべます"));
+    }
+
+    #[test]
+    fn envie_perdue_reperee() {
+        use crate::conjugation::{VerbType, conjugate};
+        let mut k = knowledge();
+        k.conjugations = vec![
+            conjugate("よむ", Some("読む"), VerbType::U).unwrap(),
+            conjugate("いく", None, VerbType::U).unwrap(),
+        ];
+        // Cas réel du 2026-12-14.
+        assert!(french_drops_wish(
+            "Je lis un magazine le soir.",
+            "よる に ざっし を よみたい です。",
+            &k
+        ));
+        assert!(french_drops_wish("Je ne lis pas.", "読みたくない です", &k));
+        // Envie traduite, ou pas de たい : rien à redire.
+        for (fr, ja) in [
+            (
+                "Je veux lire un magazine le soir.",
+                "よる に ざっし を よみたい です。",
+            ),
+            ("Tu aimerais aller à la mer ?", "うみ に いきたい です か"),
+            ("J'ai envie d'aller à la mer.", "うみ に いきたい です"),
+            (
+                "Combien de personnes à la compétition ?",
+                "たいかい に なんにん います か",
+            ),
+            ("Je lis.", "よみます"),
+        ] {
+            assert!(!french_drops_wish(fr, ja, &k), "{ja}");
+        }
     }
 
     #[test]
@@ -1702,6 +1865,9 @@ mod tests {
         assert!(has_foreign_text("ねこ です кошка"));
         assert!(has_foreign_text("ねこ です (Note: cat)"));
         assert!(has_foreign_text("ねこ / いぬ です"));
+        assert!(has_foreign_text(
+            "ほんやさん に かいもの が ありますか。いう} ]"
+        ));
         // Japonais courant : accepté.
         for ok in [
             "コーヒー を のみます か？",
@@ -1787,8 +1953,18 @@ mod tests {
             &k
         ));
         assert!(grammar_slip("あおな もの です", &k));
+        assert!(grammar_slip("たいかい で なん が すき です か。", &k));
+        assert!(grammar_slip(
+            "ほんやさん に うみ が きらい な にん は います か",
+            &k
+        ));
         // Formes justes.
         assert!(!grammar_slip("どんな びじゅつかん が すきですか？", &k));
+        assert!(!grammar_slip("たいかい で なに が すき です か", &k));
+        assert!(!grammar_slip("なん です か", &k));
+        assert!(!grammar_slip("さん にん います", &k));
+        assert!(!grammar_slip("なん にん います か", &k));
+        assert!(!grammar_slip("3 にん います", &k));
         assert!(!grammar_slip("あお の もの が すき な ひと です", &k));
         assert!(!grammar_slip("すきな もの は なん です か", &k));
     }
@@ -1856,23 +2032,26 @@ mod tests {
                 let knowledge = items::find_knowledge(&pool, &[]).await.unwrap();
                 let focus: Vec<&str> = knowledge.focus.iter().map(|w| w.kana.as_str()).collect();
                 println!("#{i} PRIORITAIRES {focus:?}");
-                let (japanese, unknown) = generate_japanese(&ollama, model, &knowledge, &previous)
-                    .await
-                    .unwrap();
-                let written =
-                    super::super::to_french::with_kanji(&ollama, model, &japanese, &knowledge)
-                        .await;
-                let french = ollama
-                    .translate_ja_to_fr(
-                        "translategemma:4b",
-                        &written,
-                        &super::super::to_french::glossary(&japanese, &knowledge),
-                    )
-                    .await
-                    .unwrap();
-                println!(
-                    "#{i} JP  {japanese}\n    KAN {written}\n    FR  {french}\n    INC {unknown:?}"
-                );
+                // Même chemin que l'appli (commande generate_translation) : génération,
+                // traduction complète (glossaire, tutoiement...) et refaite si nombre inventé.
+                // Avant le 2026-12-14, l'essai traduisait sans to_french : ses "vous" ne
+                // venaient pas de l'appli.
+                let models = Models {
+                    model,
+                    translator: "translategemma:4b",
+                };
+                let exercise = generate_checked(
+                    &ollama,
+                    &models,
+                    &knowledge,
+                    TranslationDirection::JpFr,
+                    &previous,
+                )
+                .await
+                .unwrap();
+                let (japanese, french, unknown) =
+                    (exercise.japanese, exercise.french, exercise.unknown_words);
+                println!("#{i} JP  {japanese}\n    FR  {french}\n    INC {unknown:?}");
                 previous.push(japanese);
                 if previous.len() > MAX_PREVIOUS {
                     previous.remove(0);

@@ -629,6 +629,39 @@ fn grammar_slip(japanese: &str, knowledge: &Knowledge) -> bool {
 // Mots au-delà desquels une phrase est jugée emballée (la consigne en demande 3 à 8).
 const MAX_WORDS: usize = 20;
 
+// Signes de fin de phrase, japonais et latins.
+const SENTENCE_ENDS: [char; 6] = ['。', '？', '?', '！', '!', '.'];
+
+// Retire une fin de phrase parasite. Mesure du 2026-12-14 (15 phrases, 3 touchées) :
+// "あります か。ぬ.", "いますか。さま？", "いますか。?". Après un signe de fin, un morceau de
+// moins de 3 caractères (espaces ignorés) n'est pas une phrase : il est coupé, et la phrase
+// garde son premier signe de fin. Une vraie deuxième phrase (いいえ。, エリサ です。) reste.
+fn without_junk_ending(japanese: &str) -> String {
+    let mut text = japanese.trim().to_string();
+    loop {
+        let body = text.trim_end_matches(|c: char| SENTENCE_ENDS.contains(&c) || c.is_whitespace());
+        // Signes de fin collés ("か。?") : seul le premier est gardé.
+        let ends: Vec<char> = text[body.len()..]
+            .chars()
+            .filter(|c| SENTENCE_ENDS.contains(c))
+            .collect();
+        if ends.len() > 1 {
+            text = format!("{body}{}", ends[0]);
+            continue;
+        }
+        // Dernier signe de fin avant le dernier morceau.
+        let Some(cut) = body.rfind(SENTENCE_ENDS) else {
+            return text;
+        };
+        let tail = &body[cut..];
+        let tail_len = tail.chars().skip(1).filter(|c| !c.is_whitespace()).count();
+        if tail_len >= 3 {
+            return text;
+        }
+        text = body[..cut + tail.chars().next().map_or(0, char::len_utf8)].to_string();
+    }
+}
+
 // Phrase emballée : le modèle est parti en boucle (cas réel du 2026-12-09 : "うえに の うえ
 // です。" répété des dizaines de fois). Deux signes : une même phrase revient (espaces
 // ignorés), ou plus de MAX_WORDS mots (séparés par des espaces, comme dans les phrases
@@ -682,7 +715,7 @@ async fn generate_japanese(
             other => other?,
         };
         let unknown = unknown_words(&sentence.japanese, &sentence.words, knowledge);
-        let japanese = sentence.japanese.trim().to_string();
+        let japanese = without_junk_ending(&sentence.japanese);
         // Phrase emballée : écartée sans contrôle de sens, jamais gardée comme "meilleur essai",
         // et pas recopiée dans la demande suivante (elle pousserait le modèle à reboucler).
         if is_runaway(&japanese) {
@@ -1464,6 +1497,33 @@ mod tests {
         assert!(!verb_then_desu("アラビアご が できます か", &k));
         assert!(!verb_then_desu("にく は たべない です", &k));
         assert!(!verb_then_desu("たべる もの が すき です", &k));
+    }
+
+    #[test]
+    fn fin_de_phrase_parasite_retiree() {
+        // Cas réels du 2026-12-14.
+        assert_eq!(
+            without_junk_ending("うみ の となり に はなび が あります か。ぬ."),
+            "うみ の となり に はなび が あります か。"
+        );
+        assert_eq!(
+            without_junk_ending("ほんやさん に こども が いますか。さま？"),
+            "ほんやさん に こども が いますか。"
+        );
+        assert_eq!(
+            without_junk_ending("ほんやさん に おとこのこ が いますか。?"),
+            "ほんやさん に おとこのこ が いますか。"
+        );
+        // Phrases justes : inchangées.
+        for ok in [
+            "にわ に いぬ が います。",
+            "にわ に いぬ が います",
+            "いぬ が います か？",
+            "いいえ。にわ に ねこ が います。",
+            "エリサ は きょうし です。マエル は がくせい です。",
+        ] {
+            assert_eq!(without_junk_ending(ok), ok);
+        }
     }
 
     #[test]
